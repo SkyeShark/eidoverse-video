@@ -257,6 +257,7 @@ to distinguish missing scene APIs from internal implementation functions.
 | [eidoverse/sets/wake_another_one/hall/look.js](../eidoverse/sets/wake_another_one/hall/look.js) | Hall submodule: the look (materials, fittings, lamps, lenses); also mats.js (TSL materials over CC0 scans fetched by ID) and world.js (lamps, sun, sky, trees, the reflection capture) | [props-and-sets](../tools-guides/props-and-sets.md) |
 | [eidoverse/sets/wake_another_one/hall/hall_test.mjs](../eidoverse/sets/wake_another_one/hall/hall_test.mjs) | Test: the layout, the machines and the detail pass against the Blender edition's numbers (`deno test -A --no-lock`) | [props-and-sets](../tools-guides/props-and-sets.md) |
 | [eidoverse/sky_system.js](../eidoverse/sky_system.js) | Injected scene API | [sky-weather](../tools-guides/sky-weather.md) |
+| [eidoverse/fxc_fold_check.mjs](../eidoverse/fxc_fold_check.mjs) | Windows check that FXC compiles the sky's WebGL2 shader like its `[fastopt]` reference | [sky-weather](../tools-guides/sky-weather.md) |
 | [eidoverse/sky_worlds.js](../eidoverse/sky_worlds.js) | Explicit facade/package component | [sky-weather](../tools-guides/sky-weather.md) |
 | [eidoverse/sun_corona.js](../eidoverse/sun_corona.js) | Dynamic ESM scene API | [sky-weather](../tools-guides/sky-weather.md) |
 | [eidoverse/surface_layers.js](../eidoverse/surface_layers.js) | Injected scene API | [terrain-surfaces](../tools-guides/terrain-surfaces.md) |
