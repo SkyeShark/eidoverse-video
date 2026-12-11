@@ -9,9 +9,9 @@ WHAT IT WRITES (the spec's required fields, and what the plan asks):
   * meta: name, version, authors, licenseUrl (VRM's own licence page), the permissions (avatarPermission, the usage
     flags, commercialUsage, creditNotation, allowRedistribution, modification), copyrightInformation and
     thirdPartyLicenses: every exported human head derives from GNM Head v3's identity basis, Apache-2.0, so the
-    attribution is written here and in the glTF asset's copyright (decision 1). The permission values are a DEFAULT the
-    project has not ruled on (the plan: "sets those fields to the project's licence, by Skye's word"): open, credited,
-    non-commercial, until she says;
+    attribution is written here and in the glTF asset's copyright (decision 1). THE PERMISSIONS ARE THE PROJECT'S:
+    FULLY OPEN (OPEN below): anyone may use an exported human, commercially too (companies included), redistribute it
+    and modify it; no credit is asked; no kind of use is ruled out. The code is AGPL-3.0 (the repository's LICENSE);
   * humanoid.humanBones {bone: {node}}: the required set checked here (hips, spine, head, both upper / lower arms and
     hands, both upper / lower legs and feet) before writing (three-vrm refuses a VRM without them);
   * expressions.preset: the 18 VRM presets with NO binds (the one-driver rule: the runtime reads each expression's value
@@ -35,15 +35,23 @@ GNM_ATTRIBUTION = ('GNM Head v3 (c) Google LLC, Apache License 2.0 (https://www.
                    'placement use MakeHuman / MPFB2 core assets (CC0 1.0).')
 
 
-def meta(name, version, authors=('the Bestiary forge (Claude), with Skye',), copyright_='the Bestiary',
-         third_party=GNM_ATTRIBUTION, **perm):
-    """the VRM 1.0 meta; perm overrides the default permissions (module docstring: not yet ruled on)"""
+# THE PROJECT'S PERMISSIONS FOR EVERY EXPORTED HUMAN: FULLY OPEN (the module docstring). VRM 1.0's own words: who may use
+# it: everyone; commercial use: 'corporation' is the widest value (individuals and companies); credit: not asked;
+# redistribution and modification with redistribution: allowed; the four kinds of use VRM lets an author rule out are
+# all allowed (an open licence rules out no field of use).
+OPEN = {'avatarPermission': 'everyone', 'commercialUsage': 'corporation', 'creditNotation': 'unnecessary',
+        'allowRedistribution': True, 'modification': 'allowModificationRedistribution',
+        'allowExcessivelyViolentUsage': True, 'allowExcessivelySexualUsage': True,
+        'allowPoliticalOrReligiousUsage': True, 'allowAntisocialOrHateUsage': True}
+AUTHORS = ('the Bestiary forge',)
+
+
+def meta(name, version, authors=AUTHORS, copyright_='the Bestiary', third_party=GNM_ATTRIBUTION, **perm):
+    """the VRM 1.0 meta: the project's open permissions (OPEN); perm overrides a field for one export"""
     m = {'name': name, 'version': version, 'authors': list(authors), 'copyrightInformation': copyright_,
          'references': [], 'thirdPartyLicenses': third_party, 'licenseUrl': 'https://vrm.dev/licenses/1.0/',
-         'avatarPermission': 'everyone', 'allowExcessivelyViolentUsage': False, 'allowExcessivelySexualUsage': False,
-         'commercialUsage': 'personalNonProfit', 'allowPoliticalOrReligiousUsage': False,
-         'allowAntisocialOrHateUsage': False, 'creditNotation': 'required', 'allowRedistribution': True,
-         'modification': 'allowModificationRedistribution', 'otherLicenseUrl': ''}
+         'otherLicenseUrl': ''}
+    m.update(OPEN)
     m.update(perm)
     return m
 
