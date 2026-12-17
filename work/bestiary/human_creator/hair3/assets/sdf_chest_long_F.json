@@ -1,0 +1,20 @@
+{
+ "what": "the woman's neck, shoulders and chest (fig:neck + fig:body, posed as she stands), closed 5 mm; the box ends 330 mm under her head joint",
+ "dims": [
+  121,
+  81,
+  89
+ ],
+ "lo": [
+  -0.24,
+  -0.33,
+  -0.16
+ ],
+ "h": 0.004,
+ "order": "C order over (x, y, z): index = (i * ny + j) * nz + k; x = lo[0] + i h (head joint frame, metres)",
+ "closed_mm": 5.0,
+ "key": "mchest_59385_-0.2400_-0.3300_-0.1600_0.2400_-0.0120_0.1920_0.00400_c5",
+ "file": "sdf_chest_long_F.f32",
+ "bytes": 3489156,
+ "sha1": "2572d06a388386afe4237ffe577d4f5bf0e4e3de"
+}

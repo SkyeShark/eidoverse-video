@@ -1,0 +1,44 @@
+{
+  "work/bestiary/human_creator/face2/assets201/human_F.glb": {
+    "bytes": 65868808,
+    "parts": [
+      48000000,
+      17868808
+    ],
+    "sha256": "cf53457023123ad66b1db6a6c8206ec7bbe700e1d8859be6596ad7ff8d0dd277"
+  },
+  "work/bestiary/human_creator/face2/assets201/human_M.glb": {
+    "bytes": 70728008,
+    "parts": [
+      48000000,
+      22728008
+    ],
+    "sha256": "b6a2d0a754a3a7c94366b0240af44c92c8e7c48c8b8f4ad2739abbcc4a610fde"
+  },
+  "work/bestiary/human_creator/skin5/fold535/skin_maps_F.skm": {
+    "bytes": 324369732,
+    "parts": [
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      36369732
+    ],
+    "sha256": "8de231a937db1af870476691073c62b5ad92bde6fb32ed155f52c83e7e55fb10"
+  },
+  "work/bestiary/human_creator/skin5/fold535/skin_maps_M.skm": {
+    "bytes": 324369728,
+    "parts": [
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      48000000,
+      36369728
+    ],
+    "sha256": "62b311974f9d411840e7ff55e79f225dea22698676216ffa1b2570c8306f10c2"
+  }
+}

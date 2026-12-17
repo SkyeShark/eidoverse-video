@@ -1,0 +1,716 @@
+{
+ "about": "BROW SHAPES AS BUILT (work/bestiary/human_creator/brows2/scripts/b10_build.py --shape <name> --assets). DATA: a shape is one coat file a sex and one row here; forge/groom/brow_shapes.json says how a shape is made. measures: IPD units about the brow's own pupil [ours, sd from the London set's mean of the sex]",
+ "default": "soft_arch",
+ "F": {
+  "soft_arch": {
+   "file": "brows_F_soft_arch.glb",
+   "sha1": "f3a59459",
+   "about": "the London set's mean brow of the sex: a low arch whose peak lies over the outer third of the eye, the tail a little under the head (women) or well under it (men)",
+   "cards_default": 656,
+   "triangles_default": 2812,
+   "cards_with_reserve": 1123,
+   "measures": {
+    "low_over_pupil": [
+     0.2763,
+     0.25
+    ],
+    "top_over_pupil": [
+     0.3908,
+     0.17
+    ],
+    "thick_head": [
+     0.1152,
+     0.04
+    ],
+    "thick_tail": [
+     0.0926,
+     0.41
+    ],
+    "head_y": [
+     0.1982,
+     0.24
+    ],
+    "tail_y": [
+     0.1697,
+     0.19
+    ],
+    "axis_slope_deg": [
+     3.1534,
+     0.16
+    ],
+    "length": [
+     0.7036,
+     -0.09
+    ],
+    "head_x": [
+     -0.2772,
+     0.11
+    ],
+    "tail_x": [
+     0.4265,
+     0.0
+    ]
+   }
+  },
+  "straight": {
+   "file": "brows_F_straight.glb",
+   "sha1": "fc2ab3df",
+   "about": "the arch taken down and the tail held up: the upper edge's peak 0.9-1.4 sd lower, the lower edge's outer point 1.0 sd lower, the tail 1.2 sd higher, the head 0.4 sd higher: a near level brow",
+   "cards_default": 540,
+   "triangles_default": 2264,
+   "cards_with_reserve": 903,
+   "measures": {
+    "low_over_pupil": [
+     0.2466,
+     -0.47
+    ],
+    "top_over_pupil": [
+     0.3365,
+     -1.09
+    ],
+    "thick_head": [
+     0.0835,
+     -1.45
+    ],
+    "thick_tail": [
+     0.0845,
+     0.08
+    ],
+    "head_y": [
+     0.2154,
+     0.64
+    ],
+    "tail_y": [
+     0.2368,
+     1.39
+    ],
+    "axis_slope_deg": [
+     -3.1321,
+     -0.84
+    ],
+    "length": [
+     0.7036,
+     -0.09
+    ],
+    "head_x": [
+     -0.2772,
+     0.11
+    ],
+    "tail_x": [
+     0.4265,
+     0.0
+    ]
+   }
+  },
+  "high_arch": {
+   "file": "brows_F_high_arch.glb",
+   "sha1": "61474f43",
+   "about": "the outer third lifted: the upper edge's two outer points 1.3-1.5 sd higher, the lower edge's outer point 1.6 sd higher, the head 0.3 sd and the tail 0.4 sd lower: a peak over the eye's outer corner",
+   "cards_default": 670,
+   "triangles_default": 2850,
+   "cards_with_reserve": 1126,
+   "measures": {
+    "low_over_pupil": [
+     0.3202,
+     1.31
+    ],
+    "top_over_pupil": [
+     0.4465,
+     1.47
+    ],
+    "thick_head": [
+     0.1276,
+     0.62
+    ],
+    "thick_tail": [
+     0.0779,
+     -0.2
+    ],
+    "head_y": [
+     0.1853,
+     -0.06
+    ],
+    "tail_y": [
+     0.1474,
+     -0.21
+    ],
+    "axis_slope_deg": [
+     15.942,
+     2.21
+    ],
+    "length": [
+     0.7036,
+     -0.09
+    ],
+    "head_x": [
+     -0.2772,
+     0.11
+    ],
+    "tail_x": [
+     0.4265,
+     0.0
+    ]
+   }
+  },
+  "rounded": {
+   "file": "brows_F_rounded.glb",
+   "sha1": "9bc11143",
+   "about": "an even arc with its top over the pupil: the middle of both edges 0.9 sd higher, the head 0.5 sd and the tail 0.9 sd lower",
+   "cards_default": 721,
+   "triangles_default": 3022,
+   "cards_with_reserve": 1195,
+   "measures": {
+    "low_over_pupil": [
+     0.2935,
+     0.67
+    ],
+    "top_over_pupil": [
+     0.4166,
+     0.77
+    ],
+    "thick_head": [
+     0.1168,
+     0.12
+    ],
+    "thick_tail": [
+     0.104,
+     0.89
+    ],
+    "head_y": [
+     0.1767,
+     -0.26
+    ],
+    "tail_y": [
+     0.1194,
+     -0.71
+    ],
+    "axis_slope_deg": [
+     -4.8494,
+     -1.11
+    ],
+    "length": [
+     0.7036,
+     -0.09
+    ],
+    "head_x": [
+     -0.2772,
+     0.11
+    ],
+    "tail_x": [
+     0.4265,
+     0.0
+    ]
+   }
+  },
+  "low_heavy": {
+   "file": "brows_F_low_heavy.glb",
+   "sha1": "bf8168e2",
+   "about": "a low heavy brow: the lower edge 1.1 sd lower over the eye, the upper edge 0.5-0.9 sd lower (so the band is about 0.9 sd thicker), the head 0.6 sd nearer the nose and the tail 0.6 sd longer, a quarter more hairs",
+   "cards_default": 1121,
+   "triangles_default": 4910,
+   "cards_with_reserve": 1879,
+   "measures": {
+    "low_over_pupil": [
+     0.2239,
+     -1.02
+    ],
+    "top_over_pupil": [
+     0.3597,
+     -0.55
+    ],
+    "thick_head": [
+     0.1432,
+     1.36
+    ],
+    "thick_tail": [
+     0.117,
+     1.43
+    ],
+    "head_y": [
+     0.1466,
+     -0.96
+    ],
+    "tail_y": [
+     0.125,
+     -0.61
+    ],
+    "axis_slope_deg": [
+     0.5143,
+     -0.26
+    ],
+    "length": [
+     0.7458,
+     0.98
+    ],
+    "head_x": [
+     -0.2996,
+     -0.59
+    ],
+    "tail_x": [
+     0.4462,
+     0.6
+    ]
+   }
+  },
+  "fine_high": {
+   "file": "brows_F_fine_high.glb",
+   "sha1": "be6832a0",
+   "about": "a fine high brow: the lower edge 1.2-1.3 sd higher over the eye, the upper edge 0.3-0.5 sd higher (so the band is about 1.5 sd thinner), the head 0.3 sd further from the nose, a fifth fewer hairs",
+   "cards_default": 340,
+   "triangles_default": 1444,
+   "cards_with_reserve": 577,
+   "measures": {
+    "low_over_pupil": [
+     0.3353,
+     1.68
+    ],
+    "top_over_pupil": [
+     0.4096,
+     0.61
+    ],
+    "thick_head": [
+     0.0797,
+     -1.63
+    ],
+    "thick_tail": [
+     0.0483,
+     -1.43
+    ],
+    "head_y": [
+     0.2522,
+     1.5
+    ],
+    "tail_y": [
+     0.1921,
+     0.59
+    ],
+    "axis_slope_deg": [
+     4.5213,
+     0.38
+    ],
+    "length": [
+     0.7023,
+     -0.12
+    ],
+    "head_x": [
+     -0.2659,
+     0.46
+    ],
+    "tail_x": [
+     0.4364,
+     0.3
+    ]
+   }
+  },
+  "upswept": {
+   "file": "brows_F_upswept.glb",
+   "sha1": "e6623732",
+   "about": "a rising brow: the tail 1.6 sd higher (level with the head or over it), the outer upper edge 1.3 sd and the outer lower edge 1.2 sd higher, the head 0.4 sd lower",
+   "cards_default": 631,
+   "triangles_default": 2692,
+   "cards_with_reserve": 1082,
+   "measures": {
+    "low_over_pupil": [
+     0.3048,
+     0.94
+    ],
+    "top_over_pupil": [
+     0.4165,
+     0.77
+    ],
+    "thick_head": [
+     0.1198,
+     0.26
+    ],
+    "thick_tail": [
+     0.0673,
+     -0.64
+    ],
+    "head_y": [
+     0.181,
+     -0.16
+    ],
+    "tail_y": [
+     0.2592,
+     1.79
+    ],
+    "axis_slope_deg": [
+     13.8464,
+     1.87
+    ],
+    "length": [
+     0.7036,
+     -0.09
+    ],
+    "head_x": [
+     -0.2772,
+     0.11
+    ],
+    "tail_x": [
+     0.4265,
+     0.0
+    ]
+   }
+  }
+ },
+ "M": {
+  "soft_arch": {
+   "file": "brows_M_soft_arch.glb",
+   "sha1": "86dd441b",
+   "about": "the London set's mean brow of the sex: a low arch whose peak lies over the outer third of the eye, the tail a little under the head (women) or well under it (men)",
+   "cards_default": 593,
+   "triangles_default": 2796,
+   "cards_with_reserve": 1007,
+   "measures": {
+    "low_over_pupil": [
+     0.2265,
+     1.13
+    ],
+    "top_over_pupil": [
+     0.3749,
+     0.76
+    ],
+    "thick_head": [
+     0.1409,
+     -0.01
+    ],
+    "thick_tail": [
+     0.1471,
+     0.47
+    ],
+    "head_y": [
+     0.1906,
+     1.06
+    ],
+    "tail_y": [
+     0.1006,
+     0.97
+    ],
+    "axis_slope_deg": [
+     -3.0588,
+     0.32
+    ],
+    "length": [
+     0.7412,
+     0.08
+    ],
+    "head_x": [
+     -0.2912,
+     -0.11
+    ],
+    "tail_x": [
+     0.45,
+     -0.0
+    ]
+   }
+  },
+  "straight": {
+   "file": "brows_M_straight.glb",
+   "sha1": "3ca9cda8",
+   "about": "the arch taken down and the tail held up: the upper edge's peak 0.9-1.4 sd lower, the lower edge's outer point 1.0 sd lower, the tail 1.2 sd higher, the head 0.4 sd higher: a near level brow",
+   "cards_default": 519,
+   "triangles_default": 2442,
+   "cards_with_reserve": 848,
+   "measures": {
+    "low_over_pupil": [
+     0.2007,
+     0.4
+    ],
+    "top_over_pupil": [
+     0.3387,
+     -0.11
+    ],
+    "thick_head": [
+     0.1148,
+     -1.42
+    ],
+    "thick_tail": [
+     0.1308,
+     -0.12
+    ],
+    "head_y": [
+     0.2051,
+     1.46
+    ],
+    "tail_y": [
+     0.1486,
+     2.16
+    ],
+    "axis_slope_deg": [
+     -9.8458,
+     -0.66
+    ],
+    "length": [
+     0.7412,
+     0.08
+    ],
+    "head_x": [
+     -0.2912,
+     -0.11
+    ],
+    "tail_x": [
+     0.45,
+     -0.0
+    ]
+   }
+  },
+  "high_arch": {
+   "file": "brows_M_high_arch.glb",
+   "sha1": "625f54fa",
+   "about": "the outer third lifted: the upper edge's two outer points 1.3-1.5 sd higher, the lower edge's outer point 1.6 sd higher, the head 0.3 sd and the tail 0.4 sd lower: a peak over the eye's outer corner",
+   "cards_default": 561,
+   "triangles_default": 2634,
+   "cards_with_reserve": 1001,
+   "measures": {
+    "low_over_pupil": [
+     0.2627,
+     2.16
+    ],
+    "top_over_pupil": [
+     0.4214,
+     1.87
+    ],
+    "thick_head": [
+     0.1524,
+     0.61
+    ],
+    "thick_tail": [
+     0.1369,
+     0.1
+    ],
+    "head_y": [
+     0.1797,
+     0.76
+    ],
+    "tail_y": [
+     0.0846,
+     0.57
+    ],
+    "axis_slope_deg": [
+     9.1346,
+     2.09
+    ],
+    "length": [
+     0.7412,
+     0.08
+    ],
+    "head_x": [
+     -0.2912,
+     -0.11
+    ],
+    "tail_x": [
+     0.45,
+     -0.0
+    ]
+   }
+  },
+  "rounded": {
+   "file": "brows_M_rounded.glb",
+   "sha1": "7f7a144a",
+   "about": "an even arc with its top over the pupil: the middle of both edges 0.9 sd higher, the head 0.5 sd and the tail 0.9 sd lower",
+   "cards_default": 615,
+   "triangles_default": 2906,
+   "cards_with_reserve": 1053,
+   "measures": {
+    "low_over_pupil": [
+     0.2436,
+     1.62
+    ],
+    "top_over_pupil": [
+     0.4111,
+     1.63
+    ],
+    "thick_head": [
+     0.1463,
+     0.28
+    ],
+    "thick_tail": [
+     0.1566,
+     0.82
+    ],
+    "head_y": [
+     0.1724,
+     0.56
+    ],
+    "tail_y": [
+     0.0646,
+     0.07
+    ],
+    "axis_slope_deg": [
+     -9.542,
+     -0.62
+    ],
+    "length": [
+     0.7412,
+     0.08
+    ],
+    "head_x": [
+     -0.2912,
+     -0.11
+    ],
+    "tail_x": [
+     0.45,
+     -0.0
+    ]
+   }
+  },
+  "low_heavy": {
+   "file": "brows_M_low_heavy.glb",
+   "sha1": "bc25d74a",
+   "about": "a low heavy brow: the lower edge 1.1 sd lower over the eye, the upper edge 0.5-0.9 sd lower (so the band is about 0.9 sd thicker), the head 0.6 sd nearer the nose and the tail 0.6 sd longer, a quarter more hairs",
+   "cards_default": 947,
+   "triangles_default": 4512,
+   "cards_with_reserve": 1597,
+   "measures": {
+    "low_over_pupil": [
+     0.1783,
+     -0.24
+    ],
+    "top_over_pupil": [
+     0.3611,
+     0.43
+    ],
+    "thick_head": [
+     0.1711,
+     1.62
+    ],
+    "thick_tail": [
+     0.1677,
+     1.23
+    ],
+    "head_y": [
+     0.1464,
+     -0.15
+    ],
+    "tail_y": [
+     0.0686,
+     0.17
+    ],
+    "axis_slope_deg": [
+     -6.4563,
+     -0.17
+    ],
+    "length": [
+     0.792,
+     0.87
+    ],
+    "head_x": [
+     -0.3189,
+     -0.66
+    ],
+    "tail_x": [
+     0.4731,
+     0.6
+    ]
+   }
+  },
+  "fine_high": {
+   "file": "brows_M_fine_high.glb",
+   "sha1": "481c9b10",
+   "about": "a fine high brow: the lower edge 1.2-1.3 sd higher over the eye, the upper edge 0.3-0.5 sd higher (so the band is about 1.5 sd thinner), the head 0.3 sd further from the nose, a fifth fewer hairs",
+   "cards_default": 355,
+   "triangles_default": 1616,
+   "cards_with_reserve": 599,
+   "measures": {
+    "low_over_pupil": [
+     0.2805,
+     2.67
+    ],
+    "top_over_pupil": [
+     0.3903,
+     1.13
+    ],
+    "thick_head": [
+     0.1072,
+     -1.83
+    ],
+    "thick_tail": [
+     0.1041,
+     -1.11
+    ],
+    "head_y": [
+     0.2369,
+     2.34
+    ],
+    "tail_y": [
+     0.1166,
+     1.37
+    ],
+    "axis_slope_deg": [
+     -1.7823,
+     0.51
+    ],
+    "length": [
+     0.7389,
+     0.05
+    ],
+    "head_x": [
+     -0.2773,
+     0.17
+    ],
+    "tail_x": [
+     0.4616,
+     0.3
+    ]
+   }
+  },
+  "upswept": {
+   "file": "brows_M_upswept.glb",
+   "sha1": "c95fbcbe",
+   "about": "a rising brow: the tail 1.6 sd higher (level with the head or over it), the outer upper edge 1.3 sd and the outer lower edge 1.2 sd higher, the head 0.4 sd lower",
+   "cards_default": 595,
+   "triangles_default": 2796,
+   "cards_with_reserve": 985,
+   "measures": {
+    "low_over_pupil": [
+     0.2495,
+     1.79
+    ],
+    "top_over_pupil": [
+     0.3932,
+     1.2
+    ],
+    "thick_head": [
+     0.1454,
+     0.23
+    ],
+    "thick_tail": [
+     0.1245,
+     -0.36
+    ],
+    "head_y": [
+     0.176,
+     0.66
+    ],
+    "tail_y": [
+     0.1646,
+     2.56
+    ],
+    "axis_slope_deg": [
+     6.7764,
+     1.75
+    ],
+    "length": [
+     0.7412,
+     0.08
+    ],
+    "head_x": [
+     -0.2912,
+     -0.11
+    ],
+    "tail_x": [
+     0.45,
+     -0.0
+    ]
+   }
+  }
+ },
+ "F_lashes": {
+  "file": "lashes_F.glb",
+  "sha1": "a2b022bc"
+ },
+ "M_lashes": {
+  "file": "lashes_M.glb",
+  "sha1": "54d91bf2"
+ }
+}

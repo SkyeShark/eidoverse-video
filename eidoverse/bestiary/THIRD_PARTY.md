@@ -95,3 +95,32 @@ WIP pieces of these characters, shipped with the repository; credit as in CREDIT
 - ICT-FaceKit (MIT) was read for a plan; nothing derived from it ships.
 - Reference photographs from Wikimedia Commons (various CC BY, CC BY-SA and public-domain files) were looked at and
   measured; none is shipped, and no texture was traced from them.
+
+## Human Creator WIP 790
+
+The [portrait runtime](human_creator/README.md) uses the following additional files under
+`work/bestiary/human_creator/`. The two large bodies and skin packs are split for storage.
+The [asset index](human_creator/split_assets.json) gives the original sizes and checksums.
+
+- **GNM Head v3** (Google LLC, [Apache 2.0](licenses/GNM-LICENSE-Apache-2.0.txt)). The heads
+  in `face2/assets201/`, head bases and seed tables in `face/out/` and identity solvers in
+  `face2/out/` use GNM geometry, identity components and joint information. We fitted and
+  conditioned the head model, joined the neck, adapted the facial rig, eyelids, mouth and ears,
+  and stored the derived basis and fitting data for playback. Brows, lashes, scalp coats,
+  collision grids and skin maps use this fitted surface for attachment or sampling.
+  The bodies retain their embedded third-party notices.
+- **MakeHuman / MPFB2**. The CC0 assets credited above provide the body reference,
+  hand and foot geometry and joint placement for the models and derived body bases in
+  `mesh/assets_v9/`. The preintegrated skin table, additional skin lookup tables in `look/assets/`
+  and iris structure use the measurements and Ylem's public-domain iris image credited above.
+- **Portrait measurements**. [Face Research Lab London Set](https://doi.org/10.6084/m9.figshare.5047666)
+  by Lisa DeBruine and Benedict Jones, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The kit aggregates and normalizes measurements for brow outlines, colour, facial proportions,
+  identity sampling and lip colour. It fits the results to synthetic heads and generates the
+  cards and supporting textures. The source photographs and individual landmarks are excluded.
+- **Motion measurements**. The arm and body limit tables use rounded or averaged results from
+  [Gill et al. (2020)](https://doi.org/10.1186/s12891-020-03665-9) and
+  [Moromizato et al. (2016)](https://doi.org/10.1186/s40101-016-0112-8)
+  (both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), the
+  [CDC Normal Joint Range of Motion Study](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html)
+  and the sources identified in the tables. The rig uses these values to constrain animated poses.

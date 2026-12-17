@@ -169,7 +169,9 @@ export async function setupRenderer(width, height) {
     // adapter's reported max is always valid; it just unlocks the headroom the
     // 4090 already has.
     const requiredLimits = {};
-    for (const k of ['maxStorageBufferBindingSize', 'maxBufferSize', 'maxUniformBufferBindingSize']) {
+    for (const k of ['maxStorageBufferBindingSize', 'maxBufferSize', 'maxUniformBufferBindingSize',
+        // The layered skin and eye materials in Human Creator can exceed WebGPU's default of 16.
+        'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage']) {
         const v = adapter.limits?.[k];
         if (v != null) requiredLimits[k] = v;
     }

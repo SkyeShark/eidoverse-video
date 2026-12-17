@@ -1,0 +1,9 @@
+{
+    "width": 676,
+    "height": 768,
+    "fps": 30,
+    "duration": 3,
+    "script": "eidoverse/bestiary/human_creator/portrait.js",
+    "outputVideo": "work/bestiary/portrait790F.mp4",
+    "assets": {}
+}

@@ -14,3 +14,7 @@
 # Creature Creator v2's raw data files (half-float lookup tables, vertex offsets)
 work/bestiary/**/*.f16 binary
 work/bestiary/**/*.bin binary
+# Human Creator WIP skin packs, collision grids and full-resolution model parts
+work/bestiary/human_creator/**/*.skm binary
+work/bestiary/human_creator/**/*.f32 binary
+work/bestiary/human_creator/**/*.part?? binary
