@@ -13,7 +13,10 @@
 //       input = {
 //         size: { width, height, thickness },    // closed book, metres
 //         pages?, openAt?,                       // leaf count / open-at-front
-//         cover:  texture | { wrap } | { front, back?, spine?, color? },
+//         cover:  texture | { wrap, normal?, orm? } | { front?, back?, spine?, title? },
+//                 each with color? (the cloth), finish? 'cloth' | 'leather' | 'paper', foil? '#rrggbb':
+//                 what the art draws in that colour is stamped in metal leaf (without it the art is ink).
+//                 title: stamped in leaf, foil's colour or gold, on a cover and a spine that have no picture.
 //         lining?: texture | color,              // endpaper (plain span!)
 //         edges?:  texture | color,              // block cut edges
 //         spreads?: [texture|bytes|url ...],     // two-page scans, in order
@@ -23,11 +26,11 @@
 //       arc-length layout (back | spine | front), so "any front cover jpg"
 //       is enough to make a readable book.
 //
-//   TSL page glow — paper translucency via emissiveNode (plain .emissive
-//       scalars do not bind on this NodeMaterial stack), driven by each
-//       page's own map so print stays print and stock glows like stock.
+//   TSL page glow — a hint of paper translucency via emissiveNode (plain
+//       .emissive scalars do not bind on this NodeMaterial stack), driven by
+//       each page's own map so print stays print. opts.pageGlow, 0 to 1.
 //
-//   const book = globalThis.makeBook(await loadGLTF(ASSETS.book));
+//   const book = globalThis.makeBook(gltf);              // parsed by globalThis.GLTFLoader (tools-guides/assets.md)
 //   book.layFlat();
 //   await book.loadSpreads([...bytes]);
 //   book.setOpen(1);
@@ -37,6 +40,7 @@
 (function () {
 
     const PAGE_STOCK = [0.88, 0.87, 0.84];
+    globalThis.BookCore?.setSharpen((t) => { t.anisotropy = 8; return t; });
 
     // Paper-translucency hook: the underside of a lifting page faces away
     // from every light and reads as a hole without it. Emissive from the
@@ -58,7 +62,7 @@
     }
 
     // Shared façade: the pre-refactor surface expected by scenes and probes.
-    function facade(rig, { root, part, layFlat, gated }) {
+    function facade(rig, { root, part, layFlat, gated, seatBox = rig.seatBox }) {
         return {
             root, part,
             setOpen: rig.setOpen,
@@ -71,7 +75,8 @@
             },
             update() { /* posed directly from the timeline */ },
             layFlat,
-            seatBox: rig.seatBox,
+            seatBox,        // the shut case where root stands, in root's parent's space
+            prepare: rig.prepare, still: rig.still, dispose: rig.dispose,
             pageMaterials: rig.pageMaterials,
             edgeMaterial: rig.edgeMaterial,
             codeSurfaces: gated ? (() => (gated() ? rig.codeSurfaces() : false))
@@ -87,7 +92,26 @@
         };
     }
 
+    /** The photograph every cloth cover is dyed by (book_materials/SOURCES.md), read once. Without it covers are dyed evenly. */
+    let tone = null;
+    const clothTone = () => (tone ??= (async () => globalThis.BookCore.setClothTone(THREE, await Deno.readFile('eidoverse/assets/book_materials/cloth_tone.jpg')))().catch((e) => console.warn(`[book] the photograph of cloth could not be read: ${e.message}`)));
+
     // ------------------------------------------------------------ GLB path
+
+    /** A model's own cover maps in the rig's cover material: the relief of its cloth and lettering, metal that shines unevenly, rubbed edges. */
+    function covered(m, color) {
+        if (!m.map || !m.normalMap || !(m.metalnessMap || m.roughnessMap)) return m;
+        const cloth = color ?? clothOf(m.map); if (!cloth) return m;
+        void clothTone(); return Object.assign(globalThis.BookCore.coverMaterial(THREE, THREE, { map: m.map, relief: m.normalMap, orm: m.metalnessMap || m.roughnessMap, color: cloth, finish: 'cloth', imageUp: -1 }), { name: m.name });
+    }
+    /** The colour of a wrap's own cloth, for the boards' edges, where no picture lies: its mean along the outer edge of the back cover. Null for
+     *  a picture whose bytes can't be read. */
+    function clothOf(map) {
+        const { data, width: w, height: h } = map.image ?? {}; if (!data || data.length !== w * h * 4) return null;
+        const sum = [0, 0, 0]; let n = 0;
+        for (let y = Math.floor(h * 0.2); y < h * 0.8; y += 2) for (let x = Math.floor(w * 0.02); x < w * 0.08; x += 2) { const at = (y * w + x) * 4; for (let c = 0; c < 3; c++) sum[c] += data[at + c]; n++; }
+        return new THREE.Color().setRGB(...sum.map((v) => v / n / 255), THREE.SRGBColorSpace);
+    }
 
     globalThis.makeBook = function makeBook(gltfOrScene, opts = {}) {
         const root = gltfOrScene.scene ? gltfOrScene.scene : gltfOrScene;
@@ -158,12 +182,12 @@
             angle: opts.angle ?? 180,
             pageAngle: opts.pageAngle ?? 179,
         }, {
-            cloth: matByName['case_cloth'] || part.board_front.material,
+            cloth: covered(matByName['case_cloth'] || part.board_front.material, opts.color),
             lining: matByName['case_inner'],
             edge: matByName['page_edges'],
             spread: matByName['page_spread'],
         }, {
-            onPageFace: pageGlowHook(opts.pageGlow ?? 0.55),
+            onPageFace: pageGlowHook(opts.pageGlow ?? 0.12),
             log: (m) => console.log(m),
         });
 
@@ -188,6 +212,7 @@
                 return root;
             },
             gated: () => (opts.code || globalThis.__CODE_SURFACES),
+            seatBox() { root.updateMatrix(); return rig.seatBox().applyMatrix4(root.matrix); },
         });
     };
 
@@ -316,13 +341,14 @@ const pages = input.pages
         const Mat = THREE.MeshStandardNodeMaterial || THREE.MeshStandardMaterial;
         const mat = (o) => Object.assign(new Mat(), o);
 
-        let clothTex;
-        const cover = input.cover || {};
-        if (cover.isTexture) clothTex = cover;
-        else if (cover.wrap) clothTex = await asTexture(cover.wrap, true);
-        else if (cover.front || cover.back || cover.color)
-            clothTex = await globalThis.BookCore.composeWrapTexture(THREE, cover, uJoint);
-        else clothTex = flatCanvasTexture('#8a1420');
+        // A wrap with maps of its own is laid on as authored (upright: flipY off). Everything else is composed,
+        // which also finds the metal leaf.
+        const cover = input.cover || {}, color = cover.color || '#8a1420', finish = cover.finish || 'cloth';
+        const authored = cover.isTexture ? cover : cover.wrap && (cover.normal || cover.orm || cover.wrap.isTexture) ? await asTexture(cover.wrap, true) : null;
+        const upright = async (v, srgb) => { if (!v) return null; const t = await asTexture(v, srgb); if (t.flipY) { t.flipY = false; t.needsUpdate = true; } return t; };
+        const map = authored ? (cover.isTexture ? authored : await upright(authored, true))
+            : cover.wrap || cover.front || cover.back || cover.spine || cover.title
+                ? await globalThis.BookCore.composeWrapTexture(THREE, { ...cover, color, echo: true, panel: boardLen / size.height, joint: lip / (boardLen + lip) }, uJoint) : null;
 
         const liningTex = input.lining?.isTexture ? input.lining
             : input.lining && typeof input.lining !== 'string' ? await asTexture(input.lining, true)
@@ -331,26 +357,26 @@ const pages = input.pages
             : input.edges && typeof input.edges !== 'string' ? await asTexture(input.edges, true)
             : flatCanvasTexture(typeof input.edges === 'string' ? input.edges : '#ddd8ca');
 
-        // Trim: the plain bookcloth on rims and turn-ins. A composed wrap has
-        // no plain region to sample (back-cover art sits there), so trim is
-        // its own texture — the user's, or flat cloth from cover.color.
-        const trimTex = cover.trim ? await asTexture(cover.trim, true)
-            : flatCanvasTexture(cover.color || '#8a1420');
+        // Rims and turn-ins are the cover's own cloth in cover.color; a cover.trim texture covers them instead.
+        if (finish === 'cloth') await clothTone();
+        const seed = [...`${cover.title ?? ''}${color}${pages}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+        const cloth = globalThis.BookCore.coverMaterial(THREE, THREE, { map, color, finish, seed, relief: await upright(cover.normal, false), orm: await upright(cover.orm, false), imageUp: -1 });
+        cloth.name = 'case_cloth';
         const materials = {
-            cloth: mat({ map: clothTex, roughness: 0.88, name: 'case_cloth' }),
+            cloth,
             lining: mat({ map: liningTex, roughness: 0.94, name: 'case_inner' }),
             edge: mat({ map: edgeTex, roughness: 0.92, name: 'page_edges' }),
-            spread: mat({ roughness: 0.9, name: 'page_spread' }),
-            trim: mat({ map: trimTex, roughness: 0.9, name: 'case_trim' }),
+            spread: mat({ roughness: 0.9, color: new THREE.Color(input.paper || '#ffffff'), name: 'page_spread' }),
+            ...(cover.trim ? { trim: mat({ map: await asTexture(cover.trim, true), roughness: 0.9, name: 'case_trim' }) } : {}),
         };
 
         const rig = globalThis.BookCore.makeBookRig(THREE, {
             boardLen, halfH, halfT, boardTh, lip, round, uJoint,
-            liningFit: true,
+            liningFit: true, bandColors: ['#efe6cf', color],
             pages, openAt,
             angle: opts.angle ?? 180, pageAngle: opts.pageAngle ?? 179,
         }, materials, {
-            onPageFace: pageGlowHook(opts.pageGlow ?? 0.55),
+            onPageFace: pageGlowHook(opts.pageGlow ?? 0.12),
             log: (m) => console.log(m),
         });
 

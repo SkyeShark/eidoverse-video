@@ -330,6 +330,8 @@ const HELPER_MODULES = [
     'eidoverse/particle_morph.js',       // globalThis.makeParticleMorph + ParticleMorph.fromMesh/fromText/fromPoints/neuronGraph — GPU cloud that dissolves→reforms between shapes (incl. text + ASCII art via fromText)
     'eidoverse/clippy.js',               // globalThis.makeClippy — the Office Assistant as an eidoverse character: gem-paperclip wire + eyes/brows, full gesture vocabulary as MORPH TARGETS (lean/tilt/squash/curl/wave/blink/brows/look), named clips (greet/think/alert/happy/sad) + idle fidgets
     'eidoverse/terrain.js',              // globalThis.makeTerrain — procedural heightfield + vertex-painted multi-texture blend
+    'eidoverse/book_core.js',            // globalThis.BookCore — the pure hardcover rig (spec+materials in, no GLB/TSL); shared verbatim with eidoverse-worlds
+    'eidoverse/book.js',                 // globalThis.makeBook (GLB path) + makeBookFromSpec (ANY book from size+cover images+spreads): rigged hardcover over BookCore — setOpen(0..1), riffle(t) for film timelines, setPage/poseTurn for discrete turns
     // VRM character controller + IK. Loading them here means scene scripts
     // can call `new VRMCharacterController(...)` / `new VRMFootControllerIK(...)`
     // directly without manually readTextFile-eval'ing.

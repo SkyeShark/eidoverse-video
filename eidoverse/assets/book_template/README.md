@@ -1,119 +1,78 @@
-# book template — bring your own book
+# book template: bring your own book
 
-Any book, in either eidoverse, from a folder of images — or a PDF and cover
-art. No 3D work: the rig (case binding, skinned page-turning leaves) is
-generated; you supply artwork.
+Any book, from a PDF and cover art or from a folder of images. No 3D work: the
+rig (the case, every page and how they move) is generated; you supply artwork.
 
-**Orientation is automatic.** Author every panel upright, exactly as you'd
-see it looking at the closed book from outside — front and back as
-portraits, spine as its tall strip. The composer owns every flip.
+**Orientation is automatic.** Author every panel upright, exactly as you'd see
+it looking at the closed book from outside: front and back as portraits, the
+spine as its tall strip. The composer owns every flip.
 
 ## The fastest path: a PDF
 
-Give it your document and covers; page count, spreads, and paging come from
-the PDF (any length — only the spreads near the open page are ever decoded):
-
 ```js
-// video
+// in setup(); the files are declared scene assets
 const book = await globalThis.makeBookFromSpec({
-    size: { width: 0.135, height: 0.20, thickness: 0.075 },
-    pdf: ASSETS.pdf,                       // scene asset — any page count
+    size: { width: 0.135, height: 0.20 },   // metres; the thickness follows from the page count
+    pdf: ASSETS.pdf,
     cover: { front: ASSETS.front, back: ASSETS.back, spine: ASSETS.spine,
-             color: '#1e4d2b' },
-    lining: ASSETS.lining, edges: ASSETS.edges,
+             color: '#1e4d2b', foil: '#c9a84c' },
+    lining: ASSETS.lining,
 });
 ```
 
-```
-# worlds — same idea, URLs instead of scene assets
-comp {id: "book1", type: "book", data: {
-       size: {width: 0.135, height: 0.20, thickness: 0.075},
-       pdf: "/library/…/mybook.pdf",
-       cover: {front: "/library/…/front.png", color: "#1e4d2b"},
-       open: 0, page: 0}}
-```
+No cover art at all works too: `cover: { title: 'Moby-Dick', color: '#23323f',
+finish: 'leather' }` stamps the name on front and spine.
 
-Leaf count follows the PDF (capped ~40; longer documents page through a
-virtual window on the same leaves). `pdfPageHeight` (default 1200 px) sets
-rasterization sharpness.
+A book holds up to 1,000 pages. `book.maxPage` is the last opening one can turn
+to; a longer document isn't fully reachable. `pdfPageHeight` (1200 px unless you
+say otherwise) sets how sharply the pages are drawn.
 
 ## The slots
 
-| file          | what it is                          | orientation                | fallback |
-|---------------|-------------------------------------|----------------------------|----------|
-| `front.png`   | front cover art                     | upright, as printed        | `cover.color` cloth |
-| `back.png`    | back cover art                      | upright, as printed        | dimmed front echo |
-| `spine.png`   | spine strip                         | TALL, text running head→tail | `cover.color` cloth |
-| `lining.png`  | endpaper (case interior)            | upright, LANDSCAPE — spans the whole opened interior (both boards + spine) as one unstretched field inside the cloth border; aspect ≈ (2×width + spine) : height | plain cream |
-| `edges.png`   | the block's cut edges (speckle)     | small tile                 | plain stock |
-| `spread_NN.*` | two-page scans, in reading order    | left page \| right page, top up | plain stock pages |
+| file          | what it is                       | how to draw it                  | without it |
+|---------------|----------------------------------|---------------------------------|------------|
+| `front.png`   | front cover art                  | upright, as printed             | cloth in `cover.color` |
+| `back.png`    | back cover art                   | upright, as printed             | a faint echo of the front |
+| `spine.png`   | spine strip                      | TALL, text running head to tail | cloth in `cover.color` |
+| `lining.png`  | endpaper, the inside of the case | upright, LANDSCAPE: one picture over both boards and the spine, inside the cloth border; about (2 × width + spine) : height | plain cream |
+| `edges.png`   | the cut edges of the pages       | speckle, marbling or gilding, LANDSCAPE: one picture over each whole edge. Not for letters: some edges show it mirrored | plain paper |
+| `spread_NN.*` | two-page scans, in reading order | left page \| right page, top up | blank paper |
 
-Covers may be ANY aspect — they are fitted to the board you specify. Spreads
-are best ~2:1.4 (two pages side by side). All slots except `size` optional.
+A cover of another shape than its board is stretched by up to a seventh; what is
+still too much is cropped evenly. Spreads are best about 2 : 1.4. Without a PDF
+and without spreads, give `size.thickness` too.
 
-## eidoverse-video (film scenes)
+## From images
 
 ```js
 const book = await globalThis.makeBookFromSpec({
     size: { width: 0.15, height: 0.222, thickness: 0.026 },   // metres, closed
-    pages: 26,                       // leaf count (visual thickness of block)
+    pages: 26,                       // leaves
     cover: { front: ASSETS.front, back: ASSETS.back, spine: ASSETS.spine,
-             color: '#8a1420' },     // cloth color: trim, rims, gaps
+             color: '#8a1420' },
     lining: ASSETS.lining, edges: ASSETS.edges,
     spreads: [ASSETS.spread_00, ASSETS.spread_01 /* … */],
 });
-book.layFlat(); scene.add(book.root);
-book.root.position.y += -book.seatBox().min.y;   // seat on the floor/desk
-book.setOpen(1);                                  // 0..1
-book.setPage(3);                                  // jump to a spread
-book.poseTurn(0.5);                               // scrub the next leaf mid-flight
-book.riffle(t, { start: 5, secondsPerPage: 1.2 }); // or timed turns for a film
+scene.add(book.root); book.layFlat();
+book.root.position.y -= book.seatBox().min.y;      // on the desk (y = 0)
+book.setOpen(1);                                   // 0..1
+book.setPage(3);                                   // to an opening
+book.poseTurn(0.5);                                // the next page, half way over
+book.riffle(t, { start: 5, secondsPerPage: 1.2 }); // or turns timed by the film
 ```
 
-Alternatively `cover: { wrap: ASSETS.wrap }` supplies the full arc-length
-wrap (back | spine | front in one image, the janus-asset layout).
+`cover: { wrap: ASSETS.wrap }` takes the whole cover as one picture instead: back,
+spine and front as printed flat, the spine as wide as it is round the book.
 
-## eidoverse-worlds (interactive, persistent)
+[The book guide](../../../tools-guides/books.md) has the rest: finishes and metal
+leaf, turning many pages at once, having pages ready before a shot.
 
-The zero-config path: `comp {id: "book1", type: "book", data: {}}` builds
-THE DEFAULT BOOK — janus's simulacra, full art and spreads. Supplying any
-cover/spreads/pdf replaces it with your own.
+## Looking a new book over
 
-For a custom book, serve the images (the video repo's files are already at
-`/library/...`; `POST /upload` works too), then author the component + bind
-the keeper:
+Render it shut, open near its first, middle and last pages, and with a page in the
+air; from above, and low from the side. Text must read the right way round on both
+covers and the spine, the shut covers lie level, and nothing sinks into the table.
 
-```
-spawn {id: "book1", lib: "<any small anchor>", pos: [x, y, z]}
-comp  {id: "book1", type: "book", data: {
-        size: {width: 0.15, height: 0.222, thickness: 0.026},
-        cover: {front: "/library/…/front.png", back: "/library/…/back.png",
-                spine: "/library/…/spine.png", color: "#8a1420"},
-        lining: "/library/…/lining.png",
-        spreads: ["/library/…/spread_00.jpg", …],
-        pages: 26, open: 0, page: 0}}
-behavior {id: "book1keeper", src: <upload of sdk/examples/bookkeeper.js>,
-          attach: "book1"}
-```
-
-Anyone can then `/use book1` (toggle), `/use book1 next`, `/use book1 prev` —
-state folds into the log, so late joiners see the book open at the right
-page. The anchor model hides while the comp is attached.
-
-## The empty-case test
-
-Hide the leaves (`book.leaves.forEach(l => l.mesh.visible = false)`) and open
-the case: the interior must read as ONE pasted paper field across both boards
-and the spine, framed by cloth on all four sides, your endpaper art upright
-and unstretched. `work/book_norm/bare.js` renders exactly this.
-
-## Acceptance
-
-`work/book_norm/` is the acceptance battery: adversarial art (bold back
-cover, labeled endpaper) + `scene.json` (visual sweep) + `scene_audit.json`
-(raycast battery: pastedown clearances, cover-over-page, leaf spacing,
-spine escape through opening and mid-turn). A change to the rig should keep
-that audit green and those renders readable.
-
-The example files in this folder are the labeled test panels — replace them
-with your art, keep the names.
+The files in this folder are labelled test panels that make a wrong orientation or
+a stretched picture easy to see. Use your own art from your own project folder and
+leave these as they are.

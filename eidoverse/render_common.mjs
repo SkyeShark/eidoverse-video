@@ -369,6 +369,13 @@ export async function setupRenderer(width, height) {
             }
             addEventListener() {} removeEventListener() {} setAttribute() {} getAttribute() { return null; }
         }
+        // Images DRAWABLE on the shim canvas must be Skia images — Deno's
+        // ImageBitmaps are a foreign type to it. Scenes and helpers that
+        // compose images onto 2D canvases (book covers, collages) use this;
+        // in a real browser the global is absent and createImageBitmap works.
+        globalThis.loadCanvasImage = async (bytes) => _napiCanvasMod.loadImage(
+            bytes instanceof Uint8Array ? Buffer.from(bytes) : bytes);
+
         // Patch document.createElement to return our shim for canvas elements.
         const origCreateElement = doc.createElement.bind(doc);
         doc.createElement = (tag) => {

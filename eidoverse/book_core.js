@@ -113,8 +113,23 @@
         return (boardLen + lip) / (2 * (boardLen + lip) + arc);
     }
 
-    let __rigSerial = 0;   // per-rig program-cache namespace (see RIG_TAG)
+    /** mulberry32: the same cloth and paper every time. */
+    const mulberry32 = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    /** One shader for all books: three compiles once per node graph and tells graphs apart by their node objects, so each kind of
+     *  surface is built once here, and whatever belongs to one book is looked up on the mesh being drawn (userData.book): a room full
+     *  of books compiles what one does. On the mesh, not its material: the shadow pass draws a mesh with a material of its own. */
+    const kinds = new Map();
+    const kindOf = (key, make) => { let k = kinds.get(key); if (!k) kinds.set(key, k = make()); return k; };
+    const ownValue = (T, name, type) => T.reference('userData.book.' + name, type);
+    const ownTexture = (T, name, uv) => T.reference('userData.book.' + name, 'texture').context({ getUV: () => uv });
+    let sharpen = (t) => t;
+    /** What keeps its own textures sharp at a slant: `f` is given each of them before its upload, and sets its anisotropy. */
+    const setSharpen = (f) => { sharpen = f; };
 
+    /** A hardcover to be posed. `spec`: its measures in metres (boardLen and halfH, a cover's width and half its height; halfT; lip and
+     *  round, what the spine adds; uJoint, solveWrapLayout's) and `pages`, how many leaves it has. `materials`: {cloth, lining, edge,
+     *  spread}. `hooks`: {tsl, onPageFace(material, texture or null), log}. Its root stands upright until layFlat(). How it lies and
+     *  turns, and why: docs/research/book-rig.md of eidoverse-worlds. */
     function makeBookRig(THREE, specIn, materials, hooks = {}) {
         const spec = Object.assign({}, DEFAULTS, specIn);
         // The root origin need not bisect the board: a measured GLB keeps its
@@ -124,10 +139,11 @@
         if (spec.foreX === undefined) spec.foreX = spec.boardLen - spec.jointX;
         const {
             boardLen: BOARD_LEN, halfH: HALF_H, halfT: HALF_T,
-            boardTh: BOARD_TH, lip: LIP, round: SPINE_D, uJoint: U_JOINT,
+            lip: LIP, round: SPINE_D, uJoint: U_JOINT,
             pages: N_LEAF, openAt, angle, pageAngle,
             square: SQUARE, squareHT: SQUARE_HT, gutterIn: GUTTER_IN,
         } = spec;
+        const BOARD_TH = Math.min(spec.boardTh, 0.5 * HALF_T);             // a slim book has thinner boards
         const clothMat = materials.cloth;
         const innerMat = materials.lining || clothMat;
         const edgeMat = materials.edge || innerMat;
@@ -142,7 +158,7 @@
         // lost its map on this stack — the clone rendered white); only the
         // janus-style fallback, sharing the cloth texture, needs the clone so
         // DoubleSide doesn't leak onto the cover.
-        const trimMat = materials.trim || clothMat.clone();
+        const trimMat = materials.trim || (clothMat.userData.trims ? clothMat : clothMat.clone());
         trimMat.side = THREE.DoubleSide;
         const onPageFace = hooks.onPageFace || (() => {});
         // TSL: the leaf field computes its fold in the VERTEX STAGE, so the
@@ -209,8 +225,10 @@
             // and computes it ONCE from the current pose if left null, so a
             // sphere cached at the closed pose silently skips the swung-open
             // board and rays report phantom page escapes behind it.
-            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-            mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+            // It is measured from the strip's first edge, which nothing on it is further from than the strip is long.
+            const reach = Math.hypot(S_END, HALF_H) + 2 * BOARD_TH;
+            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
+            mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
             return mesh;
         }
 
@@ -303,6 +321,19 @@
         const S_BEND1 = CS[I_GROOVE_F1].s;
         const S_GROOVE_F = CS[I_GROOVE_F0].s;
         const S_GROOVE_B = CS[I_GROOVE_B + 1].s;
+        // The columns that are drawn: those, closer ones where the cloth goes down a board's bevel, and the spine's two ends twice, because there the
+        // groove's far wall meets the crown in an edge. (No more on the lip itself: the case turns within one bone's length at its end, and a vertex
+        // in there bulges into the pages.)
+        const BEVEL = 0.004, CM = [], AT = [];             // AT: the drawn column of each of the cross-section's
+        {
+            const extra = [S_BEND0 - BEVEL, S_BEND0 - 0.7 * BEVEL, S_BEND0 - 0.35 * BEVEL, S_BEND1 + 0.35 * BEVEL, S_BEND1 + 0.7 * BEVEL, S_BEND1 + BEVEL]; let e = 0;
+            for (let i = 0; i < CS.length; i++) {
+                for (const p = CS[i - 1]; e < extra.length && extra[e] < CS[i].s + 0.0004; e++) if (p && extra[e] > p.s + 0.0004 && extra[e] < CS[i].s - 0.0004) CM.push({ s: extra[e], u: p.u + (CS[i].u - p.u) * (extra[e] - p.s) / (CS[i].s - p.s) });
+                if (i === I_GROOVE_B + 1) CM.push({ ...CS[i], wall: 1 });
+                AT[i] = CM.length; CM.push(CS[i]);
+                if (i === I_GROOVE_F0) CM.push({ ...CS[i], wall: -1 });
+            }
+        }
 
         // Bone chain along s: dense across the spine and grooves, sparse on
         // the rigid boards.
@@ -368,9 +399,32 @@
         const tipTarget = (f) => Math.PI * f;                                  // at k = 1
         const flatTarget = (f) => smooth01(2 * Math.min(f, 1 - f));            // round straightened, at k = 1
         const caseState = { f: 0.5, c: 0, tip: 0, beta: 0, alpha: 0, side: 'front' };
+        // THE SHOULDER NEVER FOLDS BACK OVER ITS LIP. Tipping the round by the
+        // full reading turned its first bone 177° from a propped board's lip:
+        // a fin of cloth standing back over the block's folds at the first and
+        // last pages (the sheets' folds sat inside it). Every later bone turns
+        // 100–120° from that lip; the first is capped to 125°, so the shoulder
+        // drops from the lip's end instead of doubling back. The chain is
+        // open, so the props (alpha, beta) re-solve around the new shoulder.
+        // A shoulder bone that would fold back (more than SHOULDER_MAX from its lip) takes the heading of
+        // the round's continuation just past the shoulder instead: the bogs lip runs down-right and its
+        // round drops, so the short way is the OTHER sign from janus's — the continuation carries it.
+        const SHOULDER_MAX = 125 * Math.PI / 180, SHOULDER_R = 0.004;
+        const roundDir = (s, sign) => { const r = restAng(s); return r + (Math.PI / 2 - r) * caseState.c + sign * caseState.tip; };
+        const SHOULDER_EASE = 0.35;                         // it takes that heading over the last 20 degrees before, not at once: a page turned must not twitch
+        const capShoulder = (h, hl, hn) => {
+            const short = (a) => Math.atan2(Math.sin(a), Math.cos(a)), d = short(h - hl), w = smooth01((Math.abs(d) - SHOULDER_MAX + SHOULDER_EASE) / SHOULDER_EASE); if (w <= 0) return h;
+            let dn = short(hn - hl); if (d * dn < 0 && Math.abs(d - dn) > Math.PI) dn += Math.sign(d) * 2 * Math.PI;
+            return hl + d + (dn - d) * w;
+        };
         function caseDirAtS(s, k, sign) {                   // the strip's heading at arc length s
             const rest = restAng(s);
-            if (isRound(s)) return rest + (Math.PI / 2 - rest) * caseState.c + sign * caseState.tip;
+            if (isRound(s)) {
+                let h = roundDir(s, sign);
+                if (s < S_GROOVE_B + SHOULDER_R && caseState.beta > 0.001) h = capShoulder(h, restAng(S_GROOVE_B - 1e-4) - sign * caseState.beta, roundDir(S_GROOVE_B + SHOULDER_R + 0.002, sign));
+                else if (s > S_GROOVE_F - SHOULDER_R && caseState.alpha > 0.001) h = capShoulder(h, restAng(S_GROOVE_F + 1e-4) + sign * (OPEN_DEG * Math.PI / 180 + caseState.alpha) * k, roundDir(S_GROOVE_F - SHOULDER_R - 0.002, sign));
+                return h;
+            }
             if (isFrontRim(s) || s >= S_BEND1 - 1e-6)
                 return rest + sign * (OPEN_DEG * Math.PI / 180 + caseState.alpha) * k;
             return rest - sign * caseState.beta;                  // back board + back rim: the prop
@@ -411,7 +465,12 @@
         }
         const _gv = new THREE.Vector3();
         function grooveY(bone) {                          // a groove's height over the desk (caseFrame y)
+            // bring the chain AND caseFrame up from their ancestors: a book posed the frame it was
+            // placed (a late joiner's open book) has stale ancestor matrices, the two frames disagreed,
+            // the groove read far too high and both props clamped to 90° — the case stood on its edge
+            caseBones[0].parent?.updateWorldMatrix(true, false);   // (none yet while the rig is built)
             caseBones[0].updateMatrixWorld(true);
+            caseFrame.updateWorldMatrix(true, false);
             bone.getWorldPosition(_gv);
             caseFrame.worldToLocal(_gv);
             return _gv.y;
@@ -439,13 +498,24 @@
         // with a cartwheel of the book about the shut spine's line — a 60 mm
         // spine lying flat swept through the desk, and the two rotations
         // never cancelled.)
-        let pinRef = null;
+        let pinRef = null, pinFrom = null;                // pinFrom: where it lay shut, when it is opened at another page than it was shut at
         function poseCase(k, sign, f = 0.5, side = 'front') {
             if (side === 'back') {
                 poseCase(1, sign, f);                       // what the reader sees open: the pin's reference
                 pinRef = frontFrameCase();
+                // A lightly loaded front board can be propped while reading.
+                // As the back closes, lower that prop too: preserving its open
+                // pitch left a finished thick book balancing on one edge.
+                const openHeading = pinRef[2];
+                const flatHeading = Math.cos(openHeading) < 0
+                    ? (openHeading < 0 ? -Math.PI : Math.PI) : 0;
+                pinRef[2] = flatHeading + (openHeading - flatHeading) * sweep(k);
                 poseCase(k, sign, 1 - f);                   // the front close of the mirrored reading
                 writeCase((i) => -caseDirAtS(S_END - caseMidS[i], k, sign), (i) => 1);
+                // The reflected solve exchanges the physical shoulders too.
+                // Consumers (outer cloth and the page bridge) use book-side
+                // names, not the temporary mirrored front solve's names.
+                [caseState.alpha, caseState.beta] = [caseState.beta, caseState.alpha];
                 caseState.f = f;
                 caseState.side = 'back';
                 return;
@@ -546,6 +616,8 @@
         // section (the bind chain is straight) and the case comes apart.
         const ROWS = 2;
         const casePos = [], caseNor = [], caseUv = [], caseCoord = [];
+        // the covering's own coordinates in metres, and the tangent along them (w: which way the other one runs)
+        const caseCloth = [], caseTan = [], weave = (u, v, tx, ty, tz, w) => { caseCloth.push(u, v); caseTan.push(tx, ty, tz, w); };
         const idxOuter = [], idxInner = [], idxRim = [], idxInlay = [];
         const zAt = (j) => HALF_H - (2 * HALF_H) * (j / ROWS);
         const vAt = (j) => j / ROWS;
@@ -623,8 +695,8 @@
         const T_JOINT = Math.min(BOARD_TH, 0.0003), T_SPINE = Math.min(BOARD_TH, 0.0008);
         const thickAt = (sv) => {
             const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
-            if (sv <= S_BEND0) return BOARD_TH - (BOARD_TH - T_JOINT) * ease((sv - (S_BEND0 - 0.004)) / 0.004);
-            if (sv >= S_BEND1) return BOARD_TH - (BOARD_TH - T_JOINT) * ease(((S_BEND1 + 0.004) - sv) / 0.004);
+            if (sv <= S_BEND0) return BOARD_TH - (BOARD_TH - T_JOINT) * ease((sv - (S_BEND0 - BEVEL)) / BEVEL);
+            if (sv >= S_BEND1) return BOARD_TH - (BOARD_TH - T_JOINT) * ease(((S_BEND1 + BEVEL) - sv) / BEVEL);
             if (sv < S_GROOVE_B) return T_JOINT + (T_SPINE - T_JOINT) * ease((sv - (S_GROOVE_B - 0.004)) / 0.004);
             if (sv > S_GROOVE_F) return T_JOINT + (T_SPINE - T_JOINT) * ease(((S_GROOVE_F + 0.004) - sv) / 0.004);
             return T_SPINE;
@@ -643,7 +715,7 @@
         // beneath it. The bone line stays the boards' outer face.
         const SH_W = 0.22;                                // the shoulders' reach in u from each groove
         const shoulderOff = (sv) => {
-            if (sv < S_BEND0 - 0.004 || sv > S_BEND1 + 0.004) return 0;
+            if (sv < S_BEND0 - BEVEL || sv > S_BEND1 + BEVEL) return 0;
             if (sv < S_GROOVE_B || sv > S_GROOVE_F) return BOARD_TH;
             const u = (sv - S_GROOVE_B) / (S_GROOVE_F - S_GROOVE_B);
             return BOARD_TH * smooth01(1 - Math.min(u, 1 - u) / SH_W);
@@ -653,18 +725,28 @@
         // edge bevels only. The spine piece keeps its crown: dipping its
         // shoulders too put a trench in the cloth beside the crease at the
         // last pages, where the hanging round's shoulder faces up.
-        const outerAt = (sv) => (sv < S_GROOVE_B || sv > S_GROOVE_F) ? innerAt(sv) - thickAt(sv) : 0;
+        const outerAt = (sv) => {
+            if (sv <= S_BEND0 || sv >= S_BEND1) return innerAt(sv) - thickAt(sv);
+            const t = sv < S_GROOVE_B ? (sv - S_BEND0) / (S_GROOVE_B - S_BEND0) : sv > S_GROOVE_F ? (S_BEND1 - sv) / (S_BEND1 - S_GROOVE_F) : 1;
+            return (BOARD_TH - T_JOINT) * (1 - t);                          // from the board's edge straight up to the spine's crown
+        };
+        // how steeply the cloth is lit there: down the bevel, level at the groove's floor, and up its far wall, so that one strip looks like a round valley
+        const slopeAt = ({ s: sv, wall }) => (wall ? -wall * 1.7 * (BOARD_TH - T_JOINT) / (S_GROOVE_B - S_BEND0) : sv > S_BEND0 - 1e-6 && sv < S_BEND1 + 1e-6 ? 0 : (outerAt(sv + 0.0001) - outerAt(sv - 0.0001)) / 0.0002);
+        let OUTER_BASE = -1, OUT_MID = 0;                  // first outer-strip vertex (CM[i] x OUT_Z[j] order), the row nearest z = 0
         (function outerStrip() {
             const NR = OUT_Z.length, base = casePos.length / 3;
-            for (let i = 0; i < CS.length; i++)
+            OUTER_BASE = base; for (let j = 1; j < NR; j++) if (Math.abs(OUT_Z[j]) < Math.abs(OUT_Z[OUT_MID])) OUT_MID = j;
+            for (let i = 0; i < CM.length; i++)
                 for (let j = 0; j < NR; j++) {
-                    casePos.push(CS[i].s, outerAt(CS[i].s), OUT_Z[j]);
-                    caseNor.push(0, -1, 0);
-                    caseUv.push(CS[i].u, (HALF_H - OUT_Z[j]) / (2 * HALF_H));
-                    caseCoord.push(CS[i].s);
+                    const g = slopeAt(CM[i]), l = Math.hypot(g, 1);
+                    casePos.push(CM[i].s, outerAt(CM[i].s), OUT_Z[j]);
+                    caseNor.push(g / l, -1 / l, 0);
+                    caseUv.push(CM[i].u, (HALF_H - OUT_Z[j]) / (2 * HALF_H));
+                    weave(CM[i].s, -OUT_Z[j], 1 / l, g / l, 0, -1);
+                    caseCoord.push(CM[i].s);
                 }
-            for (let i = 0; i < CS.length - 1; i++)
-                for (let j = 0; j < NR - 1; j++) {
+            for (let i = 0; i < CM.length - 1; i++)
+                for (let j = 0; j < NR - 1 && CM[i].s < CM[i + 1].s; j++) {
                     const a = base + i * NR + j, b = a + 1;
                     const c = base + (i + 1) * NR + j, d = c + 1;
                     idxOuter.push(a, b, c, b, d, c);
@@ -683,13 +765,12 @@
         // groove · board, not one flat slab, and the shut block's spine
         // overhangs a real hollow at the joints.
         // kraft-backed open-weave cloth: a 1 cm tile, ten threads each way
-        function mullTexture(base) {
+        const mullTexture = (base) => kindOf('mull' + base, () => {
             const S = 256;
             const { c, ctx } = canvas2d(S, S);
             ctx.fillStyle = base;
             ctx.fillRect(0, 0, S, S);
-            let seed = 7;
-            const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+            const rnd = mulberry32(7);
             for (let i = 0; i < 5000; i++) {               // paper fibre
                 const g = 40 + rnd() * 70;
                 ctx.fillStyle = `rgba(${g | 0},${(g * 0.78) | 0},${(g * 0.5) | 0},${0.05 + rnd() * 0.12})`;
@@ -717,9 +798,9 @@
             const t = new THREE.CanvasTexture(c);
             t.wrapS = t.wrapT = THREE.RepeatWrapping;
             t.colorSpace = THREE.SRGBColorSpace;
-            t.anisotropy = 4;
+            sharpen(t);
             return t;
-        }
+        });
         const inlayMat = new THREE.MeshStandardNodeMaterial();   // the hollow's kraft tube
         inlayMat.map = mullTexture('#a3855f');
         inlayMat.roughness = 0.96;
@@ -727,44 +808,49 @@
         mullMat.map = mullTexture('#e7e2d7');
         mullMat.roughness = 0.96;
         mullMat.side = THREE.DoubleSide;
+        let INNER_BASE = -1;                               // first lining-strip vertex (CM[i] x IN_Z[j] order)
         (function innerSurface() {
             const NR = IN_Z.length;
             const baseP = casePos.length / 3;
-            for (let i = 0; i < CS.length; i++)
+            INNER_BASE = baseP;
+            for (let i = 0; i < CM.length; i++)
                 for (let j = 0; j < NR; j++) {
-                    casePos.push(CS[i].s, innerAt(CS[i].s), IN_Z[j]);
+                    casePos.push(CM[i].s, innerAt(CM[i].s), IN_Z[j]);
                     caseNor.push(0, 1, 0);
-                    caseUv.push(U_LINING(CS[i].s),
+                    caseUv.push(U_LINING(CM[i].s),
                         V_LINING((HALF_H - IN_Z[j]) / (2 * HALF_H)));
-                    caseCoord.push(CS[i].s);
+                    weave(CM[i].s, -IN_Z[j], 1, 0, 0, 1);
+                    caseCoord.push(CM[i].s);
                 }
             const baseC = casePos.length / 3;
-            for (let i = 0; i < CS.length; i++)
+            for (let i = 0; i < CM.length; i++)
                 for (let j = 0; j < NR; j++) {
-                    casePos.push(CS[i].s, innerAt(CS[i].s), IN_Z[j]);
+                    casePos.push(CM[i].s, innerAt(CM[i].s), IN_Z[j]);
                     caseNor.push(0, 1, 0);
                     // U_RIM, not mirrored wrap: the mirror lands on the spine
                     // stamping at u~0.5, which is what once forced the head
                     // band to stop at the boards and left a pale notch in the
                     // gutter's ends; the ping-pong walks plain cloth only, so
                     // the band can run the full width on every book.
-                    caseUv.push(U_RIM(CS[i].s), (HALF_H - IN_Z[j]) / (2 * HALF_H));
-                    caseCoord.push(CS[i].s);
+                    caseUv.push(U_RIM(CM[i].s), (HALF_H - IN_Z[j]) / (2 * HALF_H));
+                    weave(CM[i].s, -IN_Z[j], 1, 0, 0, 1);
+                    caseCoord.push(CM[i].s);
                 }
             // THE SPINE INLAY: over the round the case's inside is the stiff
             // kraft strip the cloth is glued to, not the endpaper — it is
             // what you see on the floor of the hollow when the book lies open
             const baseI = casePos.length / 3;
-            for (let i = 0; i < CS.length; i++)
+            for (let i = 0; i < CM.length; i++)
                 for (let j = 0; j < NR; j++) {
-                    casePos.push(CS[i].s, innerAt(CS[i].s), IN_Z[j]);
+                    casePos.push(CM[i].s, innerAt(CM[i].s), IN_Z[j]);
                     caseNor.push(0, 1, 0);
-                    caseUv.push(CS[i].s / 0.01, IN_Z[j] / 0.01);
-                    caseCoord.push(CS[i].s);
+                    caseUv.push(CM[i].s / 0.01, IN_Z[j] / 0.01);
+                    weave(CM[i].s, -IN_Z[j], 1, 0, 0, 1);
+                    caseCoord.push(CM[i].s);
                 }
-            for (let i = 0; i < CS.length - 1; i++)
-                for (let j = 0; j < NR - 1; j++) {
-                    const sc = (CS[i].s + CS[i + 1].s) / 2;
+            for (let i = 0; i < CM.length - 1; i++)
+                for (let j = 0; j < NR - 1 && CM[i].s < CM[i + 1].s; j++) {
+                    const sc = (CM[i].s + CM[i + 1].s) / 2;
                     const zc = (IN_Z[j] + IN_Z[j + 1]) / 2;
                     const turn = IS_TURNIN(sc, zc);
                     const inlay = !turn && sc > S_GROOVE_B && sc < S_GROOVE_F;
@@ -782,22 +868,26 @@
         function edgeBand(j) {
             const base = casePos.length / 3;
             const z = zAt(j), nz = j === 0 ? 1 : -1;
-            for (let i = 0; i < CS.length; i++)
-                for (const [q, y] of [[0, outerAt(CS[i].s)], [1, innerAt(CS[i].s)]]) {
-                    casePos.push(CS[i].s, y, z);
+            for (let i = 0; i < CM.length; i++)
+                for (const [q, y] of [[0, outerAt(CM[i].s)], [1, innerAt(CM[i].s)]]) {
+                    casePos.push(CM[i].s, y, z);
                     caseNor.push(0, 0, nz);
                     const off = (q === 0 ? 0 : (j === 0 ? -RIM_DV : RIM_DV));
-                    caseUv.push(U_RIM(CS[i].s), vAt(j) + off);
-                    caseCoord.push(CS[i].s);
+                    caseUv.push(U_RIM(CM[i].s), vAt(j) + off);
+                    weave(CM[i].s, y, 1, 0, 0, nz);
+                    caseCoord.push(CM[i].s);
                 }
-            for (let i = 0; i < CS.length - 1; i++) {
+            for (let i = 0; i < CM.length - 1; i++) {
+                if (CM[i].s === CM[i + 1].s) continue;
                 const a = base + i * 2, b = a + 1, c = a + 2, d = a + 3;
                 if (nz > 0) idxRim.push(a, c, b, b, c, d);
                 else idxRim.push(a, b, c, b, d, c);
             }
         }
+        const RIMS = casePos.length / 3;
         edgeBand(0);
         edgeBand(ROWS);
+        const FORE = 10;                                  // (metres: so far from the rest of the covering lie the fore-edges, which run the other way)
         function foreBand(i, outward) {
             const base = casePos.length / 3;
             const c = CS[i];
@@ -807,6 +897,7 @@
                     caseNor.push(outward, 0, 0);
                     const u0 = 0.20 + (y === 0 ? 0 : outward * RIM_DU);
                     caseUv.push(u0, vAt(j));
+                    weave(FORE + zAt(j), y, 0, 0, 1, -outward);
                     caseCoord.push(c.s);
                 }
             for (let j = 0; j < ROWS; j++) {
@@ -820,1410 +911,1392 @@
 
         const caseGeo = new THREE.BufferGeometry();
         caseGeo.setAttribute('position', new THREE.Float32BufferAttribute(casePos, 3));
+        // THE SHOULDER THINS WHILE ITS BOARD IS PROPPED. The lining is held a board's thickness off the
+        // bone line over each shoulder (a flush inside) while the outer face keeps the spine's crown:
+        // a wedge up to BOARD_TH thick. Mid-book and shut that crown is right; at a propped groove the
+        // wedge stands up and its crown rises above the lip's inner face, through the pages lying on
+        // it. So the outer face and rims over a shoulder follow the lining at cloth thickness, blended
+        // in by the board's prop and out again as it lies down.
+        const shoulderVerts = [[], []];                 // back, front: [vertex, y at rest, y thinned]
+        {
+            const NV = casePos.length / 3;
+            for (let v = 0; v < NV; v++) {
+                const sv = caseCoord[v]; if (sv === undefined) continue;
+                // Include the groove endpoints: leaving that shared row at
+                // full board thickness makes a triangular wedge through the
+                // taut pages even though the rest of the shoulder is thin.
+                if (sv <= S_BEND0 || sv >= S_BEND1) continue;       // the round, and the groove's way up to it
+                const y1 = innerAt(sv) - thickAt(sv), y0 = casePos[v * 3 + 1];
+                if (y1 <= y0 + 1e-7) continue;
+                const outerFace = v >= OUTER_BASE && v < OUTER_BASE + CM.length * OUT_Z.length, rim = Math.abs(caseNor[v * 3 + 2]) === 1 && Math.abs(y0 - outerAt(sv)) < 1e-8;
+                if (!outerFace && !rim) continue;
+                const u = (sv - S_GROOVE_B) / (S_GROOVE_F - S_GROOVE_B);
+                shoulderVerts[u < 0.5 ? 0 : 1].push([v, y0, y1]);
+            }
+        }
+        let _shW = [-1, -1];
+        function thinShoulders() {
+            const wB = smooth01((caseState.beta - 0.005) / 0.04), wF = smooth01((caseState.alpha - 0.005) / 0.04);
+            if (wB === _shW[0] && wF === _shW[1]) return;
+            const pos = caseGeo.attributes.position;
+            for (const [side, w] of [[0, wB], [1, wF]]) for (const [v, y0, y1] of shoulderVerts[side]) pos.setY(v, y0 + (y1 - y0) * w);
+            pos.needsUpdate = true; _shW = [wB, wF];
+        }
         caseGeo.setAttribute('normal', new THREE.Float32BufferAttribute(caseNor, 3));
         caseGeo.setAttribute('uv', new THREE.Float32BufferAttribute(caseUv, 2));
-        caseGeo.setIndex([...idxOuter, ...idxInner, ...idxRim, ...idxInlay]);
-        caseGeo.addGroup(0, idxOuter.length, 0);
-        caseGeo.addGroup(idxOuter.length, idxInner.length, 1);
-        caseGeo.addGroup(idxOuter.length + idxInner.length, idxRim.length, 2);
-        caseGeo.addGroup(idxOuter.length + idxInner.length + idxRim.length, idxInlay.length, 3);
+        caseGeo.setAttribute('cloth', new THREE.Float32BufferAttribute(caseCloth, 2));
+        caseGeo.setAttribute('tangent', new THREE.Float32BufferAttribute(caseTan, 4));
+        const plain = new Float32Array(casePos.length / 3).fill(1); for (const v of idxOuter) plain[v] = 0; for (let v = RIMS; v < plain.length; v++) plain[v] = 2;
+        caseGeo.setAttribute('plain', new THREE.BufferAttribute(plain, 1));                 // 0 where the cover's picture lies, 1 on bare cloth, 2 at a board's very edge
+        caseGeo.setIndex([...idxOuter, ...idxRim, ...idxInner, ...idxInlay]);
+        if (trimMat === clothMat) caseGeo.addGroup(0, idxOuter.length + idxRim.length, 0); else { caseGeo.addGroup(0, idxOuter.length, 0); caseGeo.addGroup(idxOuter.length, idxRim.length, 2); }
+        caseGeo.addGroup(idxOuter.length + idxRim.length, idxInner.length, 1);
+        caseGeo.addGroup(idxOuter.length + idxRim.length + idxInner.length, idxInlay.length, 3);
         skinByCoord(caseGeo, caseCoord, caseBoneS);
 
         const caseMesh = bindSkinned(caseGeo, [clothMat, innerMat, trimMat, inlayMat],
                                      caseBones, caseFrame);
+        if (clothMat.userData.book) { caseMesh.userData.book = clothMat.userData.book; clothMat.userData.book.span?.set(S_END, HALF_H, S_BEND0, S_GROOVE_B); }
         caseMesh.name = 'case';
-
-
         // =====================================================================
-        // THE PAGES — a stack of skinned leaves posed by the arc rule
+        // THE SHEETS
         // =====================================================================
-
-        // Gutter radius DERIVES from the case interior (chain roots sit on the
-        // back board's inner face; the arc rises exactly one radius), so flat
-        // pages land at their own stack height by construction.
+        // Worked out in pageFrame, in the plane across the spine: x towards the
+        // back board's fore-edge, y up, the resting pile on the right. Paper
+        // does not stretch, so a sheet is its fold and a heading at every arc
+        // length s from the fold. Whatever poses it (a pile, a taut wrap over a
+        // propped board, a page in the air), it ends as ONE ROW OF SAMPLES:
+        // x, y, heading and light at each of its mesh columns. The shader reads
+        // the row, tests read the same row: nothing is approximated twice.
         const PAGE_R = HALF_T - BOARD_TH;
-        // Stack height splits between radius (the taper into the binding) and
-        // root height, root term shifted non-negative. Both extremes were
-        // rendered and measured to put pages through the spine: all-radius
-        // spreads radii 1..20 mm and the reach-compensating walk marches the
-        // deep leaves out through the cloth; a centred split puts upper roots
-        // BELOW the board and they stab down through it. TAPER_FRAC must stay
-        // under 1 - 2*TH_FRAC so root separation clears sheet thickness.
-        const TAPER_FRAC = 0.30;
-        const TH_FRAC = 0.32;       // paper as a share of its slot (~0.28 mm air)
-        const CLEAR = 0.0016;       // air under the pastedown
-        const BLOCK_H = (PAGE_R - CLEAR) / (1 + 2 * TH_FRAC / N_LEAF);
-        const PAGE_R_EFF = PAGE_R - BLOCK_H * (1 - TAPER_FRAC);
-        // sized so the SHUT block's outermost sheet — its fold at the groove,
-        // one lip past the joint, its run dead straight — ends one square
-        // short of the boards' edge. (The old budget summed gutter/reach/tube
-        // allowances for a fold line that no longer exists; the end sheets of
-        // every closed book frayed to within a millimetre of the cover's rim.)
-        const LEAF_W = BOARD_LEN - SQUARE + LIP;
-        const LEAF_H = HALF_H * 2 - 2 * SQUARE_HT;
-        const LEAF_TH = (BLOCK_H * 2 / N_LEAF) * TH_FRAC;
+        const CLEAR = Math.min(0.0016, 0.3 * PAGE_R);   // air under the pastedown
+        const TH_FRAC = 0.32;       // half a sheet as a share of its slot
+        const BLOCK_H = (PAGE_R - CLEAR) / (1 + 2 * TH_FRAC / N_LEAF);     // half the paper block
+        const PITCH = (BLOCK_H * 2) / N_LEAF, LEAF_TH = PITCH * TH_FRAC;   // a sheet's slot; HALF its thickness
+        // The shut block's outermost sheet, its fold at the groove one lip past
+        // the joint, ends one square short of the boards' edge.
+        const LEAF_W = BOARD_LEN - SQUARE + LIP, LEAF_H = HALF_H * 2 - 2 * SQUARE_HT;
+        const R_CREASE = Math.max(LEAF_TH * 3, 0.0004);                    // the fold's own tight curl
+        const R_BEND = Math.min(0.012, 0.3 * BLOCK_H + 0.002);             // how tightly a sheet bends elsewhere
+        const R_REACH = 0.5 * LEAF_W;                                      // the widest curl it makes to reach its plane
+        const HANG_MIN = 3 * R_BEND;                                       // higher above its plane than this it drops, lower it dips
+        const FOLD_UP = Math.max(0.00015, 2 * LEAF_TH);                    // the folds' clearance over the cloth (the mull lives in it)
+        const MULL_OVER = 0.00006, SHEET_LIFT = 4 * MULL_OVER;             // the mull over the case's face; the first sheet over the mull
 
         const pageFrame = frame(body, EX(), EZ(), EY().negate(),
             new THREE.Vector3(-(JOINT_X + GUTTER_IN), 0, -(HALF_T - BOARD_TH)));
 
-        // Quadratic spacing: the whole gutter curl lives in the first ~18 mm.
-        const LEAF_BONES = 12, LEAF_SEGS = 22;
-        const along = (k, n) => LEAF_W * Math.pow(k / n, 2);
-        const leafBoneS = [];
-        for (let k = 0; k <= LEAF_BONES; k++) leafBoneS.push(along(k, LEAF_BONES));
-        const leafMidS = leafBoneS.map((v, i) =>
-            i < leafBoneS.length - 1 ? (v + leafBoneS[i + 1]) / 2 : v);
+        // The columns. FINE: a sheet someone looks at closely (the open pages,
+        // a page in the air, what lies right under them): dense where paper
+        // bends at the fold. BENT: a sheet deeper in a pile wrapped over a
+        // propped board, a third of those. COARSE: one inside a flat pile.
+        const DENSE = 160, DENSE_LEN = Math.min(0.040, 0.5 * LEAF_W), DS = DENSE_LEN / DENSE;
+        const FINE = [], COARSE = [], THIRD = 3;
+        for (let m = 0; m <= DENSE; m++) FINE.push(m * DS);
+        for (let i = 1; i <= 24; i++) { const s = LEAF_W * (i / 24) ** 2; if (s > DENSE_LEN + 0.002) FINE.push(s); }
+        for (let i = 0; i <= 26; i++) COARSE.push(LEAF_W * (i / 26) ** 2.2);
+        const BENT = FINE.filter((_, m) => m > DENSE || m % THIRD === 0);
+        const RIM = Math.min(0.0008, 0.01 * LEAF_W); for (const c of [FINE, BENT, COARSE]) c.splice(c.length - 1, 0, LEAF_W - RIM);      // (the fore-edge's own last strip)
 
-        // A sheet is a WEDGE: thin at the fold (clearance where sheets
-        // converge), thickening toward the fore-edge until neighbours all but
-        // touch — so the block's visible edges are a solid wall, not the
-        // 26-slot comb that screen-space AO renders as a dark stipple. Head,
-        // tail and fore-edge are all closed for the same reason.
-        const PITCH = (BLOCK_H * 2) / N_LEAF;
-        const H_EDGE = PITCH * 0.48;
-        const hAt = (x) => LEAF_TH + (H_EDGE - LEAF_TH) * Math.pow(x / LEAF_W, 2);
-
-        function buildLeaf(yOff) {
-            const pos = [], nor = [], uv = [], coord = [];
-            const iT = [], iB = [], iE = [];
-            const zOf = (j) => LEAF_H * (j / 2 - 0.5);
-
-            for (const [sgn, dst] of [[1, iT], [-1, iB]]) {
-                const base = pos.length / 3;
-                for (let i = 0; i <= LEAF_SEGS; i++) {
-                    const x = along(i, LEAF_SEGS);
-                    for (let j = 0; j <= 2; j++) {
-                        pos.push(x, sgn * hAt(x), zOf(j));
-                        nor.push(0, sgn, 0);
-                        // recto = right half of its spread, verso mirrors so it
-                        // reads correctly once turned; v flipped because page
-                        // -Z is the HEAD of the book but v=0 samples the
-                        // texture's bottom
-                        const u = (x / LEAF_W) * 0.5;
-                        uv.push(sgn > 0 ? 0.5 + u : 0.5 - u, 1 - j / 2);
-                        coord.push(x);
-                    }
-                }
-                for (let i = 0; i < LEAF_SEGS; i++)
-                    for (let j = 0; j < 2; j++) {
-                        const a = base + i * 3 + j, b = a + 1;
-                        const c = base + (i + 1) * 3 + j, d = c + 1;
-                        if (sgn > 0) dst.push(a, b, c, b, d, c);
-                        else dst.push(a, c, b, b, c, d);
-                    }
+        // ---- one sheet's shape ------------------------------------------------
+        // P: the last solved path: a fold (x, y), a heading phi0 leaving it, a
+        // straight lead, a curl of radius r to the plane's heading rad, straight on
+        const P = { x: 0, y: 0, phi0: 0, lead: 0, r: 1, rad: 0, dl: 0 };
+        const shape = (n) => ({ x: new Float64Array(n), y: new Float64Array(n), h: new Float64Array(n) });
+        /** The path `q` sampled at the columns. */
+        function samplePath(q, cols, S) {
+            const r = Math.max(1e-4, q.r), lead = q.lead;
+            let d = q.rad - q.phi0; d = Math.atan2(Math.sin(d), Math.cos(d));      // the short way round
+            const sg = Math.sign(d) || 1, ad = Math.abs(d), len = r * ad;
+            const c0 = Math.cos(q.phi0), s0 = Math.sin(q.phi0), cr = Math.cos(q.rad), sr = Math.sin(q.rad);
+            const cx = q.x + lead * c0 - sg * r * s0, cy = q.y + lead * s0 + sg * r * c0, ex = cx + sg * r * sr, ey = cy - sg * r * cr;
+            for (let c = 0; c < cols.length; c++) {
+                const s = cols[c];
+                if (s <= lead) { S.x[c] = q.x + s * c0; S.y[c] = q.y + s * s0; S.h[c] = q.phi0; }
+                else if (s < lead + len) { const ph = q.phi0 + sg * (s - lead) / r; S.x[c] = cx + sg * r * Math.sin(ph); S.y[c] = cy - sg * r * Math.cos(ph); S.h[c] = ph; }
+                else { const t = s - lead - len; S.x[c] = ex + t * cr; S.y[c] = ey + t * sr; S.h[c] = q.phi0 + d; }
             }
-            for (const j of [0, 2]) {          // head + tail walls
-                const base = pos.length / 3;
-                const z = zOf(j), nz = j === 0 ? -1 : 1;
-                for (let i = 0; i <= LEAF_SEGS; i++) {
-                    const x = along(i, LEAF_SEGS);
-                    for (const sgn of [1, -1]) {
-                        pos.push(x, sgn * hAt(x), z);
-                        nor.push(0, 0, nz);
-                        uv.push(x / LEAF_W, j / 2);
-                        coord.push(x);
-                    }
-                }
-                for (let i = 0; i < LEAF_SEGS; i++) {
-                    const a = base + i * 2, b = a + 1, c = a + 2, d = a + 3;
-                    if (nz > 0) iE.push(a, b, c, b, d, c);
-                    else iE.push(a, c, b, b, c, d);
-                }
+        }
+        /** A polyline [[x, y], ...] from the fold, sampled at the columns by its own length; straight on past its end. */
+        function sampleChain(chain, cols, S) {
+            const n = cols.length; let v = 1, acc = 0, seg = 0;
+            const len = (i) => Math.hypot(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1]);
+            seg = len(1);
+            for (let c = 0; c < n; c++) {
+                while (v < chain.length - 1 && cols[c] > acc + seg) { acc += seg; v++; seg = len(v); }
+                const a = chain[v - 1], b = chain[v], f = seg > 1e-12 ? (cols[c] - acc) / seg : 0;
+                S.x[c] = a[0] + (b[0] - a[0]) * f; S.y[c] = a[1] + (b[1] - a[1]) * f;
             }
-            {                                   // fore-edge wall
-                const base = pos.length / 3;
-                for (let j = 0; j <= 2; j++)
-                    for (const sgn of [1, -1]) {
-                        pos.push(LEAF_W, sgn * H_EDGE, zOf(j));
-                        nor.push(1, 0, 0); uv.push(1, j / 2); coord.push(LEAF_W);
-                    }
-                for (let j = 0; j < 2; j++) {
-                    const a = base + j * 2, b = a + 1, c = a + 2, d = a + 3;
-                    iE.push(a, b, c, b, d, c);
-                }
+            for (let c = 0, was = 0; c < n; c++) {
+                const a = Math.max(0, c - 1), b = Math.min(n - 1, c + 1); let h = Math.atan2(S.y[b] - S.y[a], S.x[b] - S.x[a]);
+                if (c) h = was + (h - was - Math.round((h - was) / TAU) * TAU); S.h[c] = was = h;
             }
-            return { pos, nor, uv, iT, iB, iE };
+        }
+        // BETWEEN TWO PLACES. A sheet that is neither on one pile nor on the other takes, at every arc length, a heading between the
+        // two it would have lying there: A in the resting pile, B in the turned one. Each part of it leaves the fold between the pile's
+        // top sheets and so cannot pass through either; at weight 0 and 1 it IS the lying sheet, so nothing jumps when it lands. Sheets
+        // in the air together keep their order as long as a sheet further on has the greater weight everywhere (flightWeight does).
+        function between(A, B, cols, weight, C) {
+            const n = cols.length, ds = cols; let a0 = 0, b0 = 0, turn = 0;
+            { const d = B.h[n - 1] - A.h[n - 1]; turn = -Math.floor(d / TAU) * TAU; }          // over the top, never down through the desk
+            C.x[0] = A.x[0] + (B.x[0] - A.x[0]) * weight(0); C.y[0] = A.y[0] + (B.y[0] - A.y[0]) * weight(0); C.h[0] = A.h[0] + (B.h[0] + turn - A.h[0]) * weight(0);
+            for (let c = 1; c < n; c++) {
+                const ax = A.x[c] - A.x[c - 1], ay = A.y[c] - A.y[c - 1], bx = B.x[c] - B.x[c - 1], by = B.y[c] - B.y[c - 1];
+                const ha = near(Math.atan2(ay, ax), (A.h[c] + A.h[c - 1]) / 2), hb = near(Math.atan2(by, bx), (B.h[c] + B.h[c - 1]) / 2) + turn;
+                const w = weight((ds[c] + ds[c - 1]) / (2 * LEAF_W)), h = ha + (hb - ha) * w, la = Math.hypot(ax, ay), l = la + (Math.hypot(bx, by) - la) * w;
+                C.x[c] = C.x[c - 1] + l * Math.cos(h); C.y[c] = C.y[c - 1] + l * Math.sin(h);
+                const wc = weight(ds[c] / LEAF_W); C.h[c] = A.h[c] + (B.h[c] + turn - A.h[c]) * wc;
+            }
+        }
+        const near = (h, to) => h - Math.round((h - to) / TAU) * TAU;
+        // A PAGE IN THE AIR, by phase p. It peels: the outer edge lifts first while the paper at the fold still lies; it wavers as it
+        // passes the top; then the part at the fold lies down first and the outer edge follows. w stays within 0..1, and grows with p
+        // at every point of the sheet: that is what keeps it, and a bundle of them, from cutting through anything.
+        function flightWeight(p) {
+            const W = p * p * (3 - 2 * p), room = W * (1 - W), lead = Math.sin(Math.PI / 2 * Math.cos(Math.PI * p)), sway = 0.32 * Math.sin(Math.PI * p);
+            return (u) => W + 0.94 * room * (-lead * Math.cos(Math.PI * u) + sway * Math.cos(TAU * u));
         }
 
-        // ---- the GPU leaf field ---------------------------------------------
-        // No leaf is a skinned mesh any more. The fold is ANALYTIC — the old
-        // bone chain only ever integrated leafPhi over 12 segments — so the
-        // vertex stage does the same sum from 5 scalars per leaf:
-        //     pos(s) = root + Σₖ clamp(s−Sₖ, 0, Lₖ)·(cos φ(Mₖ), sin φ(Mₖ))
-        // with φ(u) = arc(u) + bow·sin(πu/W)/2 and
-        // arc(u) = π/2 − dir·min(u/r, |π/2 − rad|) (leafPhi's atan2 collapses
-        // to plain arithmetic). A whole book is then: TWO instanced draws for
-        // every stock leaf (shells + edges), THREE textured "window" leaves
-        // around the opening on the same math driven by uniforms, and the
-        // skinned case. Page turns and open/close are buffer writes — no
-        // skeletons, no bone uploads, no baked block, no settle bookkeeping.
-        const arrays = buildLeaf();
-        const mkGeo = (idx, groups) => {
-            const g = new THREE.BufferGeometry();
-            g.setAttribute('position', new THREE.Float32BufferAttribute(arrays.pos, 3));
-            g.setAttribute('normal', new THREE.Float32BufferAttribute(arrays.nor, 3));
-            g.setAttribute('uv', new THREE.Float32BufferAttribute(arrays.uv, 2));
-            g.setIndex(idx);
-            if (groups) groups.forEach(([s, c, m]) => g.addGroup(s, c, m));
-            g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+        // ---- the rows ---------------------------------------------------------
+        const MARKS = [0.026, 0.039, 0.055, 0.074, 0.096, 0.15, 0.4, 0.97].map((u) => u * LEAF_W);  // where along two sheets one looks how far apart they are
+        /** Rows of samples for sheets over the same columns, as a texture: texel (column, row) = x, y, heading, light (recto and
+         *  verso packed). The texel after the last column holds the leaf's number, how many slots high its cut edges are (less than 0:
+         *  it goes over by itself), and the way to the fold after it (`neighbours`). */
+        function sheetSet(cols, capacity, name, dense = 0, step = 1) {      // (dense, step: the light in the gutter skips over close columns)
+            const n = cols.length, w = n + 1, data = new Float32Array(w * capacity * 4);
+            const tex = new THREE.DataTexture(data, w, capacity, THREE.RGBAFormat, THREE.FloatType);
+            // vertex data, not a picture: Video's renderer keeps full Float32 for this label
+            tex.name = 'eidoverse/data/book-' + name;
+            tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+            const marks = MARKS.map((s) => { let c = 1; while (c < n - 1 && cols[c] < s) c++; return c; });
+            return { cols, n, w, capacity, data, tex, dense, step, marks, used: 0, A: shape(n), B: shape(n), C: shape(n) };
+        }
+        // four sets: the open pages and what is in the air next to them; the sheets right under them in a wrapped pile; the rest of that pile;
+        // the flat piles
+        const open = sheetSet(FINE, 8, 'open', DENSE, 8), fine = sheetSet(FINE, 8, 'fine', DENSE, 8), bent = sheetSet(BENT, N_LEAF, 'bent', Math.floor(DENSE / THIRD), 3), coarse = sheetSet(COARSE, N_LEAF, 'coarse'), sets = [open, fine, bent, coarse];
+        const LIT = 1023 + 0.998;                         // light 1 on both faces, packed
+        const drawnIn = new Array(N_LEAF).fill(null), drawnRow = new Int32Array(N_LEAF).fill(-1);   // where each leaf's samples are
+        function writeRow(set, S, leaf) {
+            const row = set.used++, d = set.data; let o = row * set.w * 4;
+            for (let c = 0; c < set.n; c++, o += 4) { d[o] = S.x[c]; d[o + 1] = S.y[c]; d[o + 2] = S.h[c]; d[o + 3] = LIT; }
+            d[o] = leaf; d[o + 1] = 1; drawnIn[leaf] = set; drawnRow[leaf] = row;
+            return row;
+        }
+        /** How far sheet i is from sheet j at the m-th mark. */
+        function apart(i, j, m) {
+            const set = drawnIn[i], o = (drawnRow[i] * set.w + set.marks[m]) * 4, x = set.data[o], y = set.data[o + 1], to = drawnIn[j], d = to.data, o0 = drawnRow[j] * to.w * 4, c = to.marks[m]; let best = Infinity;
+            for (let q = Math.max(1, c - 2); q <= Math.min(to.n - 1, c + 3); q++) {
+                const p = o0 + q * 4, ax = d[p - 4], ay = d[p - 3], bx = d[p] - ax, by = d[p + 1] - ay, t = Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1)));
+                best = Math.min(best, Math.hypot(x - ax - bx * t, y - ay - by * t));
+            }
+            return best;
+        }
+        const endOf = (i) => (drawnRow[i] * drawnIn[i].w + drawnIn[i].n) * 4;
+        /** What a sheet's row can only say once its neighbours have theirs. The folds lie further apart than paper is thick, so each face ends in
+         *  a foot, a little over half way to the next fold: without it one looks down between two pages, all along the gutter, at the light cloth
+         *  under them. And a sheet that goes over in a clump with the one before it (`clings`) stands up to a few slots away from it, as their
+         *  folds do: the cut edges of both reach across. */
+        function neighbours(i, clings, alone) {
+            const a = Math.max(0, i - 1), b = Math.min(N_LEAF - 1, i + 1), A = drawnIn[a].data, B = drawnIn[b].data, oa = drawnRow[a] * drawnIn[a].w * 4, ob = drawnRow[b] * drawnIn[b].w * 4, d = drawnIn[i].data, e = endOf(i), k = 0.6 / Math.max(1, b - a);
+            d[e + 2] = (B[ob] - A[oa]) * k; d[e + 3] = (B[ob + 1] - A[oa + 1]) * k;
+            if (alone) d[e + 1] = -1;
+            if (!clings) return; let high = 1;
+            for (let m = 0; m < MARKS.length; m++) high = Math.max(high, 1.1 * apart(i, i - 1, m) / (2 * wallAt(MARKS[m])));
+            for (const q of [i - 1, i]) { const D = drawnIn[q].data, o = endOf(q) + 1; D[o] = Math.max(D[o], high); }
+        }
+        /** The cut edges of a sheet in a pile reach up to those of the sheet on it: by the fold sheets part a little, and one would see into the block. */
+        function shut(i, on) {
+            let high = 1; for (let m = 0; m < MARKS.length; m++) high = Math.max(high, 1.1 * apart(i, on, m) / wallAt(MARKS[m]) - 1);
+            const D = drawnIn[i].data, o = endOf(i) + 1; if (high > D[o]) D[o] = high;
+        }
+
+        // ---- the surfaces -----------------------------------------------------
+        // A sheet is two faces and three walls (head, tail, fore-edge). The faces keep a sheet's own thickness; the walls are as high as
+        // its slot, so the block's sides are closed: gaps a tenth of a millimetre wide are what made them shimmer from a distance. The
+        // slots widen towards the fore-edge by the pile's fan, and overlap by a third: neighbours are not quite the same polyline.
+        const FAN = 1.2;                                  // degrees a whole open pile spreads by
+        const hAt = (x) => LEAF_TH + (PITCH * 0.48 - LEAF_TH) * (x / LEAF_W) ** 2;
+        // At the fold they lie further apart than in the block: the spine is an arc, longer than the block is thick.
+        const FOLD_SLOT = (S_GROOVE_F - S_GROOVE_B) * Math.min(1, 1.6 * BLOCK_H * 2 / (S_GROOVE_F - S_GROOVE_B)) / N_LEAF;
+        const wallAt = (x) => PITCH * 0.68 + Math.max(0, FOLD_SLOT - 0.68 * PITCH) * (1 - smooth01(x / (1.5 * R_BEND))) + x * FAN * Math.PI / 180 / (2 * Math.max(1, N_LEAF - 1));
+        const BOUND = new THREE.Sphere(new THREE.Vector3(), 1.8 * Math.max(BOARD_LEN, HALF_H * 2) + 2 * HALF_T);
+        function surface(cols, build, instanced) {
+            const pos = [], nor = [], uv = [], col = [], idx = [], groups = [];
+            build((x, y, z, nx, ny, nz, u, v, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u, v); col.push(c); return pos.length / 3 - 1; }, idx, groups, cols);
+            const g = instanced ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('col', new THREE.Float32BufferAttribute(col, 1));
+            g.setIndex(idx); for (const [s, c, m] of groups) g.addGroup(s, c, m);
+            g.boundingSphere = BOUND.clone();
             return g;
+        }
+        const Z0 = -LEAF_H / 2, Z1 = LEAF_H / 2;          // -z is the book's head
+        // recto = the right half of its spread; the verso mirrors, so it reads correctly once turned
+        const facesOf = (put, idx, groups, cols) => {
+            for (const sg of [1, -1]) {
+                const from = idx.length; let a = put(-1, 0, Z0, 0, sg, 0, 0.5, 1, 0), b = put(-1, 0, Z1, 0, sg, 0, 0.5, 0, 0);      // (x < 0: the foot, set by the shader)
+                cols.forEach((s, c) => {
+                    const u = 0.5 + sg * 0.5 * s / LEAF_W, p = put(s, sg * hAt(s), Z0, 0, sg, 0, u, 1, c), q = put(s, sg * hAt(s), Z1, 0, sg, 0, u, 0, c);
+                    if (sg > 0) idx.push(a, b, p, b, q, p); else idx.push(a, p, b, b, p, q); a = p; b = q;
+                });
+                groups.push([from, idx.length - from, sg > 0 ? 0 : 1]);
+            }
         };
-        const shellGeo = mkGeo([...arrays.iT, ...arrays.iB]);
-        const edgeGeoI = mkGeo([...arrays.iE]);
-        const windowGeo = mkGeo([...arrays.iT, ...arrays.iB, ...arrays.iE], [
-            [0, arrays.iT.length, 0],
-            [arrays.iT.length, arrays.iB.length, 1],
-            [arrays.iT.length + arrays.iB.length, arrays.iE.length, 2],
-        ]);
-
-        // THE SHEET IS A HEADING PROFILE. What the GPU gets per leaf is its
-        // fold (root x, y) and one heading per segment of its length — the
-        // vertex stage only integrates them. Any path a sheet can take is a
-        // heading profile: the crease and the gutter curl, a hang down the
-        // block's spine, a drape hugging the arch's hump, a flight's bow.
-        // The CPU stages the analytic solve in pA = (rad, r, rootX, rootY),
-        // pB = (bow, phi0, lead, -) — phi0 the heading leaving the fold, lead
-        // a straight run before the curl of radius r to the plane heading
-        // rad, bow a sine of heading along the width — and BAKES it into the
-        // profile (bakeLeaf); a path the solve cannot express writes the
-        // profile directly (setHeadings). pVis = 0 while a window slot draws
-        // that leaf.
-        const NSEG = LEAF_BONES;
-        const NROW = Math.ceil((NSEG + 2) / 4);          // root xy + NSEG headings, vec4 rows
-        const pA = new Float32Array(N_LEAF * 4);
-        const pB = new Float32Array(N_LEAF * 4);
-        const pVis = new Float32Array(N_LEAF).fill(1);
-        const hRows = [];
-        const attrH = [];
-        for (let r = 0; r < NROW; r++) {
-            const arr = new Float32Array(N_LEAF * 4);
-            const a = new THREE.InstancedBufferAttribute(arr, 4);
-            a.setUsage(THREE.DynamicDrawUsage);
-            hRows.push(arr); attrH.push(a);
-            shellGeo.setAttribute(`leafH${r}`, a);
-            edgeGeoI.setAttribute(`leafH${r}`, a);
-        }
-        const attrV = new THREE.InstancedBufferAttribute(pVis, 1);
-        attrV.setUsage(THREE.DynamicDrawUsage);
-        shellGeo.setAttribute('leafV', attrV);
-        edgeGeoI.setAttribute('leafV', attrV);
-        const setRoot = (i, x, y) => { hRows[0][i * 4] = x; hRows[0][i * 4 + 1] = y; };
-        const setHeading = (i, k, v) => { const j = k + 2; hRows[j >> 2][i * 4 + (j & 3)] = v; };
-        // the staged analytic solve, evaluated at arc position u
-        // the curl turns the SHORT way from phi0 to rad: headings come off
-        // atan2 and a cover lying at −179.9° is a hair from one at 179°, not
-        // a full circle (the raw difference sent sheets round the long way —
-        // down through the desk and up again as a standing fan)
-        const BOW_K = Math.PI / LEAF_W;
-        const bowS = leafMidS.map((u) => 0.5 * Math.sin(BOW_K * u));
-        function bakeLeaf(i) {
-            const o4 = i * 4;
-            const rad = pA[o4], r = Math.max(1e-4, pA[o4 + 1]);
-            const bow = pB[o4], phi0 = pB[o4 + 1], lead = pB[o4 + 2];
-            let d = rad - phi0; d = Math.atan2(Math.sin(d), Math.cos(d));
-            const sg = Math.sign(d) || 1, ad = Math.abs(d);
-            hRows[0][o4] = pA[o4 + 2]; hRows[0][o4 + 1] = pA[o4 + 3];
-            if (bow === 0) {
-                // exact: each segment's heading is the CHORD of the true
-                // lead-arc-tail across it, so every vertex lands on the path
-                // (midpoint sampling truncated any arc shorter than a
-                // segment: a climb lost most of its rise and the sheet ran
-                // on BELOW its plane — teeth through a propped board)
-                const aLen = r * ad;
-                const c0 = Math.cos(phi0), s0 = Math.sin(phi0);
-                const cx = lead * c0 - sg * r * s0;
-                const cy = lead * s0 + sg * r * c0;
-                const cr = Math.cos(rad), sr = Math.sin(rad);
-                const ex = cx + sg * r * sr, ey = cy - sg * r * cr;
-                let px = 0, py = 0;
-                for (let k = 0; k < NSEG; k++) {
-                    const s1 = leafBoneS[k + 1];
-                    let qx, qy;
-                    if (s1 <= lead) { qx = s1 * c0; qy = s1 * s0; }
-                    else if (s1 < lead + aLen) {
-                        const ph = phi0 + sg * (s1 - lead) / r;
-                        qx = cx + sg * r * Math.sin(ph);
-                        qy = cy - sg * r * Math.cos(ph);
-                    } else { const t = s1 - lead - aLen; qx = ex + t * cr; qy = ey + t * sr; }
-                    const j = k + 2;
-                    hRows[j >> 2][o4 + (j & 3)] =
-                        (Math.abs(qx - px) + Math.abs(qy - py) < 1e-9)
-                            ? rad : Math.atan2(qy - py, qx - px);
-                    px = qx; py = qy;
-                }
-                return;
+        // uv: along the edge, and 0..1 across the slot
+        const wallsOf = (put, idx, groups, cols) => {
+            for (const [z, nz] of [[Z0, -1], [Z1, 1]]) {
+                let a = -1, b = -1;
+                cols.forEach((s, c) => { const p = put(s, wallAt(s), z, 0, 0, nz, s / LEAF_W, 1, c), q = put(s, -wallAt(s), z, 0, 0, nz, s / LEAF_W, 0, c); if (c) { if (nz > 0) idx.push(a, b, p, b, q, p); else idx.push(a, p, b, b, p, q); } a = p; b = q; });
             }
-            for (let k = 0; k < NSEG; k++) {
-                const run = leafMidS[k] - lead;
-                const ph = phi0 + sg * Math.min(run > 0 ? run / r : 0, ad) + bow * bowS[k];
-                const j = k + 2;
-                hRows[j >> 2][o4 + (j & 3)] = ph;
-            }
-        }
+            // the fore-edge, and a lid above and below it shaded like it, just inside the sheet's own faces: leaves end a few hundredths of a
+            // millimetre apart, and through the steps one would look into the block
+            const s = LEAF_W, c = cols.length - 1, rim = (v, y, col) => [put(cols[col], y, Z0, 1, 0, 0, 0, v, col), put(cols[col], y, Z1, 1, 0, 0, 1, v, col)], h = wallAt(s), lid = 0.9 * hAt(s);
+            const [p, r] = rim(1, h, c), [q, t] = rim(0, -h, c), [a1, b1] = rim(0.8, lid, c), [a2, b2] = rim(0.8, lid, c - 1), [e1, f1] = rim(0.2, -lid, c), [e2, f2] = rim(0.2, -lid, c - 1);
+            idx.push(p, r, q, q, r, t, a2, b2, a1, a1, b2, b1, e1, f1, e2, e2, f1, f2);
+        };
 
+        // ---- the materials ----------------------------------------------------
         const T = tsl;
-        const HPI = Math.PI / 2;
-        // the fold, as nodes. rows = NROW vec4 nodes (instance attributes or
-        // uniforms): rows[0].xy the fold, then one heading per segment; vis a
-        // float node. The vertex walks its segments summing run·(cos, sin) of
-        // each segment's heading; its own heading (for the sheet's thickness
-        // and normal) is read between the segment midpoints so the surface
-        // stays smooth across them. Returns {positionNode, normalNode}.
-        function foldNodes(rows, visN) {
-            const H = (k) => { const j = k + 2, row = rows[j >> 2]; return [row.x, row.y, row.z, row.w][j & 3]; };
-            const headingAt = (s) => {
-                const ph = T.float(H(0)).toVar();
-                for (let k = 0; k < NSEG - 1; k++) {
-                    const t = T.clamp(s.sub(leafMidS[k]).div(leafMidS[k + 1] - leafMidS[k]), 0, 1);
-                    ph.addAssign(H(k + 1).sub(H(k)).mul(t));
-                }
-                return ph;
-            };
-            const posFn = T.Fn(() => {
-                const p = T.positionGeometry;
-                const s = p.x.toVar();
-                const xy = T.vec2(rows[0].x, rows[0].y).toVar();
-                for (let k = 0; k < NSEG; k++) {
-                    const L = leafBoneS[k + 1] - leafBoneS[k];
-                    const run = T.clamp(s.sub(leafBoneS[k]), 0, L);
-                    const ph = T.float(H(k)).toVar();
-                    xy.addAssign(T.vec2(T.cos(ph), T.sin(ph)).mul(run));
-                }
-                const phS = headingAt(s);
-                const cS = T.cos(phS).toVar(), sS = T.sin(phS).toVar();
-                return T.vec3(
-                    xy.x.sub(p.y.mul(sS)),
-                    xy.y.add(p.y.mul(cS)),
-                    p.z).mul(visN);
-            });
-            const norFn = T.Fn(() => {
-                const n = T.normalGeometry;
-                const ph = headingAt(T.positionGeometry.x);
-                const c = T.cos(ph).toVar(), sn = T.sin(ph).toVar();
-                return T.transformNormalToView(T.vec3(
-                    n.x.mul(c).sub(n.y.mul(sn)),
-                    n.x.mul(sn).add(n.y.mul(c)),
-                    n.z));
-            });
-            return { positionNode: posFn(), normalNode: norFn() };
-        }
-
-        const texShape = (m) => (m.map ? '+m' : '') + (m.emissiveMap ? '+e' : '');
-        // Cache keys are unique PER RIG: every leaf material's fold nodes
-        // close over THIS book's instance buffers and slot uniforms, and a
-        // key shared across books lets the backend alias their compiled
-        // pipelines — book B then draws with book A's captured bindings
-        // (turning janus's pages visibly re-posed the bog book's sheets,
-        // and the closed tome wore janus's open-book slot poses as pages
-        // jutting from its block).
-        const RIG_TAG = '#' + (++__rigSerial);
-        const mkLeafMat = (tag, base) => {
+        // Cache keys are unique per rig: these materials close over THIS book's textures and uniforms, and a key shared by two books
+        // lets the backend draw one with the other's bindings.
+        /** Position, normal and light of a sheet from its row. Everything read from the texture is read in the vertex stage. */
+        const sheetNodes = (key, row) => kindOf('sheet-' + key, () => {
+            const grid = ownValue(T, 'grid', 'vec3'), at = (c) => ownTexture(T, 'rows', T.vec2(c.add(0.5).div(grid.x), row().add(0.5).div(grid.y)));
+            const smp = at(T.attribute('col', 'float')).toVar(), end = at(grid.z), leaf = T.varying(end.x), turn = T.varying(smp.z);
+            const light = T.varying(T.select(T.normalGeometry.y.greaterThan(0), T.floor(smp.w).div(1023), T.fract(smp.w).div(0.998)));
+            const positionNode = T.Fn(() => { const p = T.positionGeometry, up = T.normalGeometry.y, off = p.y.mul(T.select(up.abs().greaterThan(0.5), 1, end.y.abs())).toVar(), c = T.cos(smp.z).toVar(), s = T.sin(smp.z).toVar(); return T.vec3(T.select(p.x.lessThan(0), smp.xy.sub(end.zw.mul(up)), T.vec2(smp.x.sub(off.mul(s)), smp.y.add(off.mul(c)))), p.z); })();
+            const normalNode = T.Fn(() => { const n = T.varying(T.normalGeometry), c = T.cos(turn).toVar(), s = T.sin(turn).toVar(); return T.transformNormalToView(T.vec3(n.x.mul(c).sub(n.y.mul(s)), n.x.mul(s).add(n.y.mul(c)), n.z)); })();
+            // The edge of a sheet by itself is a tenth of a millimetre, and light comes through it: shaded as an edge it was a dashed dark line. It is as bright
+            // as the face beside it that one sees.
+            const thinNormal = T.Fn(() => { const f = T.transformNormalToView(T.vec3(T.sin(turn).negate(), T.cos(turn), 0)).toVar(); return T.mix(normalNode, f.mul(T.sign(f.dot(T.positionViewDirection))), T.varying(T.step(end.y, 0))); })();
+            return { positionNode, normalNode, thinNormal, light, leaf };
+        });
+        const piled = () => sheetNodes('piled', () => T.attribute('row', 'float')), single = () => sheetNodes('single', () => ownValue(T, 'row', 'float'));
+        const ownOf = (set) => ({ rows: set.tex, grid: new THREE.Vector3(set.w, set.capacity, set.n), row: 0, edge: edgeMat.map ?? WHITE, tint: edgeMat.color, leaves: N_LEAF });
+        const sheetMaterial = (base, nodes) => {
             const m = new THREE.MeshStandardNodeMaterial();
-            m.roughness = base?.roughness ?? 0.9;
+            m.roughness = base?.roughness ?? 0.9; m.side = THREE.FrontSide;
             if (base?.color) m.color.copy(base.color);
-            if (base?.map) m.map = base.map;
-            m.side = THREE.FrontSide;
-            m.customProgramCacheKey = () => `bookcore-${tag}${RIG_TAG}` + texShape(m);
+            m.positionNode = nodes.positionNode; m.normalNode = nodes.normalNode;
             return m;
         };
+        // bare paper is a picture too, sampled like the pages': a page gets its picture without a new program
+        const WHITE = kindOf('white', () => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); return Object.assign(t, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }); });
+        // The cut edges of the paper: the edge picture lies over the WHOLE block, a leaf shows its own strip of it, and up close a hair
+        // of shadow parts it from its neighbours; from a distance, where many leaves share a pixel, that line fades out.
+        function edgeMaterial(whole = false) {
+            const m = whole ? new THREE.MeshStandardNodeMaterial() : sheetMaterial(edgeMat, piled()), upright = !!spec.edgesUpright;
+            if (whole) m.roughness = edgeMat.roughness; else m.normalNode = piled().thinNormal;
+            m.side = THREE.DoubleSide;                     // through a pinhole between two sheets one sees the far side: paper too
+            m.colorNode = kindOf(`edge-${upright}-${whole}`, () => {
+                const q = T.uv(), leaves = ownValue(T, 'leaves', 'float'), run = whole ? q.y.mul(leaves).toVar() : piled().leaf.add(0.5).floor().add(q.y.clamp(0, 0.9999)).toVar(), slot = run.floor(), v = whole ? run.fract() : q.y;
+                const across = T.fwidth(whole ? run : q.y), close = T.float(1).sub(T.smoothstep(0.18, 0.62, across));
+                const line = T.smoothstep(0.30, 0.48, v.sub(0.5).abs()).mul(close).mul(0.42), over = run.div(leaves);
+                // from further off than one sees single leaves: a book is sewn of gatherings of sixteen, each cut and pressed a little differently, and within
+                // them some lie closer than others. Every layer goes where it would get finer than the picture.
+                const layer = (n, deep) => {
+                    const at = slot.add(0.5).div(n), own = T.fract(T.sin(at.floor().add(n).mul(12.9898)).mul(43758.5453)), wave = T.sin(q.x.mul(2 + n / 4).add(own.mul(6.28))).mul(0.3).add(0.7);
+                    return own.sub(0.5).mul(deep).mul(wave).mul(T.float(1).sub(T.smoothstep(0.5, 1.6, across.div(n))));
+                };
+                const px = across.div(16), seam = T.smoothstep(T.float(0.5).sub(T.max(px, 0.05)), 0.5, run.div(16).fract().sub(0.5).abs()).mul(T.float(1).sub(T.smoothstep(0.12, 0.5, px))).mul(0.13);
+                const tone = layer(1, 0.10).add(layer(5, 0.07)).add(layer(16, 0.09)).sub(seam);
+                return ownTexture(T, 'edge', upright ? T.vec2(over, q.x) : T.vec2(q.x, over)).mul(T.vec4(ownValue(T, 'tint', 'color'), 1)).mul(T.float(1).add(tone).sub(line));
+            });
+            return m;
+        }
+        function paperMaterial(nodes) { const m = sheetMaterial(spreadMat, nodes); m.map = WHITE; m.aoNode = nodes.light; return m; }
+        const noRay = () => {};                           // posed on the GPU: the bind pose would lie to a ray
+        const sheetMesh = (geo, mat, name, book = null) => {
+            const m = new THREE.Mesh(geo, mat); m.name = name; m.raycast = noRay; m.userData.noSupportCheck = true; if (book) m.userData.book = book;
+            pageFrame.add(m); return m;
+        };
+        /** All sheets of a set that nobody reads: plain paper and their edges, one draw each. */
+        function sheetDraws(set, name) {
+            const out = {};
+            for (const [what, build] of [['faces', facesOf], ['walls', wallsOf]]) {
+                const g = surface(set.cols, build, true); g.clearGroups();
+                const rows = new THREE.InstancedBufferAttribute(new Float32Array(set.capacity), 1); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('row', rows); g.instanceCount = 0;
+                const m = what === 'faces' ? paperMaterial(piled()) : edgeMaterial(), mesh = sheetMesh(g, m, `book_${name}_${what}`, ownOf(set));
+                if (what === 'faces') onPageFace(m, null); else mesh.renderOrder = -1;     // the walls first: they hide what lies inside
+                out[what] = { mesh, mat: m, rows, n: 0 };
+            }
+            return out;
+        }
+        const draws = sets.map((set) => sheetDraws(set, set.tex.name.split('-').pop()));
+        const show = (d, row) => { d.rows.array[d.n++] = row; };
+        // THE OPEN PAGES: four textured sheets, each two faces, drawn only while that face can be seen. Their picture is never missing
+        // (WHITE stands in for bare paper), so a material's shape, and with it its compiled program, never changes.
+        const oneFace = (want) => surface(FINE, (put, idx, groups, cols) => { const all = [], g = []; facesOf(put, all, g, cols); const [s, n] = g[want]; for (let q = s; q < s + n; q++) idx.push(all[q]); }, false);
+        const rectoGeo = oneFace(0), versoGeo = oneFace(1), pages = [];
+        for (let w = 0; w < 4; w++) {
+            const recto = paperMaterial(single()), verso = paperMaterial(single()), book = ownOf(open);
+            const faces = [sheetMesh(rectoGeo, recto, `book_recto_${w}`, book), sheetMesh(versoGeo, verso, `book_verso_${w}`, book)]; for (const f of faces) f.visible = false;
+            pages.push({ faces, set row(r) { book.row = r; }, recto, verso, leaf: -1, art: [undefined, undefined] });
+        }
 
-        // stock: every leaf, two instanced draws
-        const iNodes = foldNodes(
-            attrH.map((a) => T.instancedBufferAttribute(a, 'vec4')),
-            T.instancedBufferAttribute(attrV, 'float'));
-        const stockPaper = mkLeafMat('stockpaper', spreadMat);
-        stockPaper.map = null;
-        onPageFace(stockPaper, null);
-        const stockEdge = mkLeafMat('stockedge', edgeMat);
-        Object.assign(stockPaper, iNodes);
-        Object.assign(stockEdge, iNodes);
-        const noRay = () => {};
-        const mkInst = (geo, mat, name) => {
-            const m = new THREE.InstancedMesh(geo, mat, N_LEAF);
-            m.name = name;
-            m.frustumCulled = true;
-            m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-            m.userData.noSupportCheck = true;
-            m.raycast = noRay;      // GPU-posed: the bind pose would lie to rays
-            pageFrame.add(m);
-            return m;
-        };
-        const stockShells = mkInst(shellGeo, stockPaper, 'leaf_stock');
-        const stockEdges = mkInst(edgeGeoI, stockEdge, 'leaf_stock_edges');
-        // the block's closed walls draw before its sheets: they prime the
-        // depth buffer and the hidden interior shells early-z out
-        stockEdges.renderOrder = -1;
 
         // =====================================================================
-        // THE MULL — the loose binding cloth
+        // THE BLOCK'S SPINE
         // =====================================================================
-        // A case-bound block is not glued to its case. Its spine is lined with
-        // an open-weave cloth (the mull, or super) whose flanges reach past the
-        // shoulders and are pasted to the boards under the endpapers: that
-        // cloth is all that ties the block to the case. Shut, it lies between
-        // the folds and the case round; lying open mid-book it arches up off
-        // the flat spine with the block (the hollow beneath is its underside);
-        // at the first and last page it stands with the block's spine while
-        // the case tips away, its flange running down the joint to the board.
-        // One ribbon, the block's height, posed every move along: back joint ·
-        // back lip · back foot · the strip's outer face · front foot · front
-        // lip · front joint.
-        const MULL_N_LIP = 6, MULL_N_STRIP = 40;
-        const MULL_PTS = (MULL_N_LIP + 1) + (MULL_N_STRIP + 1) + (MULL_N_LIP + 1);
-        const mullGeo = new THREE.BufferGeometry();
-        const mullPos = new Float32Array(MULL_PTS * 2 * 3);
-        const mullNor = new Float32Array(MULL_PTS * 2 * 3);
-        const mullUv = new Float32Array(MULL_PTS * 2 * 2);
-        {
-            const idx = [];
-            for (let q = 0; q < MULL_PTS - 1; q++) {
-                const a = q * 2, b = a + 1, c = a + 2, d = a + 3;
-                idx.push(a, c, b, b, c, d);
-            }
-            // BufferAttribute keeps the typed array it is handed (the posed
-            // profile is written straight into these); Float32BufferAttribute
-            // would copy it and every pose would land in an orphaned buffer
-            const posA = new THREE.BufferAttribute(mullPos, 3);
-            posA.setUsage(THREE.DynamicDrawUsage);
-            const norA = new THREE.BufferAttribute(mullNor, 3);
-            norA.setUsage(THREE.DynamicDrawUsage);
-            mullGeo.setAttribute('position', posA);
-            mullGeo.setAttribute('normal', norA);
-            mullGeo.setAttribute('uv', new THREE.BufferAttribute(mullUv, 2));
-            mullGeo.setIndex(idx);
-            mullGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-        }
-        const mull = new THREE.Mesh(mullGeo, mullMat);
-        mull.name = 'mull';
-        mull.frustumCulled = false;
-        mull.userData.noSupportCheck = true;
-        mull.raycast = noRay;
-        pageFrame.add(mull);
-        const _mp = new Float32Array(MULL_PTS * 2);      // the posed profile [x0,y0, x1,y1, ...]
-        const MULL_OVER = 0.0001;                          // the cloth over the case lining
-        const _mStrip = new Float32Array((MULL_N_STRIP + 1) * 2);
-        function updateMull(uC) {
-            let n = 0;
-            const put = (x, y) => { _mp[n * 2] = x; _mp[n * 2 + 1] = y; n++; };
-            // the strip's outer face: behind the folds by half a sheet, over
-            // the lining by the cloth (= the fold line's clearance, spent)
-            // a sheet is a WEDGE a full LEAF_TH thick right at its fold, and a
-            // sheet hooking over a corner swings its underside past that — the
-            // mull keeps under it and hugs the lining
-            const back = FOLD_UP + 0.5 * LEAF_TH - MULL_OVER;
-            const backEnd = Math.min(back, 1.2 * LEAF_TH);
-            const e = 0.004;
-            for (let i = 0; i <= MULL_N_STRIP; i++) {
-                const u = i / MULL_N_STRIP;
-                const f = foldAt(u), x = f.x, y = f.y;
-                const p1 = foldAt(Math.min(1, u + e)), x1 = p1.x, y1 = p1.y;
-                const p0 = foldAt(Math.max(0, u - e)), x0 = p0.x, y0 = p0.y;
-                let nx = y1 - y0, ny = -(x1 - x0);
-                const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;      // inward, into the block
-                const tap = smooth01(Math.min(u, 1 - u) / 0.05);
-                const tapC = smooth01(Math.abs(u - uC) / 0.05);
-                const bk = backEnd + (back - backEnd) * Math.min(tap, tapC);
-                _mStrip[i * 2] = x - nx * bk; _mStrip[i * 2 + 1] = y - ny * bk;
-            }
-            // the flanges: a real super's edges run STRAIGHT from the block's
-            // shoulders over the joints onto the boards — from each foot of
-            // the strip to the board's inner face at its joint
-            // each flange: from the joint along the lip's inner face to the
-            // groove end of the lip, then straight to the strip's foot — so
-            // where a drooping cover folds its lip back over the crown, the
-            // super climbs the crown's edge as a wall of cloth instead of
-            // leaving a black slot between the flap and the shoulder
-            const lipB = S_BEND0 + (S_GROOVE_B - S_BEND0) * 0.85, lipF = S_BEND1 - (S_BEND1 - S_GROOVE_F) * 0.85;
-            const jb = caseInnerAt(S_BEND0, BOARD_TH + MULL_OVER), jbx = jb.x, jby = jb.y;
-            const gb = caseInnerAt(lipB, BOARD_TH + MULL_OVER), gbx = gb.x, gby = gb.y;
-            for (let i = 0; i <= MULL_N_LIP; i++) {        // back joint -> lip end -> back foot
-                const t = i / MULL_N_LIP;
-                if (t <= 0.5) { const u = t * 2; put(jbx + (gbx - jbx) * u, jby + (gby - jby) * u); }
-                else { const u = (t - 0.5) * 2; put(gbx + (_mStrip[0] - gbx) * u, gby + (_mStrip[1] - gby) * u); }
-            }
-            for (let i = 0; i <= MULL_N_STRIP; i++) put(_mStrip[i * 2], _mStrip[i * 2 + 1]);
-            const jf = caseInnerAt(S_BEND1, BOARD_TH + MULL_OVER), jfx = jf.x, jfy = jf.y;
-            const gf = caseInnerAt(lipF, BOARD_TH + MULL_OVER), gfx = gf.x, gfy = gf.y;
-            const ex = _mStrip[MULL_N_STRIP * 2], ey = _mStrip[MULL_N_STRIP * 2 + 1];
-            for (let i = 0; i <= MULL_N_LIP; i++) {        // front foot -> lip end -> front joint
-                const t = i / MULL_N_LIP;
-                if (t <= 0.5) { const u = t * 2; put(ex + (gfx - ex) * u, ey + (gfy - ey) * u); }
-                else { const u = (t - 0.5) * 2; put(gfx + (jfx - gfx) * u, gfy + (jfy - gfy) * u); }
-            }
-            // the ribbon: two rows (head, tail), normals off the profile
-            let arc = 0;
-            for (let q = 0; q < MULL_PTS; q++) {
-                const x = _mp[q * 2], y = _mp[q * 2 + 1];
-                const a = Math.max(0, q - 1), b = Math.min(MULL_PTS - 1, q + 1);
-                let tx = _mp[b * 2] - _mp[a * 2], ty = _mp[b * 2 + 1] - _mp[a * 2 + 1];
-                const L = Math.hypot(tx, ty) || 1; tx /= L; ty /= L;
-                if (q > 0) arc += Math.hypot(x - _mp[q * 2 - 2], y - _mp[q * 2 - 1]);
-                for (let j = 0; j < 2; j++) {
-                    const v = q * 2 + j;
-                    mullPos[v * 3] = x; mullPos[v * 3 + 1] = y; mullPos[v * 3 + 2] = (j ? 0.5 : -0.5) * LEAF_H;
-                    mullNor[v * 3] = ty; mullNor[v * 3 + 1] = -tx; mullNor[v * 3 + 2] = 0;
-                    mullUv[v * 2] = arc / 0.01; mullUv[v * 2 + 1] = j * (LEAF_H / 0.01);
-                }
-            }
-            mullGeo.attributes.position.needsUpdate = true;
-            mullGeo.attributes.normal.needsUpdate = true;
-            mullGeo.attributes.uv.needsUpdate = true;
-        }
-
-        // window: the three leaves a reader can meet, textured, uniform-driven.
-        // Their map is NEVER null: a 1x1 white placeholder stands in for bare
-        // paper, so the material's texture SHAPE — and with it the cache key
-        // and compiled pipeline — never changes. Toggling texture<->null
-        // re-keys the material and the WebGPU backend recompiles it async,
-        // drawing FRAMES OF GARBAGE POSE from an uninitialized uniform
-        // buffer meanwhile (a sheet standing bolt upright at settle), plus
-        // one pipeline compile per material per page turn.
-        const WHITE = new THREE.DataTexture(
-            new Uint8Array([255, 255, 255, 255]), 1, 1);
-        WHITE.colorSpace = THREE.SRGBColorSpace;
-        WHITE.needsUpdate = true;
-        const windowSlots = [];
-        for (let w = 0; w < 3; w++) {
-            const uRows = [];
-            for (let r = 0; r < NROW; r++) uRows.push(T.uniform(new THREE.Vector4()));
-            const nodes = foldNodes(uRows, T.float(1));
-            const recto = mkLeafMat(`recto${w}`, spreadMat); recto.map = WHITE;
-            const verso = mkLeafMat(`verso${w}`, spreadMat); verso.map = WHITE;
-            const edgeW = mkLeafMat(`edge${w}`, edgeMat);
-            for (const m of [recto, verso, edgeW]) Object.assign(m, nodes);
-            const mesh = new THREE.Mesh(windowGeo, [recto, verso, edgeW]);
-            mesh.name = `leaf_window_${w}`;
-            mesh.frustumCulled = true;
-            mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-            mesh.userData.noSupportCheck = true;
-            mesh.raycast = noRay;
-            mesh.visible = false;
-            pageFrame.add(mesh);
-            windowSlots.push({ mesh, uRows, recto, verso, leaf: -1 });
-        }
-
-        // picking: rays cannot see GPU-posed geometry, so two invisible BOXES
-        // stand where the page stacks live — left of the fold turns back,
-        // right turns forward. bookui reads the names.
-        const pickH = BLOCK_H * 2 + 0.02;
-        const mkPick = (name, cx) => {
-            const g = new THREE.BoxGeometry(LEAF_W, pickH, LEAF_H);
-            const m = new THREE.Mesh(g, stockPaper);
-            m.name = name;
-            m.visible = false;                  // raycasts still hit invisible meshes
-            m.position.set(cx, BLOCK_H * (1 - TAPER_FRAC), 0);
-            pageFrame.add(m);
-            return m;
-        };
-        const pickL = mkPick('pickL', -LEAF_W / 2);
-        const pickR = mkPick('pickR', LEAF_W / 2);
-
-        // THE BLOCK'S SPINE. Shut, every fold sits in the case round — leaf
-        // N−1 at the back groove, leaf 0 at the front, sampled off the POSED
-        // case bones every move: the block's rounding IS the round. The block
-        // is not glued to the case, though (a case binding never is): what
-        // ties them is the mull, pasted to the boards past each shoulder. So
-        // as the round straightens onto the desk mid-book the fold line lifts
-        // off it and THROWS UP into the hollow-back arch (archSet, below),
-        // and near either end of the book — where the case stays wrapped
-        // round the whole block and a cover props — it simply stays put.
-        const _sp = { x: 0, y: 0, ang: 0 };
-        // the case's inner face at arc length s (back joint .. front joint),
-        // `off` in from the cloth. The inward normal is BLENDED between the
-        // bones: offsetting along each segment's own normal broke the line at
-        // every bone where the chain bends (the round's corner turns ~60° in
-        // one segment — the offset points there stepped back on themselves,
-        // and the sheets folded at that step read their normal as pointing
-        // down through the desk).
-        function caseInnerAt(s, off) {
-            s = Math.min(S_BEND1, Math.max(S_BEND0, s));
-            let j = B_BACK;
-            while (j < B_FRONT - 1 && caseBoneS[j + 1] < s) j++;
-            const s0 = caseBoneS[j], s1 = caseBoneS[j + 1];
-            const t = Math.min(1, Math.max(0, (s - s0) / Math.max(1e-9, s1 - s0)));
-            const o0 = (j - B_BACK) * 2, o1 = o0 + 2;
-            let nx = clothNrm[o0] + (clothNrm[o1] - clothNrm[o0]) * t;
-            let ny = clothNrm[o0 + 1] + (clothNrm[o1 + 1] - clothNrm[o0 + 1]) * t;
-            const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
-            _sp.x = clothPts[o0] + (clothPts[o1] - clothPts[o0]) * t + nx * off;
-            _sp.y = clothPts[o0 + 1] + (clothPts[o1 + 1] - clothPts[o0 + 1]) * t + ny * off;
-            _sp.ang = Math.atan2(ny, nx);
-            return _sp;
-        }
-        const FOLD_UP = Math.max(0.00015, 2 * LEAF_TH);              // the fold line's clearance over the cloth (the mull lives in it)
-        // THE SHOULDERS. A rounded-and-backed block is wider at its spine
-        // than across its pages: the binder hammers the outer leaves over
-        // into shoulders a board's thickness high, and the boards' inner
-        // faces butt against them at the joints. The fold line rides the
-        // case's inner face (innerAt: the round's own clearance rising to the
-        // boards' inner faces at the grooves), so the sheets at the ends of
-        // the book leave their shoulders level with their boards instead of
-        // climbing out of a groove; the mull's flanges cross the lips at that
-        // height too, as a real super spans the joint.
-        function spineAt(u) {
-            u = Math.min(1, Math.max(0, u));
-            const s = S_GROOVE_B + (S_GROOVE_F - S_GROOVE_B) * u;
-            return caseInnerAt(s, innerAt(s) + 0.5 * LEAF_TH + FOLD_UP);
-        }
-        // THE HOLLOW BACK. Shut, the block's spine lies in the case round. As the
-        // case spine tips back and flattens, the block's spine — glued, rounded,
-        // stiff — does not: it lifts off the case spine and THROWS UP into an
-        // arch between the shoulders with the hollow beneath (Skye's reference:
-        // the case spine flat on the table, the block's spine a hump above it
-        // wearing its headband, both stacks' sheets leaving the hump and curling
-        // down onto their boards). Its curvature reverses on the way — round,
-        // flat, arch — as a rounded spine does when a book is laid open.
-        const ARCH_DEG = 126;                           // the open arch's angle (the photo reads ~150°,
-                                                        // but the feet draw in with the chord: 126° keeps
-                                                        // them near the grooves so open pages keep their reach)
-        let thetaD = 1.7;                               // the shut round's angle, measured at build
-        const arch = { w: 0, ax: 0, ay: 0, bx: 0, by: 0, th: 0 };
-        function archSet(w) {                           // w = how far the round has straightened
-            arch.w = w;
-            if (w <= 0) return;
-            const A = spineAt(0), ax = A.x, ay = A.y;
-            const B = spineAt(1), bx = B.x, by = B.y;
-            const L = S_GROOVE_F - S_GROOVE_B;
-            const thA = ARCH_DEG * Math.PI / 180;
-            const cA = L * Math.sin(thA / 2) / (thA / 2);           // the open arch's chord
-            let cx = bx - ax, cy = by - ay;
-            const d = Math.hypot(cx, cy) || 1; cx /= d; cy /= d;
-            const mx = (ax + bx) / 2, my = (ay + by) / 2;
-            // feet: the round's own ends shut, drawn in to the arch's chord open
-            const half = (d + (cA - d) * w) / 2;
-            arch.ax = mx - cx * half; arch.ay = my - cy * half;
-            arch.bx = mx + cx * half; arch.by = my + cy * half;
-            arch.th = -thetaD + (thA + thetaD) * w;
-        }
-        const _fd = { x: 0, y: 0 };
-        function archAt(u) {                            // the arc through the feet at the blended angle
-            const ax = arch.ax, ay = arch.ay, bx = arch.bx, by = arch.by, th = arch.th;
-            let cx = bx - ax, cy = by - ay;
-            const d = Math.hypot(cx, cy) || 1; cx /= d; cy /= d;
-            const nx = cy, ny = -cx;                     // toward the block: +n̂ bulges the arch up
-            const mx = (ax + bx) / 2, my = (ay + by) / 2;
-            if (Math.abs(th) < 1e-3) {
-                _fd.x = mx + cx * d * (u - 0.5); _fd.y = my + cy * d * (u - 0.5);
-                return _fd;
-            }
-            const R = d / (2 * Math.sin(th / 2)), b = -th / 2 + th * u;
-            const along = R * Math.sin(b), out = R * (Math.cos(b) - Math.cos(th / 2));
-            _fd.x = mx + cx * along + nx * out; _fd.y = my + cy * along + ny * out;
-            return _fd;
-        }
-        const _fo = { x: 0, y: 0 };
-        function foldAt(u) {                            // the block's spine: in the round, or thrown up
-            const sp = spineAt(u);
-            let x = sp.x, y = sp.y;
-            if (arch.w > 0) { const a = archAt(u); x += (a.x - x) * arch.w; y += (a.y - y) * arch.w; }
-            _fo.x = x; _fo.y = y;
-            return _fo;
-        }
-        // o4 comes from the CALLER: poseAll draws each stack top-first, so a
-        // leaf's params live at its DRAW SLOT, not at leaf-index·4 (computing
-        // o4 from i here let the next leaf's params overwrite this leaf's
-        // solved bridge — every interior turned sheet lost its bridge and ran
-        // straight off the propped cover into the desk)
-        function leafParams(i, deg, bow = 0, o4 = i * 4) {
-            const u = (N_LEAF - 0.5 - i) / N_LEAF;
-            const f = foldAt(u), x = f.x, y = f.y;
-            // the strip's outward normal, read off the fold line itself
-            const e = 0.004;
-            const p1 = foldAt(Math.min(1, u + e)), x1 = p1.x, y1 = p1.y;
-            const p0 = foldAt(Math.max(0, u - e)), x0 = p0.x, y0 = p0.y;
-            const ang = Math.atan2(-(x1 - x0), y1 - y0);
-            pA[o4] = deg * Math.PI / 180; pA[o4 + 1] = R_CREASE;
-            pA[o4 + 2] = x; pA[o4 + 3] = y;
-            pB[o4] = bow; pB[o4 + 1] = ang; pB[o4 + 2] = 0;
-        }
-
-        // ---- posing ---------------------------------------------------------
-        // (leafPhi lives in the vertex stage now — see foldNodes above; the
-        // CPU keeps only the root solve in leafParams.)
-
-        // The FRONT BOARD'S FRAME, measured in pageFrame coordinates — joint
-        // position and surface angle read straight off the posed case bones,
-        // so the bridge aims each sheet at the ACTUAL bend with nothing inferred.
-        const _pj = new THREE.Vector3(), _pt = new THREE.Vector3();
-        function boardFrame() {
+        // The posed cloth from the back joint to the front joint, in pageFrame, with a normal per bone into the block.
+        const clothPts = [], clothNrm = [], _cp = new THREE.Vector3();
+        function refreshCloth() {
             pageFrame.updateMatrixWorld(true);
-            pageFrame.worldToLocal(caseBones[B_FRONT].getWorldPosition(_pj));
-            pageFrame.worldToLocal(caseBones[caseBones.length - 1].getWorldPosition(_pt));
-            return { jx: _pj.x, jy: _pj.y,
-                     ang: Math.atan2(_pt.y - _pj.y, _pt.x - _pj.x) };
-        }
-        // the BACK board's frame the same way (it props at the last page)
-        function backFrame() {
-            pageFrame.worldToLocal(caseBones[B_BACK].getWorldPosition(_pj));
-            pageFrame.worldToLocal(caseBones[0].getWorldPosition(_pt));
-            return { jx: _pj.x, jy: _pj.y,
-                     ang: Math.atan2(_pt.y - _pj.y, _pt.x - _pj.x) };
-        }
-
-        // The posed spine, sampled into a polyline each move (pageFrame): the
-        // case bones from the back joint to the front joint — spineAt reads it.
-        const clothPts = [];          // flat [x0,y0, x1,y1, ...] in pageFrame
-        const clothNrm = [];          // per bone: inward normal, the mean of its two segments'
-        const _cp = new THREE.Vector3();
-        function refreshClothProfile() {
-            pageFrame.updateMatrixWorld(true);
-            clothPts.length = 0;
-            for (let i = B_BACK; i <= B_FRONT; i++) {
-                caseBones[i].getWorldPosition(_cp);
-                pageFrame.worldToLocal(_cp);
-                clothPts.push(_cp.x, _cp.y);
-            }
-            clothNrm.length = 0;
+            clothPts.length = clothNrm.length = 0;
+            for (let i = B_BACK; i <= B_FRONT; i++) { pageFrame.worldToLocal(caseBones[i].getWorldPosition(_cp)); clothPts.push(_cp.x, _cp.y); }
             const n = clothPts.length / 2;
             for (let j = 0; j < n; j++) {
-                const a = Math.max(0, j - 1), b = Math.min(n - 1, j + 1);
-                const dx = clothPts[b * 2] - clothPts[a * 2], dy = clothPts[b * 2 + 1] - clothPts[a * 2 + 1];
-                const L = Math.hypot(dx, dy) || 1;
+                const a = Math.max(0, j - 1), b = Math.min(n - 1, j + 1), dx = clothPts[b * 2] - clothPts[a * 2], dy = clothPts[b * 2 + 1] - clothPts[a * 2 + 1], L = Math.hypot(dx, dy) || 1;
                 clothNrm.push(dy / L, -dx / L);
             }
         }
+        // The case's two faces at a cross-section sample, read off the SKINNED mesh: an offset from the bones misses it by up to half
+        // a millimetre where the chain bends, which is where sheets lie on it. Cached per pose: the fold line asks 1,600 times.
+        const _fv = new THREE.Vector3();
+        const faceCache = (first, stride, mid) => {
+            const seen = new Int32Array(CS.length).fill(-1), xy = new Float32Array(CS.length * 2);
+            return (i, out) => {
+                if (seen[i] !== faceStamp) {
+                    caseMesh.getVertexPosition(first + AT[i] * stride + mid, _fv); caseMesh.localToWorld(_fv); pageFrame.worldToLocal(_fv);
+                    xy[i * 2] = _fv.x; xy[i * 2 + 1] = _fv.y; seen[i] = faceStamp;
+                }
+                out.x = xy[i * 2]; out.y = xy[i * 2 + 1]; return out;
+            };
+        };
+        let faceStamp = 0;
+        const facePt = faceCache(INNER_BASE, IN_Z.length, 3), outerPt = faceCache(OUTER_BASE, OUT_Z.length, OUT_MID);
+        function refreshSkin() {
+            caseMesh.updateMatrixWorld(true);              // SkinnedMesh's override keeps bindMatrixInverse current
+            caseMesh.skeleton.update();                    // this pose's bones, not the last frame's
+            faceStamp++;
+        }
+        /** The cloth's inner face at arc length s, `off` into the block; the normal is blended between bones. */
+        const _sp = { x: 0, y: 0, ang: 0 };
+        function caseInnerAt(s, off) {
+            s = Math.min(S_BEND1, Math.max(S_BEND0, s));
+            let j = B_BACK; while (j < B_FRONT - 1 && caseBoneS[j + 1] < s) j++;
+            const s0 = caseBoneS[j], t = Math.min(1, Math.max(0, (s - s0) / Math.max(1e-9, caseBoneS[j + 1] - s0))), a = (j - B_BACK) * 2, b = a + 2;
+            let nx = clothNrm[a] + (clothNrm[b] - clothNrm[a]) * t, ny = clothNrm[a + 1] + (clothNrm[b + 1] - clothNrm[a + 1]) * t;
+            const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+            _sp.x = clothPts[a] + (clothPts[b] - clothPts[a]) * t + nx * off; _sp.y = clothPts[a + 1] + (clothPts[b + 1] - clothPts[a + 1]) * t + ny * off; _sp.ang = Math.atan2(ny, nx);
+            return _sp;
+        }
+        // THE FOLD LINE. u runs 0..1 from the back groove to the front one; leaf N-1 folds at the back, leaf 0 at the front. The folds
+        // occupy the paper, not the board-thick round: a thin block uses the round's middle only.
+        const FOLD_SPAN = Math.min(1, 1.6 * BLOCK_H * 2 / (S_GROOVE_F - S_GROOVE_B));
+        const foldS = (u) => S_GROOVE_B + (S_GROOVE_F - S_GROOVE_B) * (0.5 + (Math.min(1, Math.max(0, u)) - 0.5) * FOLD_SPAN);
+        const spineAt = (u) => { const s = foldS(u); return caseInnerAt(s, innerAt(s) + 0.5 * LEAF_TH + FOLD_UP); };
+        // THE HOLLOW BACK. Shut, the block's spine lies in the round of the case. As the case spine tips back and flattens, the block's,
+        // glued and stiff, does not: it lifts off and throws up into an arch between its shoulders, the hollow beneath.
+        const ARCH_DEG = 126;                             // the open arch; its feet draw in with the chord, so open pages keep their reach
+        let thetaD = 1.7;                                 // the shut round's angle, measured at build
+        const arch = { w: 0, ax: 0, ay: 0, bx: 0, by: 0, th: 0 };
+        function archSet(w) {                             // w: how far the round has straightened
+            arch.w = w; if (w <= 0) return;
+            const A = spineAt(0), ax = A.x, ay = A.y, B = spineAt(1), bx = B.x, by = B.y;
+            const L = (S_GROOVE_F - S_GROOVE_B) * FOLD_SPAN, thA = ARCH_DEG * Math.PI / 180 * FOLD_SPAN, cA = L * Math.sin(thA / 2) / (thA / 2);
+            let cx = bx - ax, cy = by - ay; const d = Math.hypot(cx, cy) || 1; cx /= d; cy /= d;
+            const mx = (ax + bx) / 2, my = (ay + by) / 2, half = (d + (cA - d) * w) / 2;
+            arch.ax = mx - cx * half; arch.ay = my - cy * half; arch.bx = mx + cx * half; arch.by = my + cy * half;
+            arch.th = -thetaD + (thA + thetaD) * w;
+        }
+        const _fd = { x: 0, y: 0 };
+        function archAt(u) {                              // the arc through the feet
+            const { ax, ay, bx, by, th } = arch; let cx = bx - ax, cy = by - ay; const d = Math.hypot(cx, cy) || 1; cx /= d; cy /= d;
+            const nx = cy, ny = -cx, mx = (ax + bx) / 2, my = (ay + by) / 2;
+            if (Math.abs(th) < 1e-3) { _fd.x = mx + cx * d * (u - 0.5); _fd.y = my + cy * d * (u - 0.5); return _fd; }
+            const R = d / (2 * Math.sin(th / 2)), b = -th / 2 + th * u, run = R * Math.sin(b), out = R * (Math.cos(b) - Math.cos(th / 2));
+            _fd.x = mx + cx * run + nx * out; _fd.y = my + cy * run + ny * out; return _fd;
+        }
+        // In the round the folds ride the skinned lining itself, off the wall by its own direction. The lining dents into the case at
+        // each groove; the fold line runs the chord across the dent (folds inside it crossed its walls while a cover swung). In other
+        // poses it bulges there, past the chord: then the folds go over the bulge, or it would hide where the pages start.
+        const _sm = { x: 0, y: 0 }, _a = { x: 0, y: 0 }, _b = { x: 0, y: 0 }, _oa = { x: 0, y: 0 }, _ob = { x: 0, y: 0 };
+        const DENTS = [[I_GROOVE_B + 1, I_GROOVE_B + 5], [I_GROOVE_F0 - 6, I_GROOVE_F0]], bulge = [0, 0]; let bulgeStamp = -1;
+        /** For each end, 0 where the lining lies behind the chord across its dent, 1 where it bulges past it. */
+        function bulges() {
+            if (bulgeStamp === faceStamp) return bulge; bulgeStamp = faceStamp;
+            DENTS.forEach(([iA, iB], e) => {
+                facePt(iA, _a); facePt(iB, _b); outerPt(iA, _oa); outerPt(iB, _ob);
+                let nx = _a.y - _b.y, ny = _b.x - _a.x; const L = Math.hypot(nx, ny) || 1, to = nx * (_a.x - _oa.x + _b.x - _ob.x) + ny * (_a.y - _oa.y + _b.y - _ob.y) < 0 ? -1 / L : 1 / L; nx *= to; ny *= to;
+                let most = 0; for (let i = iA + 1; i < iB; i++) { facePt(i, _ob); most = Math.max(most, (_ob.x - _a.x) * nx + (_ob.y - _a.y) * ny); }
+                bulge[e] = smooth01(most / 0.0003);
+            });
+            return bulge;
+        }
+        /** The point between samples iA and iB of the lining at arc length s, off the wall by the folds' clearance. */
+        function overLining(iA, iB, s, out) {
+            const t = Math.min(1, Math.max(0, (s - CS[iA].s) / Math.max(1e-9, CS[iB].s - CS[iA].s)));
+            facePt(iA, _a); facePt(iB, _b); outerPt(iA, _oa); outerPt(iB, _ob);
+            const nx = (_a.x - _oa.x) * (1 - t) + (_b.x - _ob.x) * t, ny = (_a.y - _oa.y) * (1 - t) + (_b.y - _ob.y) * t, k = (FOLD_UP + 0.5 * LEAF_TH) / (Math.hypot(nx, ny) || 1);
+            out.x = _a.x + (_b.x - _a.x) * t + nx * k; out.y = _a.y + (_b.y - _a.y) * t + ny * k; return out;
+        }
+        const _ch = { x: 0, y: 0 };
+        function spineMesh(u) {
+            const s = foldS(u); let i = I_GROOVE_B + 1; while (i < I_GROOVE_F0 - 1 && CS[i + 1].s < s) i++;
+            overLining(i, i + 1, s, _sm); const e = i < DENTS[0][1] ? 0 : i >= DENTS[1][0] ? 1 : -1; if (e < 0) return _sm;
+            const w = bulges()[e]; if (w < 1) { overLining(...DENTS[e], s, _ch); _sm.x = _ch.x + (_sm.x - _ch.x) * w; _sm.y = _ch.y + (_sm.y - _ch.y) * w; }
+            return _sm;
+        }
+        const _fo = { x: 0, y: 0 };
+        function foldAt(u) {
+            const q = spineMesh(u); _fo.x = q.x; _fo.y = q.y;
+            if (arch.w > 0) { const a = archAt(u); _fo.x += (a.x - _fo.x) * arch.w; _fo.y += (a.y - _fo.y) * arch.w; }
+            return _fo;
+        }
 
-        const R_CREASE = Math.max(LEAF_TH * 3, 0.0004);   // the fold's own tight curl
-        // ONE monotonic fan over the whole block, indexed by leaf number — a
-        // leaf higher in a stack must always tilt more, or a lower tail climbs
-        // through the sheet above it (two independent fan scales did exactly
-        // that, coincident to 15 µm).
-        const LAID = PAGE_DEG;
-        const FAN = 1.2;
+        // ---- the mull ---------------------------------------------------------
+        // A case-bound block is not glued to its case. Its spine is lined with an open cloth, the mull, whose flanges run over the joints
+        // and are pasted to the boards under the endpapers: that cloth is all that ties block and case. One ribbon, posed every move:
+        // back joint, lip, foot, the strip behind the folds, foot, lip, front joint.
+        const MULL_LIP = 6, MULL_STRIP = 40, MULL_PTS = 2 * (MULL_LIP + 1) + MULL_STRIP + 1;
+        const mullGeo = new THREE.BufferGeometry(), _mp = new Float32Array(MULL_PTS * 2), _strip = new Float32Array((MULL_STRIP + 1) * 2);
+        {
+            const idx = []; for (let q = 0; q < MULL_PTS - 1; q++) { const a = q * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+            for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) { const at = new THREE.BufferAttribute(new Float32Array(MULL_PTS * 2 * size), size); at.setUsage(THREE.DynamicDrawUsage); mullGeo.setAttribute(name, at); }
+            mullGeo.setIndex(idx); mullGeo.boundingSphere = BOUND.clone();
+        }
+        const mull = sheetMesh(mullGeo, mullMat, 'mull');
+        // The headbands: a roll of two-coloured silk over the folds at the head and at the tail, on the paper's end.
+        const BAND_R = Math.min(0.0009, 0.15 * SQUARE_HT), BAND_N = 7, bandGeo = new THREE.BufferGeometry(), _spine = new Float32Array((MULL_STRIP + 1) * 4);
+        {
+            const n = (MULL_STRIP + 1) * BAND_N * 2, idx = [];
+            for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) { const at = new THREE.BufferAttribute(new Float32Array(n * size), size); at.setUsage(THREE.DynamicDrawUsage); bandGeo.setAttribute(name, at); }
+            for (let e = 0; e < 2; e++) for (let i = 0; i < MULL_STRIP; i++) for (let q = 0; q < BAND_N - 1; q++) { const a = (e * (MULL_STRIP + 1) + i) * BAND_N + q, b = a + 1, c = a + BAND_N, d = c + 1; if (e) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
+            bandGeo.setIndex(idx); bandGeo.boundingSphere = BOUND.clone();
+        }
+        const [one, two] = (spec.bandColors || ['#efe6cf', '#8a1420']).map((c) => new THREE.Color(c)), bandOwn = { one, two };
+        /** Silk, wound side by side; the stripes blur into one tone where a pixel holds several. */
+        function bandMaterial() {
+            const m = new THREE.MeshStandardNodeMaterial(); m.roughness = 0.62; m.side = THREE.DoubleSide;
+            m.colorNode = kindOf('band', () => {
+                const run = T.uv().x, w = T.fwidth(run), wave = T.sin(run.mul(TAU)).mul(1.8).clamp(-1, 1).mul(0.5).add(0.5), fade = T.smoothstep(0.25, 0.8, w);
+                return T.vec4(T.mix(ownValue(T, 'one', 'color'), ownValue(T, 'two', 'color'), T.mix(wave, T.float(0.5), fade)).mul(T.mix(T.sin(run.mul(TAU * 4)).mul(0.10).add(0.94), T.float(0.94), T.smoothstep(0.06, 0.2, w))), 1);
+            });
+            return m;
+        }
+        const bandMat = bandMaterial();
+        sheetMesh(bandGeo, bandMat, 'headbands', bandOwn);
+        function poseBands() {
+            const pos = bandGeo.attributes.position, nor = bandGeo.attributes.normal, uv = bandGeo.attributes.uv; let run = 0;
+            for (let i = 0; i <= MULL_STRIP; i++) {
+                const x = _spine[i * 4], y = _spine[i * 4 + 1], nx = _spine[i * 4 + 2], ny = _spine[i * 4 + 3]; if (i) run += Math.hypot(x - _spine[i * 4 - 4], y - _spine[i * 4 - 3]);
+                for (let e = 0; e < 2; e++) for (let q = 0; q < BAND_N; q++) {
+                    const a = -0.35 + (Math.PI + 0.7) * q / (BAND_N - 1), c = Math.cos(a), s = Math.sin(a) * (e ? 1 : -1), k = (e * (MULL_STRIP + 1) + i) * BAND_N + q, in_ = 0.6 * BAND_R + BAND_R * c;
+                    pos.setXYZ(k, x + nx * in_, y + ny * in_, (e ? Z1 : Z0) + BAND_R * s); nor.setXYZ(k, nx * c, ny * c, s); uv.setXY(k, run / 0.0013, q / (BAND_N - 1));
+                }
+            }
+            pos.needsUpdate = nor.needsUpdate = uv.needsUpdate = true;
+        }
+        // a flange's anchors: the case's face at the joint and at the groove's end, off it by the mull, on the block's side of the bones
+        const _fa = { x: 0, y: 0 }, _fg = { x: 0, y: 0 };
+        function flange(iJoint, iGroove, refX, refY) {
+            facePt(iJoint, _fa); facePt(iGroove, _fg);
+            let nx = -(_fg.y - _fa.y), ny = _fg.x - _fa.x; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+            if (nx * (_fa.x - refX) + ny * (_fa.y - refY) < 0) { nx = -nx; ny = -ny; }
+            return [_fa.x + nx * MULL_OVER, _fa.y + ny * MULL_OVER, _fg.x + nx * MULL_OVER, _fg.y + ny * MULL_OVER];
+        }
+        function poseMull(uOpen) {                        // uOpen: where the book is open, along the fold line
+            const back = FOLD_UP + 0.5 * LEAF_TH - MULL_OVER, end = Math.min(back, 1.2 * LEAF_TH), e = 0.004;
+            for (let i = 0; i <= MULL_STRIP; i++) {
+                const u = i / MULL_STRIP, f = foldAt(u), x = f.x, y = f.y, p = foldAt(Math.min(1, u + e)), x1 = p.x, y1 = p.y, q = foldAt(Math.max(0, u - e));
+                let nx = y1 - q.y, ny = -(x1 - q.x); const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+                _spine[i * 4] = x; _spine[i * 4 + 1] = y; _spine[i * 4 + 2] = nx; _spine[i * 4 + 3] = ny;
+                // it lies close under the folds at its ends and where the book is open, where it can be seen between two sheets
+                const bk = end + (back - end) * Math.min(smooth01(Math.min(u, 1 - u) / 0.05), smooth01(Math.abs(u - uOpen) / 0.05));
+                _strip[i * 2] = x - nx * bk; _strip[i * 2 + 1] = y - ny * bk;
+            }
+            let n = 0; const put = (x, y) => { _mp[n * 2] = x; _mp[n * 2 + 1] = y; n++; }, two = (a, b, c, t) => (t <= 0.5 ? put(a[0] + (b[0] - a[0]) * t * 2, a[1] + (b[1] - a[1]) * t * 2) : put(b[0] + (c[0] - b[0]) * (t * 2 - 1), b[1] + (c[1] - b[1]) * (t * 2 - 1)));
+            const B = flange(I_GROOVE_B, I_GROOVE_B + 1, clothPts[0], clothPts[1]), F = flange(I_GROOVE_F1, I_GROOVE_F0, clothPts[clothPts.length - 2], clothPts[clothPts.length - 1]), last = MULL_STRIP * 2;
+            for (let i = 0; i <= MULL_LIP; i++) two([B[0], B[1]], [B[2], B[3]], [_strip[0], _strip[1]], i / MULL_LIP);
+            for (let i = 0; i <= MULL_STRIP; i++) put(_strip[i * 2], _strip[i * 2 + 1]);
+            for (let i = 0; i <= MULL_LIP; i++) two([_strip[last], _strip[last + 1]], [F[2], F[3]], [F[0], F[1]], i / MULL_LIP);
+            const pos = mullGeo.attributes.position, nor = mullGeo.attributes.normal, uv = mullGeo.attributes.uv; let arc = 0;
+            for (let q = 0; q < MULL_PTS; q++) {
+                const x = _mp[q * 2], y = _mp[q * 2 + 1], a = Math.max(0, q - 1) * 2, b = Math.min(MULL_PTS - 1, q + 1) * 2; let tx = _mp[b] - _mp[a], ty = _mp[b + 1] - _mp[a + 1]; const L = Math.hypot(tx, ty) || 1;
+                if (q) arc += Math.hypot(x - _mp[q * 2 - 2], y - _mp[q * 2 - 1]);
+                for (let j = 0; j < 2; j++) { pos.setXYZ(q * 2 + j, x, y, j ? Z1 : Z0); nor.setXYZ(q * 2 + j, ty / L, -tx / L, 0); uv.setXY(q * 2 + j, arc / 0.01, j * LEAF_H / 0.01); }
+            }
+            pos.needsUpdate = nor.needsUpdate = uv.needsUpdate = true;
+        }
+
+        // =====================================================================
+        // THE PILES
+        // =====================================================================
         const split = openAt;
-        const rightDeg = (i) => FAN * (N_LEAF - 1 - i) / Math.max(1, N_LEAF - 1 - split);
-        const leftDeg = (i) => LAID - FAN * i / Math.max(1, N_LEAF - 1);
+        const restingFan = (i) => FAN * (N_LEAF - 1 - i) / Math.max(1, N_LEAF - 1 - split);
+        const turnedFan = (i) => PAGE_DEG - FAN * i / Math.max(1, N_LEAF - 1);
+        // A board's joint and heading in pageFrame, read off the posed bones.
+        const _pj = new THREE.Vector3(), _pt = new THREE.Vector3();
+        const boardAng = (joint, end) => { pageFrame.worldToLocal(caseBones[joint].getWorldPosition(_pj)); pageFrame.worldToLocal(caseBones[end].getWorldPosition(_pt)); return Math.atan2(_pt.y - _pj.y, _pt.x - _pj.x); };
+        let headGap = 0;                                  // the shut cover's clearance over the block
 
-        // (the arch's geometry lives in archSet/foldAt above; how far it has
-        // thrown up is the case round's own straightening, caseState.c —
-        // page one and the last page keep the round, and the block, wrapped)
-        let jointBackX = 0, headGap = 0;                // the back joint; the shut cover's clearance over the block
-        // THE BRIDGE — how a sheet gets from its fold on the spine to its
-        // stack, whose plane lies against a board (turned sheets against the
-        // cover, resting ones on the back board), its own layer in from that
-        // board's inner face. Below its plane it leaves along the spine's
-        // normal and curls up to it with the radius that lands it exactly
-        // (the gutter's V lying open, the shoulders of a shut round, a sheet
-        // hooking over the block's corner onto a propped cover). A little
-        // above it, it dips onto it in one arc; well above it — the endpaper
-        // at page one, a stack riding a lifting cover — it HANGS: straight
-        // toward the board, then a paper-radius bend onto it.
-        const R_BEND = Math.min(0.012, 0.3 * BLOCK_H + 0.002);
-        const R_REACH = 0.5 * LEAF_W;                     // the widest curl a sheet will make to reach its plane
-        // A sheet's plane: heading `rad`, normal n̂ = (nx, ny) pointing off the
-        // board into the block, through the point J + n̂·layer. Which way is
-        // "up off the plane" for a heading is read from n̂ itself (a resting
-        // sheet at 0° and a turned one at 180° both have n̂ = +y).
-        const HANG_MIN = 3 * R_BEND;                      // above this a sheet DROPS; below, one arc
-        // dlMin: the takeoff of the sheet UNDER this one in its stack (0 for the
-        // first); a sheet never leaves its fold gentler than the sheet beneath
-        // it, or its tail climbs through that sheet. Returns the takeoff used
-        // by a climb (0 otherwise) so the caller can carry it up the stack.
-        function bridge(o4, rad, px, py, layer, nx, ny, jx, jy, spineAng, dlMin = 0) {
-            const d = (px - jx) * nx + (py - jy) * ny - layer;
-            const up = Math.sign(-Math.sin(rad) * nx + Math.cos(rad) * ny) || 1;   // +1: rad+δ lifts off the plane
+        // FROM THE FOLD TO THE PILE. Solves P for leaf i: its plane has heading `rad` and normal n off its board into the block, and lies
+        // `layer` over the point J on the board. Below its plane a sheet leaves the fold along the spine's normal and curls up to it;
+        // a little above, it dips onto it in one arc; well above, it hangs straight down and bends onto it. dlMin: the take-off of the
+        // sheet beneath: a sheet may leave a little gentler than that one, by no more than keeps the two a third of a slot apart. P.dl hands
+        // the allowance on.
+        // The spine's direction is taken over a millimetre and a half either way: it has corners at its shoulders, and round a corner paper fans out.
+        const SPINE_E = Math.min(0.0015, 0.12 * BLOCK_H) / ((S_GROOVE_F - S_GROOVE_B) * FOLD_SPAN);
+        function place(i, rad, layer, nx, ny, jx, jy, dlMin) {
+            const u = (N_LEAF - 0.5 - i) / N_LEAF, e = SPINE_E, f = foldAt(u), px = f.x, py = f.y;
+            const p1 = foldAt(Math.min(1, u + e)), x1 = p1.x, y1 = p1.y, p0 = foldAt(Math.max(0, u - e)), spineAng = Math.atan2(-(x1 - p0.x), y1 - p0.y);
+            const d = (px - jx) * nx + (py - jy) * ny - layer, up = Math.sign(-Math.sin(rad) * nx + Math.cos(rad) * ny) || 1;
             let phi0 = rad, r = R_CREASE, lead = 0, dlOut = 0;
-            if (d > 0.5 * R_CREASE) {
-                if (d < HANG_MIN) {
-                    // a little above its plane: the sheet leaves its fold dipping
-                    // toward it and lands in one arc no wider than four times
-                    // the drop (a sheet falling off the block's shoulder onto
-                    // the cover beside it)
-                    const rCap = Math.max(R_BEND, 4 * d);
-                    const dl = Math.acos(Math.max(-1, 1 - d / rCap));
-                    phi0 = rad - up * dl;
-                    r = d / (1 - Math.cos(dl));
-                } else {
-                    phi0 = rad - up * Math.PI / 2;                 // straight toward the board
-                    r = Math.min(R_BEND, d);
-                    lead = d - r;
-                }
-            } else if (d < -0.5 * R_CREASE) {
-                // the spine's normal sets how FAR from the plane the sheet
-                // leaves; WHICH side is its own stack's. A normal facing the
-                // other stack (past 90° from the plane) means this sheet goes
-                // over the END of the strip — it leaves along the strip's
-                // tangent instead (a sheet folded over the block's shoulder,
-                // not a hairpin). And it lands within a sane radius: never
-                // more than four times its rise, never less than a paper bend.
+            if (d > 1e-7) {
+                if (d < HANG_MIN) { const dl = Math.acos(Math.max(-1, 1 - d / Math.max(R_BEND, 4 * d))); phi0 = rad - up * dl; r = d / (1 - Math.cos(dl)); }
+                else { phi0 = rad - up * Math.PI / 2; r = Math.min(R_BEND, d); lead = d - r; }
+            } else if (d < -1e-7) {
                 let dl = Math.abs(Math.atan2(Math.sin(rad - spineAng), Math.cos(rad - spineAng)));
-                // Past 90° the sheet folds over the strip's shoulder and CANNOT
-                // leave along the normal (a hairpin back into the other stack);
-                // it leaves between the strip's tangent and the perpendicular.
-                // This has to be CONTINUOUS in the angle: the old rule dropped
-                // straight from the normal to the tangent at 90° (a 45° jump
-                // of takeoff between two neighbouring sheets whose roots sit
-                // either side of the round's crown), and the bundles crossed —
-                // her "grey folding line" near the binding at the front and
-                // end of the book. Reflect down to 135°, then the tangent.
+                // past 90 degrees the sheet folds over the block's shoulder: between the normal and the strip's tangent, continuously
                 if (dl > Math.PI / 2) dl = dl > 0.75 * Math.PI ? dl - Math.PI / 2 : Math.PI - dl;
-                // PAPER STIFFNESS: an arc no tighter than R_BEND for the rise
-                // it has to make — a 3 mm rise takes off at ~50°, not 88°.
-                // (Bigger rises than a bend can make keep the normal.)
-                dl = Math.min(dl, Math.acos(Math.max(-1, 1 + d / R_BEND)));
-                // THE HINGE: a sheet climbing onto a board must be ON its
-                // plane by the time it reaches the board's joint — the board's
-                // inner face sits a board's thickness above the lip, and a
-                // gentle arc that lands past the joint spends its first
-                // centimetre inside the board. If the joint lies ahead along
-                // the plane, the turn tightens until the rise fits before it.
-                // (An arc that lands exactly AT the joint still dips into the
-                // board by its chords' sag; the stiffness cap above lands the
-                // small rises well short of it.)
-                {
-                    const runJ = (jx - px) * Math.cos(rad) + (jy - py) * Math.sin(rad);
-                    if (runJ > 1e-4) dl = Math.max(dl, Math.min(2.4, 2 * Math.atan(-d / runJ)));
-                }
-                dl = Math.max(dl, dlMin);                     // at least as steep as the sheet beneath
-                dlOut = dl;
-                r = -d / (1 - Math.cos(Math.max(dl, 0.05)));
-                const steep = Math.abs(Math.sin(rad));
-                const rCap = Math.min(R_REACH,
-                    Math.max(R_BEND, -d * 0.35 + (1 - steep) * R_REACH));
-                if (r > rCap) {
-                    // a rise the arc cannot make within rCap: crease steeper,
-                    // run STRAIGHT for the difference, then bend. A block's
-                    // worth of pages flopped against an upright cover is a
-                    // compact slab against it — the exact-landing arc there
-                    // was a quarter-roll off the spine wider than the book,
-                    // and the finish flip swept it through the desk. The
-                    // radius is the SMALLER of the cap and the exact one: a
-                    // tiny rise off a near-parallel wall wants a tiny hook,
-                    // not the cap (three sheets of the shut janus took a
-                    // 75 mm radius at 45° and rose clean through its cover).
-                    dl = Math.max(dl, 0.79);
-                    r = Math.min(rCap, -d / (1 - Math.cos(dl)));
-                    lead = Math.max(0, (-d - r * (1 - Math.cos(dl))) / Math.sin(dl));
-                    dlOut = dl;
-                }
+                dl = Math.min(dl, Math.acos(Math.max(-1, 1 + d / R_BEND)));          // a small rise makes a small angle: paper is stiff
+                // on its plane by the time it reaches the board's joint: the board's face stands above the lip before it
+                const runJ = (jx - px) * Math.cos(rad) + (jy - py) * Math.sin(rad); if (runJ > 1e-4) dl = Math.max(dl, Math.min(2.4, 2 * Math.atan(-d / runJ)));
+                dl = Math.max(dl, dlMin); r = -d / (1 - Math.cos(Math.max(dl, 1e-3)));
+                const rCap = Math.min(R_REACH, Math.max(R_BEND, -d * 0.35 + (1 - Math.abs(Math.sin(rad))) * R_REACH));
+                // wider than that it leaves steeper: in one curl as wide as may be, and for a higher climb at 45 degrees and straight on for a while. (Each
+                // of these begins where the last ends. With a jump between them the block showed slits, a millimetre of light between two sheets.)
+                if (r > rCap) { dl = Math.max(dl, Math.min(0.79, Math.acos(Math.max(-1, 1 + d / rCap)))); r = Math.min(rCap, -d / (1 - Math.cos(dl))); lead = Math.max(0, (-d - r * (1 - Math.cos(dl))) / Math.sin(dl)); }
+                if (r < R_CREASE) { r = R_CREASE; dl = Math.acos(Math.max(-1, 1 + d / R_CREASE)); }      // no tighter than paper folds: it leaves gentler instead
+                dlOut = Math.max(0, dl - 1.2 * PITCH * Math.tan(dl / 2) / -d);
                 phi0 = rad + up * dl;
             }
-            pA[o4] = rad;
-            pA[o4 + 1] = Math.max(R_CREASE, Math.min(0.8 * LEAF_W, r));
-            pB[o4 + 1] = phi0; pB[o4 + 2] = lead;
-            return dlOut;
+            P.x = px; P.y = py; P.rad = rad; P.phi0 = phi0; P.lead = lead; P.dl = dlOut; P.r = Math.max(R_CREASE, Math.min(0.8 * LEAF_W, r));
         }
 
-        // the front board's joint and heading in caseFrame coords — the chain's
-        // own pose, whatever the body is doing
+        // ---- taut over a propped board ------------------------------------------
+        // At the first and the last pages of a thick book one board is propped, and its few sheets ride over the end of the spine. There
+        // each is the TAUT STRING from its fold over the mull and over the sheets inside it onto the board: a convex hull does the
+        // wrapping. Where a wrap has room, it becomes an S of paper's own bend radius.
+        const C0 = LEAF_TH + 0.00002, FREE = 0.06, TOUCH = 2 * LEAF_TH, SPREAD = 0.003, RHO = Math.max(0.0008, Math.min(0.0016, 0.25 * R_BEND));
+        function hull(pts) {                              // Andrew's monotone chain, counter-clockwise
+            pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+            const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]), lo = [], up = [];
+            for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+            for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+            lo.pop(); up.pop(); return lo.concat(up);
+        }
+        function disc(out, x, y, r, id = -1, a0 = 0, sweepBy = TAU) {
+            const n = Math.max(Math.abs(sweepBy) < 1 ? 2 : 8, Math.min(160, Math.ceil(Math.abs(sweepBy) * r / 0.00005))), whole = Math.abs(sweepBy) >= TAU - 1e-9;
+            for (let q = 0; q <= n; q++) { if (whole && q === n) break; const t = a0 + sweepBy * q / n; out.push([x + r * Math.cos(t), y + r * Math.sin(t), id]); }
+        }
+        /** The hull's chain from the fold R to the far end E, on the side that arrives along the board. */
+        function stringOf(pts, R, E, nbx, nby) {
+            const h = hull(pts), n = h.length, nearest = (p) => { let best = Infinity, at = 0; for (let q = 0; q < n; q++) { const d = (h[q][0] - p[0]) ** 2 + (h[q][1] - p[1]) ** 2; if (d < best) { best = d; at = q; } } return [at, best]; };
+            let iR = h.indexOf(R), iE = h.indexOf(E), depth = 0;       // depth: how far the fold lies within the hull
+            if (iE < 0) { const [q, d] = nearest(E); if (d > 0.0005 ** 2) return null; iE = q; }
+            if (iR < 0) { const [q, d] = nearest(R); iR = q; depth = Math.sqrt(d); } const far = depth > 0.0003;      // a fold within the padding: folds lie closer than paper is thick
+            const A = [], B = []; for (let q = iR; ; q = (q + 1) % n) { A.push(h[q]); if (q === iE) break; } for (let q = iR; ; q = (q - 1 + n) % n) { B.push(h[q]); if (q === iE) break; }
+            const climb = (ch) => { const p = ch[ch.length - 2], q = ch[ch.length - 1]; if (!p) return Infinity; const dx = q[0] - p[0], dy = q[1] - p[1]; return (dx * nbx + dy * nby) / (Math.hypot(dx, dy) || 1); };
+            const ccw = climb(A) <= climb(B), chain = ccw ? A : B;
+            if (depth > 0 && !far) { const id = chain[0][2]; let j = 0; if (id !== undefined && id >= 0) while (j + 1 < chain.length - 1 && chain[j + 1][2] === id) j++; if (j) chain.splice(0, j); }
+            if (far) chain.unshift(R);
+            return { chain, ccw, depth };
+        }
+        function ease(ch, ccw, pads) {                    // the S-bends
+            const outN = (dx, dy) => (ccw ? [dy, -dx] : [-dy, dx]), out = [ch[0]]; let v = 1, lastT = 0;
+            const arc = (cx, cy, r, x0, y0, x1, y1) => { const a0 = Math.atan2(y0 - cy, x0 - cx); let da = Math.atan2(y1 - cy, x1 - cx) - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); const n = Math.max(2, Math.ceil(Math.abs(da) * r / 0.00005)); for (let q = 1; q < n; q++) { const t = a0 + da * q / n; out.push([cx + r * Math.cos(t), cy + r * Math.sin(t), -1]); } };
+            while (v < ch.length - 1) {
+                const id = ch[v][2]; if (id === undefined || id < 0) { out.push(ch[v++]); continue; }
+                let w = v, done = false; while (w + 1 < ch.length - 1 && ch[w + 1][2] === id) w++;
+                const F = pads[id];
+                if (F[2] < 0.5 * RHO && v - 1 >= lastT) {
+                    const pi = ch[v - 1], po = ch[w + 1]; let ix = ch[v][0] - pi[0], iy = ch[v][1] - pi[1], ox = po[0] - ch[w][0], oy = po[1] - ch[w][1];
+                    const legA = Math.hypot(ix, iy), legB = Math.hypot(ox, oy); ix /= legA || 1; iy /= legA || 1; ox /= legB || 1; oy /= legB || 1;
+                    const turn = Math.atan2(ix * oy - iy * ox, ix * ox + iy * oy);
+                    if (Math.abs(turn) > 0.09 && Math.abs(turn) < 2.1) {                                  // a hairpin is a fold's wrap, not a shoulder
+                        const n1 = outN(ix, iy), n2 = outN(ox, oy); let bx = n1[0] + n2[0], by = n1[1] + n2[1]; const l = Math.hypot(bx, by) || 1; bx /= l; by /= l;
+                        for (let rho = RHO; rho >= 0.12 * RHO && !done; rho *= 0.95) {          // (in small steps: the widest that fits must not jump as a page goes over)
+                            const cx = F[0] - bx * (rho - F[2]), cy = F[1] - by * (rho - F[2]);           // the apex circle holds the pad
+                            const tA = (cx - pi[0]) * ix + (cy - pi[1]) * iy, qx = pi[0] + ix * tA, qy = pi[1] + iy * tA, dA = -((cx - qx) * n1[0] + (cy - qy) * n1[1]); if (dA < 0 || dA > rho) continue;
+                            const uA = Math.sqrt(Math.max(0, 4 * rho * rho - (rho + dA) ** 2)), ax = qx - ix * uA, ay = qy - iy * uA, Ax = ax + n1[0] * rho, Ay = ay + n1[1] * rho;
+                            const tB = (cx - ch[w][0]) * ox + (cy - ch[w][1]) * oy, q2x = ch[w][0] + ox * tB, q2y = ch[w][1] + oy * tB, dB = -((cx - q2x) * n2[0] + (cy - q2y) * n2[1]); if (dB < 0 || dB > rho) continue;
+                            const uB = Math.sqrt(Math.max(0, 4 * rho * rho - (rho + dB) ** 2)), ex = q2x + ox * uB, ey = q2y + oy * uB, Bx = ex + n2[0] * rho, By = ey + n2[1] * rho;
+                            const sA = (ax - pi[0]) * ix + (ay - pi[1]) * iy, sB = (po[0] - ex) * ox + (po[1] - ey) * oy; if (sA < 0.00002 || sB < 0.00002 || sA > legA || sB > legB) continue;
+                            const m1x = (Ax + cx) / 2, m1y = (Ay + cy) / 2, m2x = (Bx + cx) / 2, m2y = (By + cy) / 2;
+                            out.push([ax, ay, -1]); arc(Ax, Ay, rho, ax, ay, m1x, m1y); out.push([m1x, m1y, -1]); arc(cx, cy, rho, m1x, m1y, m2x, m2y); out.push([m2x, m2y, -1]); arc(Bx, By, rho, m2x, m2y, ex, ey); out.push([ex, ey, -1]);
+                            lastT = w + 1; done = true;
+                        }
+                    }
+                }
+                if (!done) for (let q = v; q <= w; q++) out.push(ch[q]);
+                v = w + 1;
+            }
+            out.push(ch[ch.length - 1]); return out;
+        }
+        /** A string with its bends, less the points that lie on top of one another. */
+        function pathOf({ chain, ccw }, pads) {
+            const full = ease(chain, ccw, pads), thin = [full[0]];
+            for (let v = 1; v < full.length - 1; v++) { const p = thin[thin.length - 1]; if ((full[v][0] - p[0]) ** 2 + (full[v][1] - p[1]) ** 2 >= 0.00005 ** 2) thin.push(full[v]); }
+            thin.push(full[full.length - 1]); return thin;
+        }
+        /** A way with points where the padding of the next one grows. It is padded at its points, and without these a pile swelled beside the fold
+         *  or not by whether a corner happened to lie there. */
+        function marked(way) {
+            const out = [way[0]]; let s = 0, next = SPREAD / 6;
+            for (let v = 1; v < way.length; v++) {
+                const p = way[v - 1], q = way[v], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+                for (; next <= SPREAD + 1e-9 && next < s + l; next += SPREAD / 6) if (next > s + 0.00003 && next < s + l - 0.00003) { const f = (next - s) / l; out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); }
+                s += l; out.push(q);
+            }
+            return out;
+        }
+        /** Between two ways from a fold to one end: at every share of their lengths, `t` of the way from P to Q. */
+        const lengthOf = (ch) => { let l = 0; for (let v = 1; v < ch.length; v++) l += Math.hypot(ch[v][0] - ch[v - 1][0], ch[v][1] - ch[v - 1][1]); return l; };
+        const SHARES = Array.from({ length: 160 }, (_, c) => (c / 159) ** 1.5), _m1 = shape(160), _m2 = shape(160);
+        function mixed(P, Q, t) {
+            const p = lengthOf(P), q = lengthOf(Q); sampleChain(P, SHARES.map((x) => x * p), _m1); sampleChain(Q, SHARES.map((x) => x * q), _m2);
+            return SHARES.map((_, c) => [_m1.x[c] + (_m2.x[c] - _m1.x[c]) * t, _m1.y[c] + (_m2.y[c] - _m1.y[c]) * t]);
+        }
+        /** A pile wrapped taut over a propped board, from the innermost sheet out: their folds `roots`, the bridge under them [[x, y, pad], ...] from the
+         *  joint J, the board's direction bd and its inner normal nb, the spine's direction t0 at the first fold. A string is a hull of hundreds of
+         *  points, so it is drawn for some sheets, close together at the inside, where each lies in a wider bend than the last, further and further
+         *  apart outwards; the others lie between two of those (`onPile`).
+         *  {strings: [{n: which sheet, chain: its polyline}], ccw}, or null when one cannot be drawn. */
+        function tautPile(roots, bridge, J, bd, [nbx, nby], t0) {
+            const pads0 = bridge.map((p) => p.slice()), base = [], strings = []; for (let d = 0; d <= FREE; d += 0.002) pads0.push([J[0] + bd[0] * d, J[1] + bd[1] * d, C0]);
+            pads0.forEach((p, j) => disc(base, p[0], p[1], p[2], j));
+            const last = roots.length - 1, drawn = new Set([0, last - 3, last - 2, last - 1, last]); for (let q = 1; q < last; q = Math.ceil(q * 1.35)) drawn.add(q);
+            let prev = null, prevCcw = true, was = 0;
+            for (const a of [...drawn].filter((n) => n >= 0 && n <= last).sort((p, q) => p - q)) {
+                const R = [roots[a][0], roots[a][1]], pts = prev ? [] : base.slice(), pads = prev ? [] : pads0.slice(), h = C0 + PITCH * a, L = FREE + 0.001 * a, E = [J[0] + bd[0] * L + nbx * h, J[1] + bd[1] * L + nby * h];
+                if (prev) {                               // the last one drawn, padded by the sheets up to this one: paper's thickness each at the fold, a full slot three millimetres on
+                    const m = a - was, padAt = (r) => { const t = Math.min(1, r / SPREAD); return m * (TOUCH + (PITCH - TOUCH) * t * t * (3 - 2 * t)); }, r0 = Math.min(m * TOUCH * 0.9, Math.max(0, Math.hypot(R[0] - prev[0][0], R[1] - prev[0][1]) - 0.00001)); let run = 0, was1 = NaN;
+                    pads.push([prev[0][0], prev[0][1], r0]); disc(pts, prev[0][0], prev[0][1], r0, pads.length - 1);
+                    for (let v = 1; v < prev.length; v++) {
+                        const p = prev[v - 1], q = prev[v]; let dx = q[0] - p[0], dy = q[1] - p[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; const ox = prevCcw ? dy : -dy, oy = prevCcw ? -dx : dx, dp = padAt(run); run += l; const dq = padAt(run);
+                        const way = Math.atan2(oy, ox), bend = Math.atan2(Math.sin(way - was1), Math.cos(way - was1)); was1 = way;
+                        if (Math.abs(bend) > 0.1) { pads.push([p[0], p[1], dp]); disc(pts, p[0], p[1], dp, pads.length - 1, way - bend, bend); }     // round a corner; elsewhere the two sides' ends are near enough
+                        pts.push([p[0] + ox * dp, p[1] + oy * dp], [q[0] + ox * dq, q[1] + oy * dq]);
+                    }
+                }
+                pts.push(R, E);
+                const res = stringOf(pts, R, E, nbx, nby); if (!res) return null;
+                let way = pathOf(res, pads);
+                if (a === 0 && t0) {                      // the first sheet leaves its fold along the spine, on an arc: the less of one the deeper its fold lies in there
+                    const sg = res.ccw ? 1 : -1, cx = R[0] - t0[1] * sg * RHO, cy = R[1] + t0[0] * sg * RHO, more = pts.slice(); disc(more, cx, cy, RHO, -1, Math.atan2(R[1] - cy, R[0] - cx), sg * 100 * Math.PI / 180);
+                    const arc = stringOf(more, R, E, nbx, nby), less = arc && arc.ccw === res.ccw ? smooth01((arc.depth - 0.00002) / 0.0004) : 1;
+                    if (less < 1) way = less > 0 ? mixed(pathOf(arc, pads), way, less) : pathOf(arc, pads);
+                }
+                if (way.some((p) => !Number.isFinite(p[0] + p[1]))) return null;
+                way = marked(way);
+                strings.push({ n: a, chain: way }); prev = way; prevCcw = res.ccw; was = a;
+            }
+            return { strings, ccw: prevCcw };
+        }
+        /** Two lies of a sheet that hardly differ, mixed: at every length the heading `t` of the way from A's to B's. (C is neither of them.) */
+        function blend(A, B, cols, t, C) {
+            C.x[0] = A.x[0] + (B.x[0] - A.x[0]) * t; C.y[0] = A.y[0] + (B.y[0] - A.y[0]) * t; C.h[0] = A.h[0] + (near(B.h[0], A.h[0]) - A.h[0]) * t;
+            for (let c = 1; c < cols.length; c++) {
+                const ax = A.x[c] - A.x[c - 1], ay = A.y[c] - A.y[c - 1], bx = B.x[c] - B.x[c - 1], by = B.y[c] - B.y[c - 1], ha = Math.atan2(ay, ax), h = ha + (near(Math.atan2(by, bx), ha) - ha) * t, la = Math.hypot(ax, ay), l = la + (Math.hypot(bx, by) - la) * t;
+                C.x[c] = C.x[c - 1] + l * Math.cos(h); C.y[c] = C.y[c - 1] + l * Math.sin(h); C.h[c] = A.h[c] + (near(B.h[c], A.h[c]) - A.h[c]) * t;
+            }
+        }
+        const laid = (s, cols) => { if (s.cols !== cols) { s.cols = cols; s.S = shape(cols.length); sampleChain(s.chain, cols, s.S); } return s.S; };
+        /** The `n`-th sheet of a wrapped pile. */
+        function onPile({ strings }, n, cols, S) {
+            let q = 0; while (q < strings.length - 1 && strings[q].n < n) q++;
+            const hi = strings[q], lo = strings[q - 1]; if (hi.n === n || !lo) { sampleChain(hi.chain, cols, S); return; }
+            blend(laid(lo, cols), laid(hi, cols), cols, (n - lo.n) / (hi.n - lo.n), S);
+        }
+        /** The sheet that would lie `n` slots outside the wrapped sheet `chain`, from a fold of its own further along the spine. */
+        function outside(chain, ccw, n, fold) {
+            const d = n * PITCH, step = Math.max(1, Math.floor(chain.length / 60)), out = [fold];
+            for (let v = 0; v < chain.length; v += v + step < chain.length || v === chain.length - 1 ? step : chain.length - 1 - v) {
+                const a = chain[Math.max(0, v - 1)], b = chain[Math.min(chain.length - 1, v + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+                const x = chain[v][0] + (ccw ? dy : -dy) / l * d, y = chain[v][1] + (ccw ? -dx : dx) / l * d, q = out[out.length - 1];
+                if (out.length < 2 || (x - q[0]) * dx + (y - q[1]) * dy > 0) out.push([x, y]); if (v === chain.length - 1) break;     // round a bend tighter than d the offset runs backwards
+            }
+            return out;
+        }
+        const _mpt = (q) => [_mp[q * 2], _mp[q * 2 + 1]];
+        /** What a pile over the back (front = false) or the front board wraps: the mull from the joint to the strip, the case's crest, the
+         *  strip up to the innermost fold. */
+        function bridgeUnder(front, roots) {
+            const g0 = front ? I_GROOVE_F0 : I_GROOVE_B + 1, step = front ? -1 : 1, strip0 = MULL_LIP + 1, strip1 = strip0 + MULL_STRIP, flat = (q) => (front ? strip1 + 1 + MULL_LIP - q : q), out = [];
+            for (let q = 0; q <= MULL_LIP; q++) { const p = _mpt(flat(q)); out.push([p[0], p[1], C0]); }
+            facePt(g0, _b); const R = roots[0], reach = Math.hypot(R[0] - _b.x, R[1] - _b.y) + 0.0003;
+            for (let k = front ? 1 : 0; k <= (front ? 4 : 3); k++) { facePt(g0 + step * k, _a); if (Math.hypot(_a.x - _b.x, _a.y - _b.y) <= reach) out.push([_a.x, _a.y, C0]); }
+            outerPt(g0, _a); out.push([_a.x, _a.y, C0]);  // at the lip's end the cloth stands higher than the lining
+            let best = Infinity, at = strip0; for (let q = strip0; q <= strip1; q++) { const d = (_mp[q * 2] - R[0]) ** 2 + (_mp[q * 2 + 1] - R[1]) ** 2; if (d < best) { best = d; at = q; } }
+            for (let q = front ? strip1 : strip0; q !== at; q += step) { const p = _mpt(q); let c = Infinity; for (const r of roots) c = Math.min(c, Math.hypot(p[0] - r[0], p[1] - r[1])); out.push([p[0], p[1], Math.max(0, Math.min(C0, c - 0.00001))]); }
+            facePt(front ? I_GROOVE_F0 - 6 : I_GROOVE_B + 5, _a); facePt(g0, _b); const dx = _b.x - _a.x, dy = _b.y - _a.y, l = Math.hypot(dx, dy) || 1;
+            return { bridge: out, joint: _mpt(front ? strip1 + 1 + MULL_LIP : 0), t0: [dx / l, dy / l] };
+        }
+
+        // ---- the case on the desk -------------------------------------------------
+        /** The front board's joint and heading in caseFrame: the chain's own pose, whatever the body does. */
         const _pinP = new THREE.Vector3(), _pinT = new THREE.Vector3();
         function frontFrameCase() {
-            caseBones[B_FRONT].getWorldPosition(_pinP); caseFrame.worldToLocal(_pinP);
-            caseBones[caseBones.length - 1].getWorldPosition(_pinT); caseFrame.worldToLocal(_pinT);
+            caseFrame.worldToLocal(caseBones[B_FRONT].getWorldPosition(_pinP)); caseFrame.worldToLocal(caseBones[caseBones.length - 1].getWorldPosition(_pinT));
             return [_pinP.x, _pinP.y, Math.atan2(_pinT.y - _pinP.y, _pinT.x - _pinP.x)];
         }
-        // THE PIN: body = C · F_open · F_now⁻¹ · C⁻¹ (C = caseFrame's local
-        // matrix, F = the front board's frame in caseFrame coords) puts the
-        // front board back where it lay open. The front sweep leaves the body
-        // alone — the back board is the ground there.
-        const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4();
-        const _mD = new THREE.Matrix4(), _vS = new THREE.Vector3();
-        const frameMat = (m, fr) => m.makeRotationZ(fr[2]).setPosition(fr[0], fr[1], 0);
+        /** Closing from the back: the body moves so that the front board stays where the reader saw it lie. (body = C F_open F_now^-1 C^-1, C the
+         *  caseFrame's matrix, F the front board's frame in it.) */
+        const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mD = new THREE.Matrix4(), _vS = new THREE.Vector3();
+        const frameMat = (m, f) => m.makeRotationZ(f[2]).setPosition(f[0], f[1], 0);
         function pinBody() {
             body.quaternion.identity(); body.position.set(0, 0, 0);
             if (caseState.side !== 'back' || !pinRef) return;
-            const now = frontFrameCase();
-            caseFrame.updateMatrix();
-            _mB.copy(frameMat(_mD, now)).invert();                // F_now⁻¹
-            _mC.copy(caseFrame.matrix).invert();                  // C⁻¹
-            _mA.copy(caseFrame.matrix).multiply(frameMat(_mD, pinRef)).multiply(_mB).multiply(_mC);
+            const now = frontFrameCase(); caseFrame.updateMatrix();
+            _mB.copy(frameMat(_mD, now)).invert(); _mC.copy(caseFrame.matrix).invert();
+            const w = pinFrom ? smooth01(openK) : 1, pin = pinRef.map((x, q) => (pinFrom ? pinFrom[q] + ((q === 2 ? near(x, pinFrom[2]) : x) - pinFrom[q]) * w : x));
+            _mA.copy(caseFrame.matrix).multiply(frameMat(_mD, pin)).multiply(_mB).multiply(_mC);
             _mA.decompose(body.position, body.quaternion, _vS);
         }
-        // Ride up on whatever part of the case is lowest: the strip's outer
-        // surface is authored at local y=0, so the chain joints ARE the
-        // surface and the lowest bone is the contact point. (A Box3 would read
-        // the bind pose — the cloth unrolled flat.)
+        /** The lowest BOARD rests on the desk, whichever way the book moves. Grooves and round may hang into the hollow and never lift it.
+         *  Read in root space (the desk is z = -HALF_T), with the whole chain brought up to date first. */
         const _v = new THREE.Vector3();
         function reseat() {
-            // The BOARDS sit on the desk. The spine strip may hang below the
-            // desk plane (a hollow's loop, hidden in the desk) and must never
-            // lift the book: seating on the lowest CLOTH point floated an
-            // open tome 10.6 mm off its desk and bobbed it with every sweep.
-            // Measured in ROOT space (root's +z is up; the desk is the plane
-            // z = -HALF_T, caseFrame's y = 0) through the local matrices: the
-            // body may be turned by the pin, so caseFrame's y is no longer
-            // "up", and nothing here may lean on a stale world.
-            body.updateMatrix();
-            let lo = Infinity;
+            body.updateWorldMatrix(true, true); let low = Infinity;
             for (let i = 0; i < caseBones.length; i++) {
-                const s = caseBoneS[i];
-                if (s > S_BEND0 + 1e-6 && s < S_BEND1 - 1e-6) continue;   // grooves + round: may hang
-                caseBones[i].getWorldPosition(_v);
-                caseFrame.worldToLocal(_v);
-                _v.applyMatrix4(caseFrame.matrix).applyMatrix4(body.matrix);
-                if (_v.z < lo) lo = _v.z;
+                if (openSide !== 'back' && caseBoneS[i] > S_BEND0 + 1e-6 && caseBoneS[i] < S_BEND1 - 1e-6) continue;    // (the round hangs lower only while the back cover comes over)
+                caseFrame.worldToLocal(caseBones[i].getWorldPosition(_v)).applyMatrix4(caseFrame.matrix).applyMatrix4(body.matrix);
+                low = Math.min(low, _v.z);
             }
-            body.position.z += -Math.min(0, lo + HALF_T);
-            body.updateWorldMatrix(true, true);       // every frame read below is fresh
+            body.position.z -= low + HALF_T; body.updateWorldMatrix(true, true);
         }
 
+        // =====================================================================
+        // THE POSE
+        // =====================================================================
+        let openK = null, openSide = 'front';             // the swinging cover's sweep 0..1, and which cover it is
+        let page = 0;                                     // leaves turned, atop `split`
+        let turnPhase = null, turnWad = 1;                // while sheets are in the air: how far, and how many
+        let source = null;                                // what is printed on the pages
+        const LAST = N_LEAF - split - 1, maxPage = () => Math.max(0, source ? Math.min(source.count - 1, LAST) : LAST);
+        const clamp01 = (t) => Math.min(1, Math.max(0, t));
+        const airborne = () => (turnPhase === null ? 0 : Math.min(turnWad, N_LEAF - split - page));
+        // Each sheet of a bundle lags the one above it, so a bundle goes over like leaves under a thumb, never quite evenly. And paper clings: of a
+        // thick bundle a few sheets at a time go as one, more of them in its middle. (Four hundred that each went alone would lie closer
+        // together than the lines of a picture, and shimmer.)
+        const LAG = 0.45, CLUMPS = 40, lags = new Float64Array(N_LEAF), own = (i) => { const r = Math.sin((i + 1) * 12.9898) * 43758.5453; return r - Math.floor(r); };
+        let lagsPage = -1, lagsN = 0;
+        /** How far the j-th of n sheets in the air is behind the first, of the way the last one is: 0..1. */
+        function lagOf(j, n) {
+            if (lagsPage !== page || lagsN !== n) {
+                lagsPage = page; lagsN = n; let at = 0, last = 0;
+                for (let q = 0; q < n;) {
+                    const many = n <= CLUMPS ? 1 : Math.max(1, Math.round(n / CLUMPS * (0.5 + Math.sin(Math.PI * (q + 0.5) / n)) * (0.5 + own(page + q)))), end = Math.min(n, q + many);
+                    last = at; at += (end - q) * (0.6 + 0.8 * own(page + q + 0.5)); while (q < end) lags[q++] = last;
+                }
+                for (let q = 0; q < n; q++) lags[q] /= last || 1;
+            }
+            return lags[j];
+        }
+        const phaseOf = (j, n) => (n > 1 ? clamp01(turnPhase * (1 + LAG) - LAG * lagOf(j, n)) : turnPhase);
+        /** Whether one sees a face of the j-th of n sheets in the air, or it is inside a clump. */
+        const bare = (j, n) => j === 0 || j === n - 1 || lagOf(j, n) !== lagOf(j - 1, n) || lagOf(j, n) !== lagOf(j + 1, n);
+        /** Sheets turned, counting one in the air by how far it has gone. */
+        function turnedSheets() { const n = airborne(); let t = split + page; for (let j = 0; j < n; j++) t += smooth01(phaseOf(j, n)); return t; }
 
-        // ---- public state ----------------------------------------------------
-        let openK = null;        // 0..1 case opening
-        let openSide = 'front';  // which cover swings: 'front' (the back board grounds) | 'back' (the front board + block ground)
-        let page = 0;            // leaves turned by setPage/poseTurn, atop split
-        let turnPhase = null;    // non-null while a leaf is mid-flight
-        let turnWad = 1;         // sheets in the air together (bulk skips)
-
-        // the page fraction this pose reads at — sheets turned over the block,
-        // a flight counted by how far it has gone
-        const fNow = () => {
-            const pp = source ? physFor(page) : page;
-            const inAir = turnPhase !== null ? turnPhase * turnWad : 0;
-            return Math.min(1, Math.max(0, (split + pp + inAir) / N_LEAF));
-        };
+        // A pile cannot rest on a cover that stands over it: as a cover closes past upright, the sheets on it drop onto the block, ahead
+        // of it. Opening a shut book at a bookmark is the other thing: the sheets before the mark go up WITH the cover. So a pile falls
+        // only off a cover that has been open; shut, both are the same pose.
+        const hasOpened = { front: false, back: false };
+        const props = [0, 0]; let propsAt = -1;           // how far the back and the front board are propped at this reading, fully open
+        const placeA = new Float64Array(N_LEAF * 6), placeB = new Float64Array(N_LEAF * 6), _q = { x: 0, y: 0, phi0: 0, lead: 0, r: 1, rad: 0 };
+        const keep = (to, i) => { const o = i * 6; to[o] = P.x; to[o + 1] = P.y; to[o + 2] = P.phi0; to[o + 3] = P.lead; to[o + 4] = P.r; to[o + 5] = P.rad; };
+        const kept = (from, i) => { const o = i * 6; _q.x = from[o]; _q.y = from[o + 1]; _q.phi0 = from[o + 2]; _q.lead = from[o + 3]; _q.r = from[o + 4]; _q.rad = from[o + 5]; return _q; };
+        const _fj = { x: 0, y: 0 }, _w1 = shape(FINE.length), _w2 = shape(FINE.length), outermost = (turned) => (turned ? 0 : N_LEAF - 1);
         function poseAll() {
-            const k = openK ?? 0;
-            poseCase(k, openSign, fNow(), openSide);
-            pinBody();
-            reseat();
-            const bf = boardFrame(), bb = backFrame();
-            refreshClothProfile();
-            archSet(caseState.c);
-            const kL = Math.min(1, k);
-            const pp = source ? physFor(page) : page;
-            const centre = split + pp;
-            // the two boards' inner faces at their joints, for the bridge
-            const nfx = Math.sin(bf.ang), nfy = -Math.cos(bf.ang);
-            const jfx = bf.jx + nfx * BOARD_TH, jfy = bf.jy + nfy * BOARD_TH;
-            const nbx = -Math.sin(bb.ang), nby = Math.cos(bb.ang);
-            const jbx = bb.jx + nbx * BOARD_TH, jby = bb.jy + nby * BOARD_TH;
-            // a turned sheet lies on the COVER, wherever the cover is — its
-            // heading is the board's own plus its place in the fan (pageAngle
-            // measured against a flat-open cover); a resting sheet the same
-            // against the back board
-            // the fans OPEN with the book (kL): shut, every sheet lies dead
-            // flat in its stack — an unscaled fan tilted a closed tome's
-            // bottom sheets a couple of degrees through its back board, half
-            // their width in the open air by the fore-edge
-            const turnedRad = (i) => bf.ang + (leftDeg(i) - 180) * (Math.PI / 180) * kL;
-            const restingRad = (i) => bb.ang + rightDeg(i) * (Math.PI / 180) * kL;
-            // instance j draws leaf order(j), each stack TOP first: a reader
-            // looks down on the block, and bottom-up instance order made the
-            // GPU shade every buried sheet back-to-front before the top one
-            // covered them (front-to-back, the interior early-z rejects)
-            const slotOf = (i) => (i < centre ? centre - 1 - i : i);
-            // pages cannot rest on a cover that is above them: as the cover
-            // swings down past ~95° the turned pile FLOPS onto the resting
-            // side — each sheet's plane swings from the cover's face to its
-            // own place in the closed stack (the same virtual-plane solve as
-            // a flight, so both ends are exact) — and the last of the fall
-            // rides the cover down. Closing from the last page no longer
-            // hangs the whole block in the air off the lifting cover.
-            let coverDeg = bf.ang * 180 / Math.PI;
-            if (coverDeg < -90) coverDeg += 360;          // a propped cover reads ~196°, not −164°
-            const back = openSide === 'back';
-            // front side: the turned pile flops off the closing front cover;
-            // back side (the mirror): the turned pile IS the block on the
-            // grounded board and never moves — the RESTING sheets flop onto
-            // it as the back cover comes over, gated by the boards' angle
-            const flop = back ? 0 : smooth01((95 - coverDeg) / 20);
-            const openDeg = Math.abs(Math.atan2(Math.sin(bf.ang - bb.ang), Math.cos(bf.ang - bb.ang))) * 180 / Math.PI;
-            const flopR = back ? smooth01((95 - openDeg) / 20) : 0;
+            const k = openK ?? 0, turnedNow = turnedSheets(), reading = clamp01(turnedNow / N_LEAF);
+            if (reading !== propsAt) { poseCase(1, openSign, reading, 'front'); props[0] = caseState.beta; props[1] = caseState.alpha; propsAt = reading; }
+            poseCase(k, openSign, reading, openSide);
+            pinBody(); reseat();
+            refreshCloth(); thinShoulders(); refreshSkin(); archSet(caseState.c);
+            const kL = Math.min(1, k), centre = split + page, air = airborne(), rest = centre + air;
+            // the two boards: headings, inner faces' normals, and the point at each joint a pile lies on
+            const aF = boardAng(B_FRONT, caseBones.length - 1), aB = boardAng(B_BACK, 0), nfx = Math.sin(aF), nfy = -Math.cos(aF), nbx = -Math.sin(aB), nby = Math.cos(aB);
+            facePt(I_GROOVE_F1, _fj); const jfx = _fj.x + nfx * SHEET_LIFT, jfy = _fj.y + nfy * SHEET_LIFT;
+            facePt(I_GROOVE_B, _fj); const jbx = _fj.x + nbx * SHEET_LIFT, jby = _fj.y + nby * SHEET_LIFT;
+            // how far the pile on the swinging cover has dropped off it
+            const swing = Math.abs(Math.atan2(Math.sin(aF - aB), Math.cos(aF - aB))) * 180 / Math.PI;      // the angle between the covers
+            if (swing >= 95 || k === 1) hasOpened[openSide] = true;
+            const drop = hasOpened[openSide] && k < 1 ? smooth01((95 - swing) / 20) : 0;
+            const flop = openSide === 'front' ? (k === 0 ? 1 : drop) : 0, flopR = openSide === 'back' ? (k === 0 ? 1 : drop) : 0;
+            if (k === 0) hasOpened.front = hasOpened.back = false;
+            // the head slot over a shut block: the turned pile keeps it until the cover has lifted
+            const lift = headGap * (1 - smooth01(k / 0.15)), gap = openSide === 'back' ? 0 : lift, gapR = lift - gap;
 
-            // a shut cover clears the block by the head slot; that clearance is
-            // the turned sheets' extra layer until the cover has lifted off
-            const gapNow = back ? 0 : headGap * (1 - smooth01(k / 0.15));
-            // Each pile is walked from its board UP, carrying the takeoff of
-            // the sheet beneath (bridge's dlMin): a sheet higher in a stack
-            // never rises gentler than the one under it, so tails never climb
-            // through the sheet above. Sheets in the air (flights, flops)
-            // neither take nor set it.
-            let dlRun = 0;
-            for (let i = 0; i < centre; i++) {
-                const o4 = slotOf(i) * 4;
-                // Turned leaves RIDE the cover: scaled by openK so closing the
-                // book carries the left stack down with it (page state
-                // persists; reopening shows the same spread). Unscaled they
-                // stick out of a closing case and read as escaped pages.
-                {
-                    const radA = turnedRad(i);
-                    leafParams(i, radA * 180 / Math.PI, 0, o4);
-                    if (flop > 0 && (turnPhase === null || i < centre - 1)) {
-                        const layT = (i + 0.5) * PITCH + gapNow, layR = (N_LEAF - 0.5 - i) * PITCH;
-                        const radB = restingRad(i);
-                        const rad = radA + Math.atan2(Math.sin(radB - radA), Math.cos(radB - radA)) * flop;
-                        const qx = (jfx + nfx * layT) * (1 - flop) + (jbx + nbx * layR) * flop;
-                        const qy = (jfy + nfy * layT) * (1 - flop) + (jby + nby * layR) * flop;
-                        let vnx = nfx * (1 - flop) + nbx * flop, vny = nfy * (1 - flop) + nby * flop;
-                        const vl = Math.hypot(vnx, vny) || 1; vnx /= vl; vny /= vl;
-                        pA[o4] = rad;
-                        bridge(o4, rad, pA[o4 + 2], pA[o4 + 3], 0, vnx, vny, qx, qy, pB[o4 + 1]);
-                    } else {
-                        dlRun = bridge(o4, pA[o4], pA[o4 + 2], pA[o4 + 3],
-                            (i + 0.5) * PITCH + gapNow, nfx, nfy, jfx, jfy, pB[o4 + 1], dlRun);
-                    }
-                }
-            }
-            dlRun = 0;
-            for (let i = N_LEAF - 1; i >= centre; i--) {
-                const o4 = slotOf(i) * 4;
-                if (turnPhase !== null && i < centre + turnWad) {
-                    // WAD flights: a grabbed chunk of sheets in the air
-                    // together, each lagging the one above it — a skip reads
-                    // as a handful of pages, not a fast-forwarded single
-                    // turn. The lead sheet launches first and every sheet
-                    // has landed by phase 1.
-                    const spread = turnWad > 1 ? 0.45 : 0;
-                    const lag = turnWad > 1 ? (i - centre) / (turnWad - 1) : 0;
-                    const p = Math.max(0, Math.min(1,
-                        turnPhase * (1 + spread) - spread * lag));
-                    const e = p < 0.5 ? 2 * p * p
-                        : 1 - Math.pow(-2 * p + 2, 2) / 2;
-                    // scaled by openK like every other leaf: a sheet caught
-                    // mid-flight SETTLES as the case closes — unscaled it
-                    // stood at ~90° while the cover swept shut through it
-                    // A FLIGHT is a sheet on a plane that swings over the top —
-                    // counter-clockwise from its resting heading to the cover's,
-                    // whatever atan2 called the cover's angle — through a point
-                    // sliding from its place in the right stack to its place in
-                    // the left. Its fold stays on the spine and the same bridge
-                    // poses it, so takeoff and landing ARE the resting and
-                    // turned poses: nothing to snap at either end. (The old
-                    // flight lifted the fold a block-height off the hump and
-                    // lerped raw angles: near a propped cover at −160° the
-                    // sheets went round the long way, down through the desk.)
-                    leafParams(i, 0, Math.sin(Math.PI * e) * 0.55 * kL, o4);
-                    const from = restingRad(i);
-                    let dd = turnedRad(i) - from;
-                    dd = ((dd % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-                    const rad = from + dd * e;
-                    const layR = (N_LEAF - 0.5 - i) * PITCH, layT = (i + 0.5) * PITCH + gapNow;
-                    const qx = (jbx + nbx * layR) * (1 - e) + (jfx + nfx * layT) * e;
-                    const qy = (jby + nby * layR) * (1 - e) + (jfy + nfy * layT) * e;
-                    let vnx = nbx * (1 - e) + nfx * e, vny = nby * (1 - e) + nfy * e;
-                    const vl = Math.hypot(vnx, vny) || 1; vnx /= vl; vny /= vl;
-                    bridge(o4, rad, pA[o4 + 2], pA[o4 + 3], 0, vnx, vny, qx, qy, pB[o4 + 1]);
-                    continue;
-                }
-                const radR = restingRad(i);
-                leafParams(i, radR * 180 / Math.PI, 0, o4);
-                if (flopR > 0) {
-                    // the mirror flop: this resting sheet settles onto the pile
-                    // on the front board as the back cover comes over it —
-                    // the same virtual-plane solve as the front side's
-                    const layR = (N_LEAF - 0.5 - i) * PITCH, layT = (i + 0.5) * PITCH;
-                    const radT = turnedRad(i);
-                    const rad = radR + Math.atan2(Math.sin(radT - radR), Math.cos(radT - radR)) * flopR;
-                    const qx = (jbx + nbx * layR) * (1 - flopR) + (jfx + nfx * layT) * flopR;
-                    const qy = (jby + nby * layR) * (1 - flopR) + (jfy + nfy * layT) * flopR;
-                    let vnx = nbx * (1 - flopR) + nfx * flopR, vny = nby * (1 - flopR) + nfy * flopR;
-                    const vl = Math.hypot(vnx, vny) || 1; vnx /= vl; vny /= vl;
-                    pA[o4] = rad;
-                    bridge(o4, rad, pA[o4 + 2], pA[o4 + 3], 0, vnx, vny, qx, qy, pB[o4 + 1]);
-                    continue;
-                }
-                dlRun = bridge(o4, pA[o4], pA[o4 + 2], pA[o4 + 3],
-                    (N_LEAF - 0.5 - i) * PITCH, nbx, nby, jbx, jby, pB[o4 + 1], dlRun);
-            }
-            for (let i = 0; i < N_LEAF; i++) bakeLeaf(i);
-            updateMull(1 - centre / N_LEAF);
-            // window slots ride centre-1..centre+1: textured meshes take those
-            // leaves (uniform copies of the same params), stock hides them
-            pVis.fill(1);
-            for (let w = 0; w < 3; w++) {
-                const slot = windowSlots[w];
-                const li = centre - 1 + w;
-                const on = li >= 0 && li < N_LEAF;
-                slot.mesh.visible = on;
-                slot.leaf = on ? li : -1;
-                if (on) {
-                    pVis[slotOf(li)] = 0;
-                    const o4 = slotOf(li) * 4;
-                    for (let r = 0; r < NROW; r++) {
-                        const h = hRows[r];
-                        slot.uRows[r].value.set(h[o4], h[o4 + 1], h[o4 + 2], h[o4 + 3]);
-                    }
-                }
-            }
-            for (const a of attrH) a.needsUpdate = true;
-            attrV.needsUpdate = true;
-            // Pick boxes are SENSED by every scene ray (raycasters ignore
-            // visibility) — they are the book's touchable body now, so they
-            // must follow its state: closed, the left page's box would hang
-            // in the air beside the block, a phantom slab to any sensor or
-            // weapon ray. Folded shut it collapses into the block's volume.
-            const openish = k >= 0.5;
-            pickL.position.x = openish ? -LEAF_W / 2 : LEAF_W / 2;
-            pickL.scale.x = openish ? 1 : 0.001;
-        }
+            // Where every sheet lies, each pile from its board up: A in the resting pile on the back board, B in the turned one on the
+            // front board. A sheet in the air, and a dropping pile, need both.
+            let dl = 0;
+            const lastB = flopR > 0 ? N_LEAF : rest, firstA = flop > 0 ? 0 : centre;
+            for (let i = 0; i < lastB; i++) { place(i, aF + (turnedFan(i) - 180) * Math.PI / 180 * kL, (i + 0.5) * PITCH + gap, nfx, nfy, jfx, jfy, dl); dl = P.dl; keep(placeB, i); }
+            dl = 0;
+            for (let i = N_LEAF - 1; i >= firstA; i--) { place(i, aB + restingFan(i) * Math.PI / 180 * kL, (N_LEAF - 0.5 - i) * PITCH + gapR, nbx, nby, jbx, jby, dl); dl = P.dl; keep(placeA, i); }
+            poseMull(1 - turnedNow / N_LEAF); poseBands();
 
-        // k = 0..1 is the swinging cover's sweep; side names the cover. A
-        // FORWARD close — the finished book lying front-cover-down — is the
-        // back side shut: the same shape as the front side shut, the other
-        // board on the desk. (Extending k past 1 would corkscrew the chain;
-        // the side is the second axis, not a longer sweep.)
-        function setOpen(k, side = openSide) {
-            k = Math.max(0, Math.min(1, k));
-            side = side === 'back' ? 'back' : 'front';
-            if (k === openK && side === openSide) return;
-            openK = k; openSide = side;
-            poseAll();
-        }
-
-        // ---- virtual spreads: any page count on a fixed leaf budget ---------
-        // A SOURCE ({count, get(i) -> Promise<texture|null>}) replaces the
-        // static spread array: `page` becomes the VIRTUAL page over `count`
-        // spreads, mapped onto the physical leaves proportionally, and only
-        // the spreads around the current opening are ever decoded (small
-        // LRU; far leaf faces are plain stock — their faces are hidden in
-        // the block anyway). setPage/poseTurn/riffle keep their contracts,
-        // so every existing driver — the film scenes, the worlds comp —
-        // reads a 300-page PDF book without changing a line.
-        let source = null;
-        let srcSeq = 0;
-        const srcCache = new Map();          // spread index -> texture | promise
-        const SRC_KEEP = 3;                  // decoded spreads live in V±3 only
-        const P_CAP = N_LEAF - split - 1;
-        // Virtual pages map 1:1 onto physical leaves and STOP at the last
-        // physical sheet — maxPage takes the min below. A proportional
-        // carousel was tried instead (re-turning leaves to carry longer
-        // documents): pages visibly generated out of nowhere at the end of
-        // the block. Adapters size the leaf count to the document (the
-        // wedge construction thins leaves automatically), so the whole
-        // document fits as REAL paper.
-        const physFor = (V) => Math.min(V, P_CAP);
-        const pPage = () => source ? physFor(page) : page;
-
-        function srcFetch(k, seq, apply) {
-            if (k < 0 || k >= source.count) { apply(null); return; }
-            const have = srcCache.get(k);
-            if (have && have.isTexture) { apply(have); return; }
-            if (!have) {
-                const p = Promise.resolve(source.get(k)).then((t) => {
-                    if (srcCache.get(k) === p) srcCache.set(k, t);
-                    return t;
-                }).catch(() => { srcCache.delete(k); return null; });
-                srcCache.set(k, p);
-            }
-            Promise.resolve(srcCache.get(k)).then((t) => {
-                if (seq === srcSeq && t) apply(t);
-            });
-        }
-
-        function applyVirtual() {
-            const seq = ++srcSeq;
-            const V = page;
-            // Only the window slots carry textures — the three leaves a
-            // reader can meet. Slot w draws leaf centre-1+w: its recto is
-            // the right half of spread V-1+w, its verso the left half of the
-            // next. Everything else is plain stock in the instanced field;
-            // the whole book holds ~4 decoded spreads, however long the
-            // source document is.
-            const setFace = (mat, tex) => {
-                mat.map = tex ?? WHITE;     // never null — pipeline stays warm
-                onPageFace(mat, tex);
-                mat.needsUpdate = true;
+            // Taut over a propped board: the pile on it, and what is about to land there. That is how it lies on a cover that has come over; on one
+            // that still stands up it lies as in the shut book, and it goes from the one to the other in the middle third of the swing. So it does as a
+            // board comes to be propped, over a degree of it: a pile that lies flat fans out, one pulled taut doesn't.
+            const taut = { A: null, B: null }, withAir = air <= 2 ? air : 0, over = smooth01(3 * swing / (180 - (props[0] + props[1]) * 180 / Math.PI) - 1);
+            const wrap = (front, count, from, ang, inner) => {
+                const tight = over * smooth01(((front ? caseState.alpha : caseState.beta) - 0.01) / 0.02), of = front ? (i) => i : (i) => N_LEAF - 1 - i, roots = []; if (count < 1 || tight <= 0) return null;
+                for (let n = 0; n < count; n++) { const i = of(n); roots.push([from[i * 6], from[i * 6 + 1]]); }
+                const u = bridgeUnder(front, roots), pile = tautPile(roots, u.bridge, u.joint, [Math.cos(ang), Math.sin(ang)], inner, u.t0); return pile && Object.assign(pile, { count, of, tight });
             };
-            for (let w = 0; w < 3; w++) {
-                const slot = windowSlots[w];
-                const kv = V - 1 + w;
-                setFace(slot.recto, null); setFace(slot.verso, null);
-                srcFetch(kv, seq, (t) => setFace(slot.recto, t));
-                srcFetch(kv + 1, seq, (t) => setFace(slot.verso, t));
+            if (k > 0 && flopR < 1 && props[0] > 0.01 && caseState.beta > 0.01) taut.A = wrap(false, N_LEAF - rest + withAir, placeA, aB, [nbx, nby]);
+            if (k > 0 && flop < 1 && props[1] > 0.01 && caseState.alpha > 0.01) taut.B = wrap(true, centre + withAir, placeB, aF, [nfx, nfy]);
+
+            // the rows
+            for (const s of sets) s.used = 0; for (const d of draws) d.faces.n = d.walls.n = 0;
+            dress(centre, air);
+            const depth = (pile, i) => (pile && pile.of(i) < pile.count ? pile.count - pile.of(i) : 0);        // how many sheets in from a wrapped pile's top one, from 1; 0: not of it
+            /** Sheet i as it lies on `pile`, whose taut lie `string` gives; or, `string` left out, as in a pile that isn't wrapped. */
+            const lay = (pile, from, i, cols, S, string) => {
+                if (!string) samplePath(kept(from, i), cols, S);
+                else if (pile.tight >= 1) string(S);
+                else { samplePath(kept(from, i), cols, _w1); string(_w2); blend(_w1, _w2, cols, pile.tight, S); }
+                return S;
+            };
+            const lie = (pile, from, i, cols, S) => lay(pile, from, i, cols, S, depth(pile, i) ? (C) => onPile(pile, pile.of(i), cols, C) : null);
+            // a bundle comes down on a wrapped pile sheet over sheet, the n-th n slots outside the pile's top one
+            const land = (pile, n, from, i, cols, S) => (!pile || depth(pile, i) ? lie(pile, from, i, cols, S)
+                : lay(pile, from, i, cols, S, (C) => sampleChain(outside(pile.strings[pile.strings.length - 1].chain, pile.ccw, n, [from[i * 6], from[i * 6 + 1]]), cols, C)));
+            for (let i = 0; i < N_LEAF; i++) {
+                const flying = i >= centre && i < rest, turned = i < centre, deep = flying ? 0 : depth(taut.A, i) || depth(taut.B, i), p = pageOf(i);
+                const set = p ? open : !deep ? coarse : deep < 5 ? fine : bent, w = turned ? flop : flopR; let S;
+                if (flying) between(land(taut.A, rest - i, placeA, i, set.cols, set.A), land(taut.B, i - centre + 1, placeB, i, set.cols, set.B), set.cols, flightWeight(phaseOf(i - centre, air)), S = set.C);
+                else if (w > 0 && w < 1) between(lie(taut.A, placeA, i, set.cols, set.A), lie(taut.B, placeB, i, set.cols, set.B), set.cols, turned ? () => 1 - w : () => w, S = set.C);
+                else S = turned === (w === 0) ? lie(taut.B, placeB, i, set.cols, set.B) : lie(taut.A, placeA, i, set.cols, set.A);
+                const row = writeRow(set, S, i), d = draws[sets.indexOf(set)];
+                if (p) p.row = row;
+                else if (flying ? bare(i - centre, air) : w > 0 && i === outermost(turned)) show(d.faces, row);      // in a pile only the top sheet's face is seen, and that one is a page
+                show(d.walls, row);
             }
-            // warm one further each way, then evict the rest
-            srcFetch(V + 2, seq, () => {});
-            srcFetch(V - 1, seq, () => {});
-            for (const [k, v] of srcCache) {
-                if (Math.abs(k - V) > SRC_KEEP) {
-                    srcCache.delete(k);
-                    if (v && v.isTexture && source?.dispose !== false) v.dispose?.();
+            const same = (j) => j > 0 && j < air && lagOf(j, air) === lagOf(j - 1, air);      // in one clump with the one before it
+            for (let i = centre; i < rest; i++) neighbours(i, same(i - centre), !same(i - centre) && !same(i - centre + 1));
+            for (const i of [0, centre - 1, rest, N_LEAF - 1]) if (i >= 0 && i < N_LEAF) neighbours(i, false);
+            for (let i = 0; i < centre - 1; i++) shut(i, i + 1);
+            for (let i = N_LEAF - 1; i > rest; i--) shut(i, i - 1);
+            light(centre, air);
+            for (const d of draws) for (const q of [d.faces, d.walls]) { q.mesh.geometry.instanceCount = q.n; q.mesh.visible = q.n > 0; q.rows.needsUpdate = true; }
+            // a leaf in the air shows both faces; of the piles one sees the last page turned and the next one to turn, and once a pile drops off a
+            // cover that shuts, the sheet that lay against that cover
+            for (const p of pages) { const i = p.leaf, flying = i >= centre && i < rest; p.faces[0].visible = k > 0 && i >= 0 && (flying || i === rest || (flop > 0 && i === 0)); p.faces[1].visible = k > 0 && i >= 0 && (flying || i === centre - 1 || (flopR > 0 && i === N_LEAF - 1)); }
+            mull.visible = k > 0;
+            for (const s of sets) if (s.used) s.tex.needsUpdate = true;
+        }
+
+        // ---- light in the gutter -------------------------------------------------
+        // How much of the sky each part of an open page sees past the pages around it, in the plane across the spine: the hollow of the
+        // gutter, the shade under a page coming down. It dims what falls in from everywhere, not the sun. White paper lights itself:
+        // the last step gives back what bounces.
+        const BINS = 32, _seen = new Uint8Array(BINS);
+        function skyAt(x, y, h, side, others) {           // the sky over a point of a sheet with heading h, on its recto (+1) or verso (-1)
+            _seen.fill(0); const tx = Math.cos(h), ty = Math.sin(h), nx = -ty * side, ny = tx * side;
+            for (const [set, row] of others) {
+                const d = set.data, o0 = row * set.w * 4; let was = NaN;
+                for (let c = 0; c < set.n; c += c < set.dense ? set.step : 1) {
+                    const o = o0 + c * 4, dx = d[o] - x, dy = d[o + 1] - y, up = dx * nx + dy * ny, along = dx * tx + dy * ty, r = Math.hypot(along, up);
+                    // where that point stands along the horizon: -1 at one side, 1 at the other; bins of equal weight for a matt surface
+                    const v = r < 1e-6 || up <= 0 ? NaN : along / r;
+                    if (v === v && was === was) { const a = Math.floor((Math.min(v, was) + 1) / 2 * BINS), b = Math.ceil((Math.max(v, was) + 1) / 2 * BINS); for (let q = Math.max(0, a); q < Math.min(BINS, b); q++) _seen[q] = 1; }
+                    was = v;
+                }
+            }
+            let free = 0; for (let q = 0; q < BINS; q++) free += 1 - _seen[q];
+            const V = free / BINS; return V / (1 - 0.72 * (1 - V));
+        }
+        function light(centre, air) {
+            const rest = centre + air, around = [];       // what can shade a page: both piles' top sheets and what is in the air
+            for (const i of new Set([centre - 1, rest, centre, rest - 1])) if (i >= 0 && i < N_LEAF) around.push(i);
+            for (const p of pages) {
+                if (p.leaf < 0 || !around.includes(p.leaf)) continue; const i = p.leaf, row = drawnRow[i], d = open.data, o0 = row * open.w * 4, flying = i >= centre && i < rest;
+                const others = around.filter((j) => j !== i).map((j) => [drawnIn[j], drawnRow[j]]); others.push([open, row]);      // (its own curl too)
+                let was = 0, lit = null;
+                for (let c = 0; c < open.n; c = c < DENSE ? Math.min(DENSE, c + 8) : c + 1) {
+                    const o = o0 + c * 4, x = d[o], y = d[o + 1], h = d[o + 2], up = !flying && i >= rest ? 1 : -1, a = up > 0 || flying ? skyAt(x - Math.sin(h) * LEAF_TH, y + Math.cos(h) * LEAF_TH, h, 1, others) : 1, b = up < 0 || flying ? skyAt(x + Math.sin(h) * LEAF_TH, y - Math.cos(h) * LEAF_TH, h, -1, others) : 1;
+                    for (let q = lit ? was + 1 : 0; q <= c; q++) { const t = lit ? (q - was) / (c - was) : 1, ra = lit ? lit[0] + (a - lit[0]) * t : a, rb = lit ? lit[1] + (b - lit[1]) * t : b; d[o0 + q * 4 + 3] = Math.floor(clamp01(ra) * 1023) + clamp01(rb) * 0.998; }
+                    was = c; lit = [a, b];
                 }
             }
         }
 
+        // =====================================================================
+        // WHAT IS PRINTED ON THEM
+        // =====================================================================
+        // A source { count, get(i) -> texture | Promise<texture | null> } prints a picture over each opening, two pages wide. Leaf i
+        // carries the right half of spread i - split on its recto and the left half of the next on its verso, whatever happens to it: a
+        // page's picture travels with its sheet. Only the sheets around the opening have their pictures made; a face wears what it wore
+        // until its own is there, so a page never goes blank in the middle of a turn.
+        const art = new Map();                            // spread -> texture, or the promise of one
+        const pageOf = (leaf) => { for (const p of pages) if (p.leaf === leaf) return p; return null; };
+        /** Puts the picture of `spread` on a side of a page, blank paper until it is there, or for undefined. One that got lost is asked for again (`inked`). */
+        function wear(p, side, spread) {
+            if (p.art[side] === spread) return; p.art[side] = spread;
+            const mat = side ? p.verso : p.recto, put = (t) => { if (p.art[side] !== spread || mat.map === t) return; mat.map = t; onPageFace(mat, t === WHITE ? null : t); };
+            const t = spread === undefined ? null : picture(spread); if (t?.isTexture) { put(t); return; }
+            put(WHITE); t?.then((x) => { if (x) put(x); else if (p.art[side] === spread) p.art[side] = undefined; });
+        }
+        /** Whether the picture of an opening is still of use: of the open pages or their neighbours, on a page now, or asked for ahead. */
+        const wanted = (s) => Math.abs(s - page) <= 1 || ahead.has(s) || pages.some((p) => p.leaf >= 0 && p.art.includes(s));
+        /** The picture of an opening, or a promise of it. A source is told how to ask whether it is still wanted: leafing on, one passes many. */
+        function picture(spread) {
+            if (!source || spread < 0 || spread >= source.count) return null;
+            let t = art.get(spread);
+            if (!t) {
+                const from = source, use = () => source === from && wanted(spread), got = Promise.resolve(from.get(spread, use)).catch(() => null).then((x) => {
+                    if (x && !use()) { if (from.dispose !== false) x.dispose?.(); x = null; }
+                    if (art.get(spread) === got) { if (x) art.set(spread, x); else art.delete(spread); }
+                    return x;
+                });
+                art.set(spread, t = got);
+            }
+            return t;
+        }
+        /** Which sheets are open to the eye, and what they show. */
+        function dress(centre, air) {
+            const rest = centre + air, want = (air > 1 ? [centre - 1, centre, rest - 1, rest] : [centre - 1, centre, centre + 1, centre - 2]).filter((i) => i >= 0 && i < N_LEAF);
+            const free = pages.filter((p) => !want.includes(p.leaf));
+            for (const i of want) if (!pageOf(i)) free.pop().leaf = i;
+            for (const p of free) if (!want.includes(p.leaf)) p.leaf = -1;
+            if (!openK) return;                           // a shut book needs no pictures
+            // of the two sheets beside the open ones only the sides a turn uncovers: three openings' pictures in all
+            for (const p of pages) if (p.leaf >= 0) {
+                const s = p.leaf - split; wear(p, 0, (air < 2 ? p.leaf > centre - 2 : p.leaf === centre || p.leaf === rest) ? s : undefined); wear(p, 1, (air < 2 ? p.leaf < centre + 1 : p.leaf === rest - 1 || p.leaf === centre - 1) ? s + 1 : undefined);
+            }
+        }
+        /** Whether the open pages have their pictures (a shut book needs none). Asks again for one that was lost. */
+        function inked() {
+            if (!source || !openK || page >= source.count) return true;
+            dress(split + page, airborne()); return !!art.get(page)?.isTexture;
+        }
+        /** Lets go of pictures far from the opening, unless a page still wears them. */
+        function tidy() {
+            const worn = new Set(); for (const p of pages) worn.add(p.recto.map).add(p.verso.map);
+            for (const [s, t] of art) if (t.isTexture && Math.abs(s - page) > 1 && !worn.has(t) && !ahead.has(s)) { art.delete(s); if (source?.dispose !== false) t.dispose(); }
+        }
+        const ahead = new Set();
+        /** Has pictures made before they are needed, and keeps them until it is told of others: a long skip asks for where it is going first. The promise
+         *  it gives is kept when all of them are there. */
+        function prepare(...spreads) { ahead.clear(); for (const s of spreads) ahead.add(s); return Promise.all(spreads.map(picture)); }
         function setSpreadSource(s) {
-            source = s && s.count > 0 && typeof s.get === 'function' ? s : null;
-            srcSeq++;
-            for (const [, v] of srcCache) if (v && v.isTexture) v.dispose?.();
-            srcCache.clear();
-            page = 0; turnPhase = null;
-            if (source) applyVirtual();
+            for (const t of art.values()) if (t.isTexture && source?.dispose !== false) t.dispose();
+            art.clear(); ahead.clear();
+            for (const p of pages) { p.art = [undefined, undefined]; for (const m of [p.recto, p.verso]) if (m.map !== WHITE) { m.map = WHITE; onPageFace(m, null); } }
+            source = s && s.count > 0 && typeof s.get === 'function' ? s : null; page = 0; turnPhase = null;
             poseAll();
             return source ? source.count : 0;
         }
+        /** A list of ready textures, one per spread. They stay the caller's. */
+        function setSpreadTextures(textures) { const list = textures.slice(); return setSpreadSource({ count: list.length, get: (i) => list[i], dispose: false }); }
 
-        // the LAST spread is fully viewable (its left half is the verso of
-        // the final turned leaf, its right half the recto beneath) — the
-        // ceiling is spreads-1, not -2: the old -2 quietly amputated every
-        // book's final spread (janus's own 'simulators' essay included)
-        const maxPage = () => Math.max(0, Math.min(
-            source ? source.count - 1 : N_LEAF - split - 1,
-            N_LEAF - split - 1));
-
-        function setPage(n) {
+        // =====================================================================
+        // THE BOOK, TO ITS DRIVER
+        // =====================================================================
+        /** k 0..1: how far the cover `side` has swung. Shut from the back, the finished book lies on its front cover. */
+        function setOpen(k, side = openSide) {
+            k = clamp01(k); side = side === 'back' ? 'back' : 'front';
+            if (k === openK && side === openSide) return;
+            openK = k; openSide = side; if (k === 1 || side === 'front') pinFrom = null; poseAll();
+        }
+        /** `stay`: the shut book is about to be opened at `n`. Shut from its back it lies elsewhere for every page, and would hop to n's place. */
+        function setPage(n, stay = false) {
             n = Math.max(0, Math.min(maxPage(), Math.round(n)));
             if (n === page && turnPhase === null) return page;
-            page = n; turnPhase = null; turnWad = 1;
-            if (source) applyVirtual();
-            poseAll();
+            pinFrom = stay && openK === 0 && openSide === 'back' ? pinFrom ?? pinRef : null;
+            page = n; turnPhase = null; turnWad = 1; poseAll(); tidy();
             return page;
         }
-
-        // A leaf mid-flight: phase 0 = resting on the right stack, 1 = landed
-        // left. Drive 0->1 then call setPage(page+1); or drive 1->0 after
-        // setPage(page-1)+poseTurn(1) for a backward turn. `wad` sheets fly
-        // together (staggered) for bulk skips — the landing page jump is the
-        // driver's business; the wad is only what the eye sees in the air.
-        function poseTurn(phase, wad = 1) {
-            if (page >= maxPage() + 1) return false;
-            turnPhase = Math.max(0, Math.min(1, phase));
-            turnWad = Math.max(1, Math.min(8, Math.round(wad)));
-            poseAll();
+        /** `count` sheets in the air from the current page, phase 0 (lying on the right) to 1 (on the left); then setPage(page + count).
+         *  Turning back: setPage(page - count) and run the phase from 1 to 0. */
+        function poseTurn(phase, count = 1) {
+            if (page > maxPage()) return false;
+            turnPhase = clamp01(phase); turnWad = Math.max(1, Math.round(count)); poseAll();
             return true;
         }
-
-        // ---- spreads ---------------------------------------------------------
-        // A static spread list IS a source — one already-decoded texture per
-        // spread. dispose:false because the textures are the CALLER'S (film
-        // scenes pass loaded assets); the staging LRU must not destroy them.
-        function setSpreadTextures(textures) {
-            const list = textures.slice();
-            return setSpreadSource({
-                count: list.length, get: (i) => list[i],
-                pages: null, dispose: false,
-            });
-        }
-
-        // ---- film driver ------------------------------------------------------
+        /** The film driver: a page every `secondsPerPage`, turning for `turnFraction` of it. */
         function riffle(t, { start = 0, secondsPerPage = 1.2, turnFraction = 0.72 } = {}) {
             if (!source) return 0;
-            const local = Math.max(0, t - start);
-            const n = Math.floor(local / secondsPerPage);
-            const idx = Math.min(n, maxPage());
-            if (idx !== page) { page = idx; applyVirtual(); }
-            const phase = (local % secondsPerPage) / secondsPerPage;
-            // Past turnFraction the sheet lies LANDED (phase clamps to 1 —
-            // e=1 is exactly the landed pose); null would snap it back to the
-            // right stack until the next page increments.
-            turnPhase = (n > maxPage()) ? null
-                : Math.min(1, phase / turnFraction);
-            turnWad = 1;
-            poseAll();
-            return idx;
+            const local = Math.max(0, t - start), n = Math.floor(local / secondsPerPage), at = Math.min(n, maxPage());
+            page = at; turnWad = 1; turnPhase = n > maxPage() ? null : Math.min(1, (local % secondsPerPage) / secondsPerPage / turnFraction);
+            if (at === maxPage()) turnPhase = null;       // the last opening stays open
+            poseAll(); tidy();
+            return at;
         }
-
-        function layFlat() {
-            root.rotation.set(-Math.PI / 2, 0, 0);
-            root.updateMatrixWorld(true);
-            return root;
-        }
-
-        // Closed-case bounds in root space — for seating without a source GLB.
+        function layFlat() { root.rotation.set(-Math.PI / 2, 0, 0); root.updateMatrixWorld(true); return root; }
+        /** The shut case in root space, for seating it. */
         function seatBox() {
-            // Root-frame x: fore-edge at +FORE_X, spine bulge at
-            // -(JOINT_X + LIP + round). (These were mirrored once — only y was
-            // ever consumed, which is why seating still worked.)
-            const b = new THREE.Box3();
-            b.min.set(-(JOINT_X + LIP + SPINE_D), -HALF_H, -HALF_T - 0.0002);
-            b.max.set(FORE_X, HALF_H, HALF_T + 0.0002);
+            const b = new THREE.Box3(new THREE.Vector3(-(JOINT_X + LIP + SPINE_D), -HALF_H, -HALF_T - 0.0002), new THREE.Vector3(FORE_X, HALF_H, HALF_T + 0.0002));
             return b.applyMatrix4(root.matrix);
         }
-
-        const pageMaterials = () => {
-            const out = [stockPaper];
-            for (const s of windowSlots) out.push(s.recto, s.verso);
-            return out;
-        };
-
-        // Surface identification for debugging: every material a flat primary
-        // so a render names the surface it shows. Call AFTER any scene-side
-        // tinting/spread loading, or those undo it.
-        //   case cloth RED · lining BLUE · case rim CYAN
-        //   leaf recto GREEN · leaf verso YELLOW · leaf edge MAGENTA
-        function codeSurfaces() {
-            const M = caseMesh.material;
-            M[0] = M[0].clone(); M[0].map = null; M[0].color.setHex(0xdd2222);
-            M[1] = M[1].clone(); M[1].map = null; M[1].color.setHex(0x2255ee);
-            M[2] = M[2].clone(); M[2].map = null; M[2].color.setHex(0x00cccc);
-            for (const s of windowSlots) {
-                s.recto.map = null; s.recto.emissiveNode = null;
-                s.verso.map = null; s.verso.emissiveNode = null;
-                s.recto.color.setHex(0x22cc22); s.verso.color.setHex(0xdddd22);
-                s.recto.needsUpdate = s.verso.needsUpdate = true;
+        const _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _ri = new THREE.Matrix4();
+        /** Which open page a ray meets first, where it lies now: 1 the right one, -1 the left one, 0 none (the case, or past the book).
+         *  `from` and `along`, its origin and direction, in the world. */
+        function pageAt(from, along) {
+            pageFrame.updateWorldMatrix(true, false); _ri.copy(pageFrame.matrixWorld).invert(); _ro.copy(from).applyMatrix4(_ri); _rd.copy(from).add(along).applyMatrix4(_ri).sub(_ro);
+            let near = Infinity, side = 0; const centre = split + page;
+            for (const [i, s] of [[centre - 1, -1], [centre + airborne(), 1]]) {
+                if (i < 0 || i >= N_LEAF || !drawnIn[i]) continue; const p = api.sheet(i);
+                for (let q = 1; q < p.length; q++) {
+                    const [ax, ay] = p[q - 1], ux = p[q][0] - ax, uy = p[q][1] - ay, den = _rd.x * uy - _rd.y * ux; if (Math.abs(den) < 1e-15) continue;
+                    const t = ((ax - _ro.x) * uy - (ay - _ro.y) * ux) / den, u = ((ax - _ro.x) * _rd.y - (ay - _ro.y) * _rd.x) / den;
+                    if (t > 0 && t < near && u >= 0 && u <= 1 && Math.abs(_ro.z + _rd.z * t) <= LEAF_H / 2) { near = t; side = s; }
+                }
             }
-            stockPaper.emissiveNode = null; stockPaper.emissiveMap = null;
-            stockPaper.color.setHex(0x116611); stockPaper.needsUpdate = true;
-            stockEdge.map = null; stockEdge.color.setHex(0xdd22dd);
-            stockEdge.needsUpdate = true;
-            log('[bookRig] surfaces colour-coded');
-            return true;
+            return side;
         }
-
-        log(`[bookRig] case ${casePos.length / 3}v/${caseBones.length}b  `
-            + `leaf field ${N_LEAF} instanced + 3 window (GPU fold)  `
-            + `block ±${BLOCK_H.toFixed(4)}  openSign ${openSign}`);
+        /** What one sees of the shut book, as it lies now, in two plain meshes and the headbands: for a distance, and for as long as
+         *  nobody touches it. It outlives the rig: it wears the cover's material, and edges and headbands of its own. The caller disposes the
+         *  geometries and those two materials. */
+        function still() {
+            root.updateMatrixWorld(true); caseMesh.skeleton.update();
+            const out = new THREE.Group(); out.position.copy(root.position); out.quaternion.copy(root.quaternion);
+            const home = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4(), N = new THREE.Matrix3(), B = new THREE.Matrix4(), v = new THREE.Vector3();
+            const mesh = (geo, mat, name, book) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.raycast = noRay; m.userData.noSupportCheck = true; if (book) m.userData.book = book; geo.computeBoundingSphere(); out.add(m); return m; };
+            {   // the case, its skin worked out once
+                const at = caseGeo.attributes, used = new Map(), index = [], src = caseGeo.index.array, end = idxOuter.length + idxRim.length, bones = caseMesh.skeleton.boneMatrices;
+                for (let q = 0; q < end; q++) { let to = used.get(src[q]); if (to === undefined) used.set(src[q], to = used.size); index.push(to); }
+                const geo = new THREE.BufferGeometry(), put = {}; for (const k of ['position', 'normal', 'uv', 'cloth', 'tangent', 'plain']) put[k] = new Float32Array(used.size * at[k].itemSize);
+                const toRoot = new THREE.Matrix4().multiplyMatrices(home, caseMesh.matrixWorld).multiply(caseMesh.bindMatrixInverse);
+                for (const [from, to] of used) {
+                    const e = M.elements; e.fill(0); for (let q = 0; q < 4; q++) { const w = at.skinWeight.getComponent(from, q); if (w) { const o = at.skinIndex.getComponent(from, q) * 16; for (let c = 0; c < 16; c++) e[c] += bones[o + c] * w; } }
+                    M.premultiply(toRoot).multiply(caseMesh.bindMatrix); N.setFromMatrix4(M);
+                    v.fromBufferAttribute(at.position, from).applyMatrix4(M).toArray(put.position, to * 3);
+                    v.fromBufferAttribute(at.normal, from).applyMatrix3(N).normalize().toArray(put.normal, to * 3);
+                    v.fromBufferAttribute(at.tangent, from).applyMatrix3(N).normalize().toArray(put.tangent, to * 4); put.tangent[to * 4 + 3] = at.tangent.getW(from);
+                    for (const k of ['uv', 'cloth', 'plain']) for (let c = 0; c < at[k].itemSize; c++) put[k][to * at[k].itemSize + c] = at[k].getComponent(from, c);
+                }
+                for (const k in put) geo.setAttribute(k, new THREE.BufferAttribute(put[k], at[k].itemSize)); geo.setIndex(index);
+                if (trimMat !== clothMat) { geo.addGroup(0, idxOuter.length, 0); geo.addGroup(idxOuter.length, idxRim.length, 1); }
+                mesh(geo, trimMat !== clothMat ? [clothMat, trimMat] : clothMat, 'case', clothMat.userData.book);
+            }
+            B.multiplyMatrices(home, pageFrame.matrixWorld);
+            {   // the block's three sides: its sheets' ends, a dozen of them, and what lies between in straight lines
+                const ROWS = Math.min(14, N_LEAF - 1), S = [0, 0.004, 0.012, 0.03, 0.07, 0.15, 0.3, 0.55, 0.8, 1].map((f) => f * LEAF_W), pos = [], nor = [], uv = [], index = [];
+                const point = (i, s) => { const p = api.sheet(i); let c = 1; while (c < p.length - 1 && p[c][2] < s) c++; const a = p[c - 1], b = p[c], t = Math.min(1, Math.max(0, (s - a[2]) / (b[2] - a[2]))); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+                const lines = []; for (let r = 0; r <= ROWS; r++) { const run = r / ROWS * N_LEAF, i = Math.min(N_LEAF - 2, Math.max(0, Math.floor(run - 0.5))), t = run - 0.5 - i, a = S.map((s) => point(i, s)), b = S.map((s) => point(i + 1, s)); lines.push(a.map(([x, y], c) => [x + (b[c][0] - x) * t, y + (b[c][1] - y) * t])); }
+                const put = (x, y, z, nx, ny, nz, u, w) => { v.set(x, y, z).applyMatrix4(B); pos.push(v.x, v.y, v.z); v.set(nx, ny, nz).transformDirection(B); nor.push(v.x, v.y, v.z); uv.push(u, w); return pos.length / 3 - 1; };
+                const face = (rows, cols, at) => { const o = pos.length / 3; for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) at(r, c); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = o + r * (cols + 1) + c, d = a + cols + 1; index.push(a, a + 1, d, a + 1, d + 1, d); } };
+                for (const [z, nz] of [[Z0, -1], [Z1, 1]]) face(ROWS, S.length - 1, (r, c) => put(...lines[r][c], z, 0, 0, nz, S[c] / LEAF_W, r / ROWS));
+                face(ROWS, 1, (r, c) => { const l = lines[r], p = l[S.length - 1], q = l[S.length - 2], d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; put(...p, c ? Z1 : Z0, (p[0] - q[0]) / d, (p[1] - q[1]) / d, 0, c, r / ROWS); });
+                // every triangle faces the way its normal points: the light on a two-sided surface follows the triangle
+                for (let q = 0; q < index.length; q += 3) {
+                    const [a, b, c] = [index[q] * 3, index[q + 1] * 3, index[q + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
+                    if ((uy * wz - uz * wy) * nor[a] + (uz * wx - ux * wz) * nor[a + 1] + (ux * wy - uy * wx) * nor[a + 2] < 0) { const t = index[q + 1]; index[q + 1] = index[q + 2]; index[q + 2] = t; }
+                }
+                const geo = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); geo.setIndex(index);
+                mesh(geo, edgeMaterial(true), 'edges', { edge: edgeMat.map ?? WHITE, tint: edgeMat.color, leaves: N_LEAF });
+            }
+            const band = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) band.setAttribute(k, new THREE.BufferAttribute(bandGeo.attributes[k].array.slice(), bandGeo.attributes[k].itemSize)); band.setIndex(bandGeo.index); band.applyMatrix4(B);
+            mesh(band, bandMaterial(), 'headbands', bandOwn);
+            return out;
+        }
+        const paper = () => [...draws.map((d) => d.faces.mat), ...pages.flatMap((p) => [p.recto, p.verso])];
+        /** For finding out what one is looking at: cloth red, lining blue, rims cyan, rectos green, versos yellow, edges magenta. */
+        function codeSurfaces() {
+            const flat = (m, hex) => { m.map = m.map ? WHITE : null; m.emissiveNode = null; m.color.setHex(hex); m.needsUpdate = true; return m; };
+            [0xdd2222, 0x2255ee, 0x00cccc].forEach((c, i) => flat(caseMesh.material[i], c));
+            for (const p of pages) { flat(p.recto, 0x22cc22); flat(p.verso, 0xdddd22); } for (const d of draws) { flat(d.faces.mat, 0x116611); d.walls.mat.colorNode = T.vec3(0.87, 0.13, 0.87); d.walls.mat.needsUpdate = true; }
+            log('[bookRig] surfaces colour-coded'); return true;
+        }
+        function dispose() {
+            setSpreadSource(null);
+            root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); caseMesh.skeleton.dispose();
+            for (const m of [...paper(), ...draws.map((d) => d.walls.mat), inlayMat, mullMat, bandMat]) m?.dispose();
+            for (const s of sets) s.tex.dispose();
+        }
 
         setOpen(0);
-        // the CLOSED case's seated height, measured off the posed bones —
-        // drivers that cartwheel the book over its spine (the finish flip)
-        // must rise by exactly this or the flipped body sits inside the desk
-        const SEATED_T = (() => {
-            let hi = 0;
-            const v = new THREE.Vector3();
-            caseFrame.updateMatrixWorld(true);
-            for (const b of caseBones) {
-                b.getWorldPosition(v);
-                caseFrame.worldToLocal(v);
-                if (v.y > hi) hi = v.y;
-            }
-            return hi;
-        })();
-        {
-            // measured off the shut case: the back joint (the resting sheets'
-            // board plane starts there) and the head slot (the shut cover's
-            // clearance over the block, which the turned sheets keep until
-            // the cover has lifted off)
-            const v = new THREE.Vector3();
-            pageFrame.updateMatrixWorld(true);
-            caseBones[B_BACK].getWorldPosition(v);
-            pageFrame.worldToLocal(v);
-            jointBackX = v.x;
-            caseBones[B_FRONT].getWorldPosition(v);
-            pageFrame.worldToLocal(v);
-            headGap = Math.max(0, v.y - BOARD_TH - 2 * BLOCK_H);
-            // the shut round's angle: chord over arc of its inner face
-            refreshClothProfile();
-            {
-                const A = spineAt(0), ax = A.x, ay = A.y;
-                const B = spineAt(1);
-                const ratio = Math.min(0.999, Math.hypot(B.x - ax, B.y - ay) / (S_GROOVE_F - S_GROOVE_B));
-                let t = 1;
-                for (let it = 0; it < 12; it++) {           // Newton on sin t − ratio·t
-                    const g = Math.sin(t) - ratio * t, dg = Math.cos(t) - ratio;
-                    t = Math.min(Math.PI, Math.max(1e-3, t - g / (dg || 1e-6)));
-                }
-                thetaD = 2 * t;
-            }
-            poseAll();
+        const SEATED_T = (() => { let hi = 0; const v = new THREE.Vector3(); caseFrame.updateMatrixWorld(true); for (const b of caseBones) { caseFrame.worldToLocal(b.getWorldPosition(v)); hi = Math.max(hi, v.y); } return hi; })();
+        {   // measured off the shut case: the head slot over the block, and the round's angle from its chord over its arc
+            const v = new THREE.Vector3(); pageFrame.updateMatrixWorld(true);
+            headGap = Math.max(0, pageFrame.worldToLocal(caseBones[B_FRONT].getWorldPosition(v)).y - BOARD_TH - 2 * BLOCK_H);
+            refreshCloth(); const A = spineAt(0), ax = A.x, ay = A.y, B = spineAt(1), ratio = Math.min(0.999, Math.hypot(B.x - ax, B.y - ay) / ((S_GROOVE_F - S_GROOVE_B) * FOLD_SPAN));
+            let t = 1; for (let it = 0; it < 12; it++) t = Math.min(Math.PI, Math.max(1e-3, t - (Math.sin(t) - ratio * t) / ((Math.cos(t) - ratio) || 1e-6)));
+            thetaD = 2 * t; poseAll();
         }
-        return {
-            root, body, caseMesh, caseBones,
-            leafField: { stockShells, stockEdges, windowSlots, pickL, pickR },
-            mull,
-            setOpen, setPage, poseTurn, riffle,
-            setSpreadTextures, setSpreadSource, layFlat, seatBox,
-            pageMaterials, edgeMaterial: edgeMat, codeSurfaces,
+        log(`[bookRig] ${N_LEAF} leaves, ${casePos.length / 3} vertices in the case`);
+        const api = {
+            root, body, caseMesh, caseBones, mull,
+            leafField: { draws, pages },
+            setOpen, setPage, poseTurn, riffle, prepare, setSpreadSource, setSpreadTextures, layFlat, seatBox, still, pageAt, inked, dispose,
+            pageMaterials: paper, edgeMaterial: edgeMat, codeSurfaces,
             frames: { caseFrame, pageFrame },
             metrics: {
-                HALF_T, HALF_H, BOARD_LEN, BOARD_TH, JOINT_X, LIP, SPINE_D,
-                U_JOINT, S_END, S_BEND0, S_BEND1, LEAF_W, LEAF_H, LEAF_TH,
-                BLOCK_H, PAGE_R, N_LEAF, split, openSign, SEATED_T,
-                caseVerts: casePos.length / 3, caseBoneCount: caseBones.length,
+                HALF_T, HALF_H, BOARD_LEN, BOARD_TH, JOINT_X, LIP, SPINE_D, U_JOINT, S_END, S_BEND0, S_BEND1, LEAF_W, LEAF_H, LEAF_TH, PITCH,
+                BLOCK_H, PAGE_R, N_LEAF, split, openSign, SEATED_T, caseVerts: casePos.length / 3, caseBoneCount: caseBones.length,
             },
             get spreadCount() { return source ? source.count : 0; },
             get openAmount() { return openK; },
             get page() { return page; },
             get maxPage() { return maxPage(); },
-            // instruments: the measured internals a tool needs to settle a
-            // geometry dispute in millimetres (pageFrame metres) — never
-            // presentation state
+            /** Leaf i as it is drawn: [[x, y, arc length], ...] in the plane across the spine, metres. For tests. */
+            sheet: (i) => { const set = drawnIn[i], o0 = drawnRow[i] * set.w * 4; return set.cols.map((s, c) => [set.data[o0 + c * 4], set.data[o0 + c * 4 + 1], s]); },
             probe: () => ({
-                cloth: clothPts.slice(),
-                joints: { back: B_BACK, front: B_FRONT },
-                GUTTER_IN, TAPER_FRAC, tubeDepth, PAGE_R_EFF,
-                caseBoneS: caseBoneS.slice(),
-                jointBackX, headGap, R_BEND, thetaD, archW: arch.w,
-                caseState: Object.assign({}, caseState), openSide,
-                body: [body.position.x, body.position.y, body.position.z,
-                       body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w],
-                turnPhase, turnWad, page, centre: split + (source ? physFor(page) : page),
-                leaf: (i) => ({ A: Array.from(pA.subarray(i * 4, i * 4 + 4)), B: Array.from(pB.subarray(i * 4, i * 4 + 4)) }),
-                mull: () => Array.from(_mp),
-                leafBoneS: leafBoneS.slice(), leafMidS: leafMidS.slice(), NSEG, NROW,
-                spine: (u) => { const q = spineAt(u); return [q.x, q.y, q.ang]; },
-                fold: (u) => { const q = foldAt(u); return [q.x, q.y]; },
+                centre: split + page, air: airborne(), turnPhase, openSide, joints: { back: B_BACK, front: B_FRONT }, caseState: { ...caseState }, headGap, thetaD, archW: arch.w, R_BEND, FOLD_UP,
+                body: [...body.position.toArray(), ...body.quaternion.toArray()], open: open.used, fine: fine.used, coarse: coarse.used,
+                lining: (i) => { const p = facePt(i, { x: 0, y: 0 }); return [p.x, p.y]; }, outer: (i) => { const p = outerPt(i, { x: 0, y: 0 }); return [p.x, p.y]; },
+                fold: (u) => { const q = foldAt(u); return [q.x, q.y]; }, mull: () => Array.from(_mp),
+                cs: { GB: I_GROOVE_B, GF0: I_GROOVE_F0, GF1: I_GROOVE_F1, n: CS.length },
             }),
         };
+        return api;
     }
 
-    // Compose an arc-length wrap from separate cover images. Layout matches
-    // the geometry's U mapping: [back cover, mirrored] [spine, rotated]
-    // [front cover] — uJoint is solved so texel density is uniform along the
-    // developed cross-section, which is the whole point of the wrap.
+    // =========================================================================
+    // WHAT A BOOK IS MADE OF
+    // =========================================================================
+    // Surfaces are computed, not photographed: two tiles, made once and shared by every book. Texel = the relief's slope (rg), its
+    // height (b), and the thread's or the pore's own tone (a).
+    const TILE = 0.0144;                                  // metres a tile covers: 32 threads of 0.45 mm
+    const tiles = new Map();
+    function tile(THREE, kind) {
+        if (tiles.has(kind)) return tiles.get(kind);
+        const S = 256, H = new Float32Array(S * S), A = new Float32Array(S * S);
+        const rnd = mulberry32(11);
+        if (kind === 'cloth') {
+            // plain weave: each thread a round bar that goes over one neighbour and under the next, no two quite alike
+            const N = 32, P = S / N, own = () => Array.from({ length: N }, () => [0.86 + 0.16 * rnd(), 0.90 + 0.20 * rnd(), rnd() * TAU, 0.5 * rnd()]), warp = own(), weft = own();
+            for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+                const bar = (t, across, along, odd) => {
+                    const i = Math.floor(across / P) % N, [width, tone, ph, wander] = t[i], off = (across / P - Math.floor(across / P) - 0.5) * 2 + 0.10 * wander * Math.sin(TAU * along / S * 3 + ph);
+                    const e = Math.abs(off) / width; if (e >= 1) return [-1, tone];
+                    const up = Math.cos(Math.PI * (along / P - 0.5) + (odd(i) ? Math.PI : 0));
+                    return [0.55 * Math.sqrt(1 - e * e) + 0.36 * up + 0.05 * Math.sin(TAU * (along / P * 2.5 + off * 0.8)), tone];         // (the twist of the yarn)
+                };
+                const a = bar(warp, x, y, (i) => i & 1), b = bar(weft, y, x, (i) => !(i & 1)), top = a[0] > b[0] ? a : b, k = y * S + x;
+                H[k] = Math.max(-0.35, top[0]); A[k] = top[1];
+            }
+        } else if (kind === 'paper') {
+            // the paper over a printed board: fibres lying every way, a hair above or below their neighbours
+            for (let q = 0; q < 2600; q++) {
+                let x = rnd() * S, y = rnd() * S, a = rnd() * TAU; const bend = (rnd() - 0.5) * 0.18, up = (rnd() - 0.45) * 0.6, tint = rnd() < 0.04 ? -0.30 : (rnd() - 0.5) * 0.16, L = 8 + 26 * rnd();
+                for (let l = 0; l < L; l++) { const k = ((Math.round(y) + S) % S) * S + ((Math.round(x) + S) % S), w = Math.sin(Math.PI * l / L); H[k] += up * w; A[k] += tint * w; x += Math.cos(a); y += Math.sin(a); a += bend; }
+            }
+            for (let k = 0; k < S * S; k++) { H[k] = 0.62 + 0.30 * Math.tanh(H[k]) + 0.06 * (rnd() - 0.5); A[k] = 1 + Math.max(-0.26, Math.min(0.10, A[k])); }
+        } else {
+            // leather: domes of all sizes, the valleys between them soft, deep here and nearly closed there, as skin stretched; pores. Each dome
+            // writes into its own surroundings, twice: whose ground a texel is, then how deep the valleys towards the others run there.
+            const N = 34, P = S / N, M = S - 1, pts = Array.from({ length: N * N }, () => [0.12 + 0.76 * rnd(), 0.12 + 0.76 * rnd(), 0.30 * rnd() * rnd(), rnd()]);
+            const deep = Float32Array.from({ length: 977 }, () => 0.22 + 0.78 * rnd() ** 0.7), sin = Float32Array.from({ length: S }, (_, q) => Math.sin(TAU * q / S)), U = new Float32Array(S * S), V = new Float32Array(S * S);
+            for (let w = 0; w < 6; w++) { const i = 1 + (w % 3), j = 1 + ((w * 2 + 1) % 4), a = Math.floor(rnd() * S), b = Math.floor(rnd() * S); for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k++) { U[k] += 0.16 * sin[(i * y + j * x + a) & M]; V[k] += 0.16 * sin[(j * y - i * x + b) & M]; } }   // the ground they stand on, warped
+            const d1 = new Float32Array(S * S).fill(9), own = new Int16Array(S * S), valley = new Float32Array(S * S), R = Math.ceil(1.9 * P);
+            for (let pass = 0; pass < 2; pass++) for (let q = 0; q < N * N; q++) {
+                const qx = q % N + pts[q][0], qy = Math.floor(q / N) + pts[q][1], big = pts[q][2]; let X = Math.round(qx * P), Y = Math.round(qy * P); const k0 = (Y & M) * S + (X & M); X -= Math.round(U[k0] * P); Y -= Math.round(V[k0] * P);
+                for (let y = Y - R; y <= Y + R; y++) for (let x = X - R, o = (y & M) * S; x <= X + R; x++) {
+                    const k = o + (x & M), dx = x / P + U[k] - qx, dy = y / P + V[k] - qy, e = dx * dx + dy * dy; if (e > 3) continue; const d = Math.sqrt(e) - big, id = own[k];
+                    if (!pass) { if (d < d1[k]) { d1[k] = d; own[k] = q; } }
+                    else if (q !== id) { const t = (d - d1[k]) / 0.36; if (t < 2.2) valley[k] = Math.max(valley[k], deep[(id < q ? id * 31 + q * 17 : q * 31 + id * 17) % 977] * Math.exp(-t * t)); }
+                }
+            }
+            for (let k = 0; k < S * S; k++) { H[k] = 0.86 - 0.62 * valley[k] - 0.30 * Math.max(0, d1[k] + 0.15) ** 2; A[k] = 0.97 + 0.06 * pts[own[k]][3]; }
+            for (let q = 0; q < 900; q++) { const px = rnd() * S, py = rnd() * S, r = 0.6 + 0.6 * rnd(); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const x = Math.round(px) + i, y = Math.round(py) + j; H[(y & M) * S + (x & M)] -= 0.12 * Math.exp(-((x - px) ** 2 + (y - py) ** 2) / (r * r)); } }
+        }
+        const d = new Uint8Array(S * S * 4), at = (x, y) => H[((y + S) % S) * S + ((x + S) % S)], steep = kind === 'cloth' ? 2.6 : kind === 'paper' ? 1.5 : 1.25, byte = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+            const k = y * S + x, sx = (at(x - 1, y) - at(x + 1, y)) * steep, sy = (at(x, y - 1) - at(x, y + 1)) * steep, l = Math.hypot(sx, sy, 1);
+            d[k * 4] = byte(sx / l * 0.5 + 0.5); d[k * 4 + 1] = byte(sy / l * 0.5 + 0.5); d[k * 4 + 2] = byte(H[k] * 0.72 + 0.28); d[k * 4 + 3] = byte(A[k] / 1.12);
+        }
+        const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; sharpen(t); t.needsUpdate = true;
+        tiles.set(kind, t);
+        return t;
+    }
+    const TAU = 2 * Math.PI;
+    /** Clouds, as a tile: red big soft ones, green small ones. Dye, rubbing and tarnish are uneven by them. */
+    function clouds(THREE) {
+        if (tiles.has('clouds')) return tiles.get('clouds');
+        const S = 256, rnd = mulberry32(5), ease = (t) => t * t * (3 - 2 * t), d = new Uint8Array(S * S * 4).fill(255);
+        [[4, 8, 16, 32], [24, 48, 96]].forEach((cells, c) => {
+            const sum = new Float32Array(S * S); let lo = Infinity, hi = -Infinity;
+            cells.forEach((n, o) => {
+                const g = Float32Array.from({ length: n * n }, rnd), w = 0.6 ** o;
+                for (let y = 0, k = 0; y < S; y++) { const v = y / S * n, j = Math.floor(v), b = ease(v - j), r0 = j * n, r1 = ((j + 1) % n) * n; for (let x = 0; x < S; x++, k++) { const u = x / S * n, i = Math.floor(u), a = ease(u - i), i1 = (i + 1) % n; sum[k] += w * ((g[r0 + i] * (1 - a) + g[r0 + i1] * a) * (1 - b) + (g[r1 + i] * (1 - a) + g[r1 + i1] * a) * b); } }
+            });
+            for (const v of sum) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+            for (let k = 0; k < S * S; k++) d[k * 4 + c] = Math.round((sum[k] - lo) / (hi - lo) * 255);
+        });
+        const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); tiles.set('clouds', t);
+        return Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+    }
+    // Real book cloth is dyed unevenly and woven of threads of every thickness, and from a step away that is all one sees of it. A photograph
+    // of cloth says how (eidoverse/assets/book_materials/cloth_tone.jpg, setClothTone): mid grey is the cloth's own colour. Until it is there, or
+    // without it, the cloth is dyed evenly.
+    const TONE = 0.173;                                   // metres the photograph covers
+    function clothTone(THREE) {
+        if (!tiles.has('tone')) tiles.set('tone', Object.assign(new THREE.DataTexture(new Uint8Array([128]), 1, 1, THREE.RedFormat), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }));
+        return tiles.get('tone');
+    }
+    /** Gives all cloth covers their photograph: its bytes, a blob or a bitmap. Once is enough, before or after the covers are made. */
+    async function setClothTone(THREE, picture) {
+        const im = await drawable(picture), { width: w, height: h } = im, { ctx } = canvas2d(w, h, true); ctx.drawImage(im, 0, 0);
+        const px = ctx.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h); for (let i = 0; i < d.length; i++) d[i] = px[i * 4];
+        const t = clothTone(THREE); t.dispose(); t.image = { data: d, width: w, height: h }; sharpen(t); t.needsUpdate = true;
+    }
+    /** One covering material over the case's own coordinates (attributes `cloth`: metres along it; `tangent`; `plain`: 0 where the picture lies, 1 turned in, 2
+     *  a board's very edge). map: the cover's picture over the whole wrap (composeWrapTexture's: its alpha is metal leaf), or none: plain `color`, as on
+     *  its rims. orm, relief: an authored wrap's own occlusion/roughness/metal and slope maps. finish: 'cloth' | 'leather' | 'paper'. seed: any number;
+     *  no two books are dyed and rubbed alike. */
+    function coverMaterial(THREE, T, { map = null, color = '#8a1420', finish = 'cloth', orm = null, relief = null, imageUp = 1, seed = 0 } = {}) {
+        const m = new THREE.MeshStandardNodeMaterial(), woven = finish === 'cloth', board = finish === 'paper', foil = !!map?.userData.leaf, painted = !!relief || !!map?.userData.painted;
+        const off = (k) => { const v = Math.sin((seed + 1) * k) * 43758.5453; return v - Math.floor(v); };
+        m.userData.trims = true; m.userData.book = { map, orm, relief, cloth: new THREE.Color(color), seed: new THREE.Vector2(off(12.9898), off(78.233)), span: new THREE.Vector4(9, 9, 9, 9) };      // (span: the rig says how large the case is)
+        const look = kindOf(['cover', finish, !!map, foil, painted, !!orm, !!relief, imageUp].join(), () => {
+            const uv = T.uv(), at = T.attribute('cloth', 'vec2'), where = T.varying(T.attribute('plain', 'float')), seeds = ownValue(T, 'seed', 'vec2'), span = ownValue(T, 'span', 'vec4');
+            const big = T.texture(clouds(THREE), at.div(0.23).add(seeds)).r.toVar(), small = T.texture(clouds(THREE), at.div(0.051).add(seeds.yx)).g.toVar(), uneven = big.sub(0.5).toVar();
+            // the threads wander a little, or the weave would be a grid
+            const wander = woven ? T.texture(clouds(THREE), at.div(0.31).add(seeds.yx)).rg.sub(0.5).mul(0.0022) : T.vec2(0), weave = T.texture(tile(THREE, finish), at.add(wander).div(TILE * (woven ? 1 : board ? 1.6 : 2.4))).toVar(), high = weave.b;
+            const bareCloth = ownValue(T, 'cloth', 'color'), rim = map ? where.min(1).toVar() : T.float(1), printed = T.float(1).sub(rim), art = map ? ownTexture(T, 'map', uv).toVar() : null, ormAt = orm ? ownTexture(T, 'orm', uv).toVar() : null;
+            const base = (art ? T.mix(art.rgb, bareCloth, rim) : bareCloth).toVar(), lum = (c) => c.dot(T.vec3(0.2126, 0.7152, 0.0722));
+
+            // WHERE IT IS RUBBED: at its edges, most at the corners and the ends of the spine, and along the ridge where a board ends at the joint; more
+            // here than there, and what stands up first. `away`, `tall`: how far it is to the nearer fore-edge, and to head or tail.
+            const away = T.min(at.x, span.x.sub(at.x)).toVar(), tall = span.y.sub(at.y.abs()).toVar(), by = (d, w) => T.exp(d.max(0).div(-w)), brink = where.sub(1).clamp(0, 1).toVar();
+            
+            // on the very edge of a board its two long lines go first (at.y: how far across it), and its ends; the fore-edges lie ten metres off (`FORE`)
+            const lines = T.max(by(at.y, 0.00042), by(T.float(0.0025).sub(at.y), 0.00042)), ends = T.select(at.x.greaterThan(5), by(span.y.sub(at.x.sub(10).abs()), 0.0036), by(away, 0.0036));
+            const edge = T.mix(T.max(by(away, 0.0010), by(tall, 0.0010)), board ? lines : lines.mul(0.55).add(0.40), brink), corner = T.mix(by(away.add(tall), 0.0042), ends.mul(0.9), brink), ridge = by(away.sub(span.z).abs(), 0.0011).mul(0.42), caps = by(tall, 0.0024).mul(T.step(span.w, away)).mul(0.55);
+            const rub = edge.add(corner).add(T.mix(ridge.add(caps), 0, brink)).toVar(), touch = rub.mul(big.mul(1.15).add(0.22).add(small.sub(0.5).mul(0.7)).add(high.sub(0.6).mul(0.55)));
+            const worn = (board ? T.smoothstep(0.86, 1.02, touch) : T.smoothstep(0.34, 1.05, touch).mul(woven ? 0.72 : 0.80)).toVar();
+            // the joints lie in a valley, and gather shade
+            const valley = by(away.sub(span.z.add(span.w).mul(0.5)).abs(), 0.0016).mul(T.float(1).sub(brink)).mul(painted ? 0.10 : 0.30);
+
+            // THE LEAF: a stamp presses it in. `ring`: just outside its rim, where the cloth is pressed smooth, `inner`: just inside, in its shade.
+            const dx = 1.25 / 2048, dy = 1.25 / 690, tap = (x, y) => (orm ? ownTexture(T, 'orm', uv.add(T.vec2(x, y))).b : ownTexture(T, 'map', uv.add(T.vec2(x, y))));
+            const leafAll = (ormAt ? ormAt.b : foil ? art.a : T.float(0)).mul(printed).toVar(); let press = T.vec2(0), ring = T.float(0), inner = T.float(0), threads = null;
+            if (ormAt || foil) {
+                const [E, W, N, Z] = [[dx, 0], [-dx, 0], [0, dy], [0, -dy]].map(([x, y]) => tap(x, y).toVar()), [e, w, n, z] = orm ? [E, W, N, Z] : [E.a, W.a, N.a, Z.a], soft = e.add(w).add(n).add(z).mul(0.25).mul(printed).toVar();
+                press = T.vec2(e.sub(w), n.sub(z)).mul(printed); ring = soft.sub(leafAll).clamp(0, 1).toVar(); inner = leafAll.sub(soft).clamp(0, 1).toVar();
+                if (painted && !orm) {                    // cloth painted into the picture stands up by its own light and shade; where two inks meet, nothing does
+                    const rise = (a, b) => { const p = lum(a.rgb), q = lum(b.rgb), d = p.sub(q).div(p.add(q).add(0.015)); return d.mul(T.float(1).sub(T.smoothstep(0.30, 0.65, d.abs()))); };
+                    threads = T.vec2(rise(W, E), rise(Z, N)).mul(T.float(1).sub(soft.mul(4).clamp(0, 1))).mul(printed);
+                }
+            }
+            // it is thin, and crinkles. It holds on what stands up; in the hollows between the threads, and here and there, there is none, and where it is rubbed it goes
+            const crinkle = foil || ormAt ? T.texture(tile(THREE, 'paper'), at.div(0.021).add(seeds.yx)).toVar() : T.vec4(0.5, 0.5, 0.73, 0.9);
+            const gone = T.smoothstep(0.62, 1.02, high.oneMinus().mul(woven ? 0.86 : board ? 0.45 : 0.85).add(crinkle.b.oneMinus().mul(0.62)).add(small.sub(0.5).mul(0.80)).add(uneven.mul(0.30))).mul(woven ? 0.85 : 0.6), leaf = leafAll.mul(T.float(1).sub(gone)).mul(T.float(1).sub(worn.mul(0.85))).toVar();
+
+            // THE COLOUR
+            const dye = woven ? T.texture(clothTone(THREE), at.add(wander.mul(0.6)).div(TONE).add(seeds)).r.mul(2).toVar() : T.float(1), tint = woven ? T.mix(T.float(1), dye, painted ? 0.20 : 0.78).toVar() : T.float(1);
+            const shade = woven ? T.mix(0.56, 1.10, high).mul(weave.a.mul(0.5).add(0.62)) : board ? weave.a.mul(1.12) : T.mix(1, T.mix(0.56, 1.10, high).mul(weave.a.mul(1.12)), 0.55);
+            let skin = base.mul(shade).mul(tint).mul(uneven.mul(board ? 0.13 : woven ? 0.16 : 0.26).add(1)).mul(T.float(1).sub(valley)).toVar();
+            if (woven) skin = T.mix(skin, T.vec3(lum(skin)).mul(0.6).add(skin.mul(0.4)).add(0.012), T.smoothstep(1.05, 1.9, tint).mul(0.45));                      // the light threads took less dye
+            const own = lum(base).toVar(), dark = T.float(1).sub(T.smoothstep(0.22, 0.60, own)).toVar();
+            // dark cloth is rubbed pale, light cloth is soiled; leather shows its warm inside, a printed board its white core
+            const bared = woven ? T.mix(T.vec3(0.36, 0.32, 0.27), T.mix(base, T.vec3(own), 0.35).mul(1.9).add(0.055), dark) : board ? T.mix(T.vec3(0.37, 0.31, 0.23), T.vec3(0.66, 0.62, 0.54), dark).mul(small.mul(0.35).add(0.80)) : T.mix(T.vec3(0.40, 0.33, 0.25), base.mul(1.7).add(T.vec3(0.060, 0.034, 0.017)), dark);
+            skin = T.mix(skin, bared.mul(shade), worn).mul(T.float(1).sub(ring.mul(0.10)));
+            const metal = base.mul(uneven.mul(0.30).add(small.sub(0.5).mul(0.30)).add(1.58)).mul(T.mix(0.86, 1.05, high)).mul(T.mix(0.45, 1.20, crinkle.b)).mul(T.float(1).sub(inner.mul(1.1).clamp(0, 0.5)));      // (the shade of a letter lies in it, not round it: that would raise it)
+
+            // HOW IT SHINES
+            const matt = woven ? T.float(0.93).sub(high.mul(0.10)).sub(tint.sub(1).mul(0.06)) : board ? T.float(0.46).add(uneven.mul(0.16)).add(worn.mul(0.34)) : T.float(0.80).sub(high.mul(0.34)).add(uneven.mul(0.12)).sub(worn.mul(0.10));
+            const gloss = T.float(0.22).add(high.oneMinus().mul(0.16)).add(crinkle.b.oneMinus().mul(0.30)).add(small.mul(0.12)).add(uneven.mul(0.10)), roughness = T.mix(ormAt ? T.mix(ormAt.g, matt, T.max(rim, 0.35)) : matt, gloss, leaf).clamp(0.12, 1);
+
+            // ITS RELIEF
+            let slope = weave.xy.mul(2).sub(1).mul(board ? 0.8 : relief ? 0.45 : painted ? T.mix(0.55, 1, leafAll) : 1).mul(leaf.mul(woven ? -0.84 : -0.55).add(1)).mul(T.float(1).sub(ring.mul(0.6)));
+            if (woven && !painted) {                      // a thick thread stands up
+                const d = 1 / 1024, u = at.add(wander.mul(0.6)).div(TONE).add(seeds), t = (x, y) => T.texture(clothTone(THREE), u.add(T.vec2(x, y))).r;
+                slope = slope.add(T.vec2(t(-d, 0).sub(t(d, 0)), t(0, -d).sub(t(0, d))).mul(1.2).mul(T.float(1).sub(leaf.mul(0.7))));
+            }
+            if (relief) slope = slope.add(ownTexture(T, 'relief', uv).xy.mul(2).sub(1).mul(T.vec2(1, imageUp)).mul(printed));
+            if (threads) slope = slope.add(threads.mul(0.95));
+            if (foil || ormAt) slope = slope.add(crinkle.xy.mul(2).sub(1).mul(leaf).mul(relief ? 0.6 : 2.1));
+            slope = slope.add(press.mul(relief ? 0.22 : 0.42));
+            // leaf on a cover is no mirror: some of it scatters, so that it reads as metal under a dark sky too
+            return { color: T.vec4(T.mix(skin, metal, leaf), 1), roughness, metal: leaf.mul(0.62), normal: T.normalize(T.tangentView.mul(slope.x).add(T.bitangentView.mul(slope.y)).add(T.normalView)) };
+        });
+        m.colorNode = look.color; m.roughnessNode = look.roughness; m.metalnessNode = look.metal; m.normalNode = look.normal;
+        return m;
+    }
+
     /** A 2D canvas that works everywhere this runs: browsers, and the deno
      *  render harness (whose OffscreenCanvas is WebGPU-only — its 2d context
      *  is null, so document.createElement's shim canvas comes FIRST). */
-    function canvas2d(W, H) {
+    function canvas2d(W, H, readBack = false) {
         if (typeof document !== 'undefined') {
             const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
-            const ctx = c.getContext('2d');
+            const ctx = c.getContext('2d', { willReadFrequently: readBack });
             if (ctx) return { c, ctx };
         }
         if (typeof OffscreenCanvas !== 'undefined') {
             const c = new OffscreenCanvas(W, H);
-            const ctx = c.getContext('2d');
+            const ctx = c.getContext('2d', { willReadFrequently: readBack });
             if (ctx) return { c, ctx };
         }
         throw new Error('[BookCore] no 2d canvas available');
     }
 
-    async function composeWrapTexture(THREE, { front, back, spine, color = '#8a1420' }, uJoint, res = 4096) {
-        // res: film closeups earn 4096 (22.6 MB RGBA); a world with many
-        // books passes 2048 (5.6 MB) — stamping still crisp at ~6 px/mm.
-        const W = res, H = Math.round(res * 1380 / 4096);
-        const { c, ctx } = canvas2d(W, H);
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, W, H);
-
-        // Decode to something THIS environment's canvas can draw: a browser
-        // draws ImageBitmaps; the render harness's Skia-backed shim needs its
-        // own image type and provides globalThis.loadCanvasImage for it.
-        const img = async (v) => {
-            if (!v) return null;
-            if (v && (v.width > 0) && (v.close || v.src !== undefined)) return v;  // already drawable
-            let bytes = null;
-            if (typeof v === 'string') {
-                const r = await fetch(v);
-                bytes = new Uint8Array(await r.arrayBuffer());
-            } else if (v instanceof Blob) {
-                bytes = new Uint8Array(await v.arrayBuffer());
-            } else if (v instanceof ArrayBuffer) bytes = new Uint8Array(v);
-            else if (v?.buffer) bytes = new Uint8Array(v.buffer, v.byteOffset ?? 0, v.byteLength);
-            if (!bytes) return null;
-            if (typeof globalThis.loadCanvasImage === 'function')
-                return globalThis.loadCanvasImage(bytes);
-            return createImageBitmap(new Blob([bytes]));
+    // THE AUTHORING CONTRACT: every panel is authored UPRIGHT, exactly as you'd see it looking at the closed book from outside: front
+    // and back as portraits (top = head), the spine as its tall strip, a whole wrap as it is printed flat (back, spine, front). The
+    // composer owns every flip: the one continuous strip carries one inherent vertical inversion, so everything takes the same
+    // vertical flip and nothing else.
+    /** The outside of a case as one picture along its cross-section, from `wrap` or from `front`, `back` and `spine` (bytes, blobs or
+     *  bitmaps). `title`: stamped on the front and the spine that have no picture. `foil`: whatever is drawn in this colour is metal
+     *  leaf; the picture's alpha then says where, and its userData.leaf is true. `panel`: a cover's width by its height, to crop art
+     *  of another shape; `joint`: how much of the way from its fore-edge to the spine is groove. A cover's art fills the board, and its edge runs
+     *  on into the groove: a frame drawn round it would be bent there. `echo`: a back without a picture shows the front's, faintly. */
+    async function composeWrapTexture(THREE, { wrap, front, back, spine, title = '', color = '#8a1420', foil = null, panel = 0, joint = 0, echo = false }, uJoint, res = 4096) {
+        const W = res, H = Math.round(res * 1380 / 4096), xJ = Math.round(W * uJoint), xJ2 = W - xJ, wide = Math.round(xJ * (1 - joint));
+        const [wi, fi, bi, si] = await Promise.all([wrap, front, back, spine].map(drawable)), named = !!title && !wi && !(fi && si), { c, ctx } = canvas2d(W, H, !!foil || named);
+        ctx.fillStyle = color; ctx.fillRect(0, 0, W, H);
+        ctx.translate(0, H); ctx.scale(1, -1);
+        /** Stretched into its panel up to a seventh; the rest of a wrong shape is cropped, evenly. */
+        const put = (im, x, w, shape) => {
+            const k = shape ? im.width / im.height / shape : 1, sw = k > 1.15 ? im.width * 1.15 / k : im.width, sh = k < 0.87 ? im.height * k / 0.87 : im.height, sx = (im.width - sw) / 2, sy = (im.height - sh) / 2;
+            ctx.drawImage(im, sx, sy, sw, sh, x, 0, w, H);
+            return (edge, from, to) => { if (to > from) ctx.drawImage(im, Math.round(edge > 0 ? sx + sw - 1 : sx), sy, 1, sh, from, 0, to - from, H); };     // its last column on that side, drawn out
         };
-        const [fi, bi, si] = await Promise.all([img(front), img(back), img(spine)]);
-
-        const xJ = Math.round(W * uJoint);           // back joint
-        const xJ2 = Math.round(W * (1 - uJoint));    // front joint
-        // THE AUTHORING CONTRACT: every panel is authored UPRIGHT, exactly
-        // as you'd see it looking at the closed book from outside — front
-        // and back as portraits (top = head), spine as its tall strip. The
-        // composer owns every flip: the ONE continuous strip carries one
-        // inherent vertical inversion, so every panel takes the same
-        // vertical flip and nothing else. (History: the back once took a
-        // horizontal mirror instead — upright art rendered upside down;
-        // "fixing" it with 180° made it upright but MIRRORED. The bog
-        // book's readable back cover finally showed both.)
-        if (bi) {
-            ctx.save(); ctx.translate(0, H); ctx.scale(1, -1);    // flipV
-            ctx.drawImage(bi, 0, 0, xJ, H); ctx.restore();
-        } else if (fi) {                                   // echo front, dimmed
-            ctx.save(); ctx.translate(0, H); ctx.scale(1, -1);
-            ctx.globalAlpha = 0.25; ctx.drawImage(fi, 0, 0, xJ, H); ctx.restore();
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = color + 'cc';
-            ctx.fillRect(0, 0, xJ, H);
+        const done = (t) => Object.assign(sharpen(t).userData, { painted: !!wi }) && t;      // (a whole wrap brings its own cloth, painted in)
+        if (wi) put(wi, 0, W, 0);
+        else {
+            if (bi) put(bi, 0, wide, panel)(1, wide, xJ); else if (fi && echo) { ctx.globalAlpha = 0.05; put(fi, 0, wide, panel); ctx.globalAlpha = 1; }
+            if (si) put(si, xJ, xJ2 - xJ, 0);
+            if (fi) put(fi, W - wide, wide, panel)(-1, xJ2, W - wide);
         }
-        if (si) {
-            ctx.save(); ctx.translate(xJ, H); ctx.scale(1, -1);
-            ctx.drawImage(si, 0, 0, xJ2 - xJ, H); ctx.restore();
+        // The name is drawn on a sheet of its own: what it covers there is leaf, whatever colours lie beside it.
+        const leaf = foil ?? '#c9a84c', sheet = named ? canvas2d(W, H, true) : null;
+        if (sheet) {
+            const s = sheet.ctx, squeeze = panel ? wide / H / panel : 1; s.translate(0, H); s.scale(1, -1);
+            if (!si) stampSpine(s, title, leaf, xJ, xJ2 - xJ, H, squeeze); if (!fi) stampFront(s, title, leaf, W - wide, wide, H, squeeze);
+            ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(sheet.ctx.canvas, 0, 0);     // (a render harness may hand out a wrapper as its canvas: its context knows the real one)
         }
-        if (fi) {
-            ctx.save(); ctx.translate(xJ2, H); ctx.scale(1, -1);
-            ctx.drawImage(fi, 0, 0, W - xJ2, H); ctx.restore();
+        if (!foil && !sheet) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return done(t); }
+        // METAL LEAF BY COLOUR, where the caller names one: pictures are ink otherwise. (Bytes, not the canvas: a canvas loses the colour where its alpha is 0.)
+        const px = ctx.getImageData(0, 0, W, H).data, on = sheet?.ctx.getImageData(0, 0, W, H).data, want = new THREE.Color(leaf).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace), r = want.r * 255, g = want.g * 255, b = want.b * 255, near = (0.18 * 255) ** 2, far = (0.34 * 255) ** 2;
+        for (let i = 0; i < px.length; i += 4) { const x = px[i] - r, y = px[i + 1] - g, z = px[i + 2] - b, d = x * x + y * y + z * z; px[i + 3] = Math.max(on ? on[i + 3] : 0, !foil || d >= far ? 0 : d <= near ? 255 : 255 * (0.34 - Math.sqrt(d) / 255) / 0.16); }
+        const t = new THREE.DataTexture(new Uint8Array(px.buffer), W, H, THREE.RGBAFormat);
+        t.flipY = true; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.SRGBColorSpace; t.userData.leaf = true; t.needsUpdate = true;
+        return done(t);
+    }
+    /** Something this environment's canvas can draw: a browser draws ImageBitmaps, the render harness has its own loadCanvasImage. */
+    async function drawable(v) {
+        if (!v || (v.width > 0 && (v.close || v.src !== undefined))) return v || null;
+        const bytes = typeof v === 'string' ? await (await fetch(v)).arrayBuffer() : v instanceof Blob ? await v.arrayBuffer() : v;
+        return typeof globalThis.loadCanvasImage === 'function' ? globalThis.loadCanvasImage(new Uint8Array(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, bytes.byteLength)) : createImageBitmap(new Blob([bytes]));
+    }
+    const FACE = "Georgia, 'Times New Roman', 'DejaVu Serif', serif";
+    /** The lines `text` breaks into within `wide`, at the largest size up to `size` that needs no more than `rows` of them. */
+    function setLines(ctx, text, wide, size, rows) {
+        const words = text.trim().split(/\s+/);
+        for (let px = size; ; px *= 0.9) {
+            ctx.font = `600 ${px}px ${FACE}`; const lines = []; let line = '';
+            for (const w of words) { const more = line ? `${line} ${w}` : w; if (line && ctx.measureText(more).width > wide) { lines.push(line); line = w; } else line = more; }
+            lines.push(line);
+            if ((lines.length <= rows && lines.every((l) => ctx.measureText(l).width <= wide)) || px < size * 0.2) return { px, lines: lines.slice(0, rows) };
         }
-
-        const t = new THREE.CanvasTexture(c);
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 8;
-        return t;
+    }
+    /** `wide`: how much wider than high a pixel of this picture lies on the book's cover, so that letters keep their shape. */
+    function stampFront(ctx, title, color, x, w, H, squeeze) {
+        ctx.save(); ctx.translate(x, 0); ctx.scale(squeeze, 1); const W = w / squeeze, m = W * 0.085, r = W * 0.012;
+        ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = r * 0.8; ctx.strokeRect(m, m, W - 2 * m, H - 2 * m); ctx.lineWidth = r * 0.35; ctx.strokeRect(m + r * 2, m + r * 2, W - 2 * m - r * 4, H - 2 * m - r * 4);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const { px, lines } = setLines(ctx, title, W * 0.68, W * 0.115, 5), y = H * 0.36; lines.forEach((l, i) => ctx.fillText(l, W / 2, y + (i - (lines.length - 1) / 2) * px * 1.24));
+        const d = W * 0.022, oy = Math.max(H * 0.62, y + lines.length * px * 0.62 + d * 3); ctx.beginPath(); ctx.moveTo(W / 2 - d, oy); ctx.lineTo(W / 2, oy - d * 1.5); ctx.lineTo(W / 2 + d, oy); ctx.lineTo(W / 2, oy + d * 1.5); ctx.closePath(); ctx.fill();
+        for (const s of [-1, 1]) ctx.fillRect(W / 2 + (s > 0 ? d * 2 : -d * 2 - W * 0.12), oy - r * 0.25, W * 0.12, r * 0.5);
+        ctx.restore();
+    }
+    /** Along the spine, its head at the top of the letters' line: readable as the book lies with its front cover up. */
+    function stampSpine(ctx, title, color, x, w, H, squeeze) {
+        ctx.save(); ctx.translate(x, 0); ctx.scale(squeeze, 1); const W = w / squeeze; ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = Math.max(1, W * 0.02);
+        for (const y of [0.055, 0.075, 0.925, 0.945]) { ctx.beginPath(); ctx.moveTo(0, H * y); ctx.lineTo(W, H * y); ctx.stroke(); }
+        ctx.translate(W / 2, H / 2); ctx.rotate(Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const { px, lines } = setLines(ctx, title, H * 0.76, Math.min(W * 0.52, H * 0.09), 1); if (px * 0.7 < W) ctx.fillText(lines[0], 0, 0);
+        ctx.restore();
     }
 
-
-    return { makeBookRig, composeWrapTexture, solveWrapLayout, canvas2d, DEFAULTS };
+    return { makeBookRig, coverMaterial, composeWrapTexture, setClothTone, solveWrapLayout, setSharpen, canvas2d, DEFAULTS };
 });
