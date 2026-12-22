@@ -177,6 +177,8 @@ CHAIN_KINDS = {
     # the base, not a mount, so a wing graft replaces it from a listed cut (`shoulder`) as antenna_chain sits beside
     # antenna; the `wing` socket kind stays the remix wing's port
     'wing_chain': 'a feathered wing (hawk: the humerus to digit II, with its flight feathers on their own joints)',
+    # THE TARANTULA : the pedipalps, a spider's fifth pair of limbs: jointed as its legs are (one segment fewer), never stood on
+    'palp_chain': 'a pedipalp (tarantula: palp_coxa .. palp_tarsus): a limb that feels ahead and holds, not a leg',
 }
 # REGION KINDS: regions swapped at a generator (scene extras bestiary.regions, written at C13)
 REGION_KINDS = {'head_region': 'the head region, swapped for a machine head that keeps the jaw (C13)',
@@ -210,7 +212,8 @@ CUT_CLASSES = ('proximal', 'mid', 'distal')
 # THE LIMB CHAINS: Skye's 11-09 "share each others limbs" as data. Every chain kind that is a creature's LIMB (an
 # octopus's arm, a forelimb, a hindlimb, an arthropod leg, a bird's wing: a bird's wing is its forelimb), not its tail
 # and not the head's chains (antennae, gill rami); every limb family fits them all (FITS limb for limb)
-LIMB_CHAINS = ('tentacle', 'leg_fore', 'leg_hind', 'leg', 'wing_chain')
+# (and a spider's palp: a scorpion's pincers sit on it)
+LIMB_CHAINS = ('tentacle', 'leg_fore', 'leg_hind', 'leg', 'wing_chain', 'palp_chain')
 assert all(KINDS[k]['cls'] == 'chain' for k in LIMB_CHAINS), 'the limb chains are chain kinds'
 
 # ============================================================================================ the closed table
@@ -341,12 +344,15 @@ FAMILIES = {
             "rostrum. DESIGN.md's spike / ram / antler / moose / narwhal wait for the deer's horn generator (ROADMAP "
             "D6)"),
     'mouthpart_graft': dict(
-        interfaces=('ring',), fits=('mouth', 'mandible'), seat=None, variants=('octopus_beak', 'stag_mandible'),
+        interfaces=('ring',), fits=('mouth', 'mandible'), seat=None,
+        variants=('octopus_beak', 'stag_mandible', 'tarantula_chelicera', 'tarantula_fang'),
         requires=(), stage='CROSSBREED v1; HUMAN_PLAN HX3', organ=True, articulated=True, fill='medium',
         dressing='lip',
-        donors=dict(octopus_beak=dict(base='octopus', cls='keratin'), stag_mandible=dict(base='beetle', cls='chitin')),
+        donors=dict(octopus_beak=dict(base='octopus', cls='keratin'), stag_mandible=dict(base='beetle', cls='chitin'),
+                    tarantula_chelicera=dict(base='tarantula', cls='chitin'), tarantula_fang=dict(base='tarantula', cls='chitin')),
         doc="a mouthpart at the lips' or a condyle's ring: the octopus's beak in the host's lips (a SOCKET: the "
-            "axolotl's mouth, Hege's lips, the Mugwump), the stag beetle's mandibles in the human's lips (HX3)"),
+            "axolotl's mouth, Hege's lips, the Mugwump), the stag beetle's mandibles in the human's lips (HX3); the "
+            "tarantula's chelicera with its folding fang, or the fang alone"),
     'snout_graft': dict(
         interfaces=('region',), fits=('snout_region',), seat=None, variants=('octopus_beak', 'raptor_beak'),
         requires=('region_ring',), stage='CROSSBREED v1; HAWK §8.3', organ=True, articulated=True, fill='elite',
@@ -377,7 +383,7 @@ FAMILIES = {
     'leg_graft': dict(
         interfaces=('chain',), fits=LIMB_CHAINS, seat=None,
         variants=('stag_beetle_fore', 'stag_beetle_mid', 'stag_beetle_hind', 'axolotl_fore', 'axolotl_hind',
-                  'human_arm', 'human_leg', 'canid_fore', 'canid_hind', 'lobster_cheliped', 'lobster_walking_leg'),
+                  'human_arm', 'human_leg', 'canid_fore', 'canid_hind', 'lobster_cheliped', 'lobster_walking_leg', 'tarantula_leg', 'tarantula_palp'),
         requires=('listed_cut', 'ring_record'), stage='M2', organ=True, articulated=True, fill='large',
         dressing='membrane',
         donors=dict(stag_beetle_fore=dict(base='beetle', cls='chitin', chain='leg', pair='fore'),
@@ -390,7 +396,8 @@ FAMILIES = {
                     canid_fore=dict(base='wolf', cls='fur', chain='leg_fore'),
                     canid_hind=dict(base='wolf', cls='fur', chain='leg_hind'),
                     lobster_cheliped=dict(base='lobster', cls='chitin', chain='leg', sided=True),
-                    lobster_walking_leg=dict(base='lobster', cls='chitin', chain='leg')),
+                    lobster_walking_leg=dict(base='lobster', cls='chitin', chain='leg'),
+                    tarantula_leg=dict(base='tarantula', cls='chitin', chain='leg'), tarantula_palp=dict(base='tarantula', cls='chitin', chain='palp_chain')),
         doc="a LEG from the donor's cut of the host cut's class on (M2, live: the stag beetle's right fore leg from its "
             "knee on the octopus's mid cut 8, its toothed tibia, tarsomeres and claws in a SOCKET membrane collar the "
             "octopus skin morphs into, posed by the arthropod step solver). Limb for limb on any limb chain (Skye "
@@ -400,14 +407,15 @@ FAMILIES = {
             "ARTICULATION on hard"),
     'foot_graft': dict(
         interfaces=('chain',), fits=LIMB_CHAINS, seat=None,
-        variants=('stag_beetle_tarsus', 'axolotl_hand', 'axolotl_foot', 'canid_paw', 'raptor_talon'),
+        variants=('stag_beetle_tarsus', 'axolotl_hand', 'axolotl_foot', 'canid_paw', 'raptor_talon', 'tarantula_foot'),
         requires=('listed_cut', 'ring_record', 'distal_cut'), stage='CROSSBREED v1; AXOLOTL §7.2; HAWK §8.3',
         organ=True, articulated=True, fill='large', dressing='membrane',
         donors=dict(stag_beetle_tarsus=dict(base='beetle', cls='chitin', chain='leg'),
                     axolotl_hand=dict(base='axolotl', cls='wet_skin', chain='leg_fore'),
                     axolotl_foot=dict(base='axolotl', cls='wet_skin', chain='leg_hind'),
                     canid_paw=dict(base='wolf', cls='fur', chain='leg_fore'),
-                    raptor_talon=dict(base='red_tailed_hawk', cls='dry_skin', chain='leg_hind')),
+                    raptor_talon=dict(base='red_tailed_hawk', cls='dry_skin', chain='leg_hind'),
+                    tarantula_foot=dict(base='tarantula', cls='chitin', chain='leg')),
         doc="a foot or a hand from a DISTAL cut only (R13): the stag beetle's tarsus, the axolotl's four-fingered hand "
             "and five-toed foot, the wolf's paw, the hawk's talon foot; limb for limb on any limb chain's distal cut "
             "(the octopus's cuts 12 / 14, which R13 kept for Skye's yes: her 'share each others limbs'); WELD on soft "
@@ -427,14 +435,15 @@ FAMILIES = {
             "for is Skye's 11-09 'share each others limbs'); SOCKET on soft bases (a wrist fold), ARTICULATION on hard"),
     'tail_graft': dict(
         interfaces=('chain',), fits=('tail',), seat=None,
-        variants=('axolotl_tail', 'canid_tail', 'raptor_fan', 'lobster_abdomen', 'lobster_fan'),
+        variants=('axolotl_tail', 'canid_tail', 'raptor_fan', 'lobster_abdomen', 'lobster_fan', 'tarantula_abdomen'),
         requires=('listed_cut', 'ring_record'), stage='CROSSBREED v1; AXOLOTL §7.2; HAWK §8.3; LOBSTER §7',
         organ=True, articulated=True, fill='large', dressing='membrane',
         donors=dict(axolotl_tail=dict(base='axolotl', cls='wet_skin', chain='tail'),
                     canid_tail=dict(base='wolf', cls='fur', chain='tail'),
                     raptor_fan=dict(base='red_tailed_hawk', cls='dry_skin', chain='tail'),
                     lobster_abdomen=dict(base='lobster', cls='chitin', chain='tail'),
-                    lobster_fan=dict(base='lobster', cls='chitin', chain='tail')),
+                    lobster_fan=dict(base='lobster', cls='chitin', chain='tail'),
+                    tarantula_abdomen=dict(base='tarantula', cls='chitin', chain='tail')),
         doc="a tail from a tail chain's listed cut on (a tail for a tail; a tail ADDED at a port is PORT's, "
             "REMIX_LIBRARY §7 rank 5): the axolotl's paddle with its fins (the wolf's tail ring, the lobster's "
             "abdomen root), the wolf's brush, the hawk's fan, the lobster's abdomen (from its root) or fan"),
@@ -522,6 +531,7 @@ KIND_REGION = dict(
     tail_tip='limb', tentacle='limb', leg_fore='limb', leg_hind='limb', leg='limb', tail='limb',
     # (the FAMILY round) the hawk's wing chain is a limb (its forelimb); the snout region reads as the head
     wing_chain='limb', snout_region='head',
+    palp_chain='limb',                                     # a spider's palp: a jointed limb, not a sense organ of the head
     # a real back takes a MOUNT and nothing else (her rule's third clause; the lead's C0b call)
     back='back',
     # HUMAN H4: an added limb's port on the back is a limb kind (a limb part there is a limb on a limb port, never
@@ -750,6 +760,20 @@ BASES = {
         head_margin=0.05,          # about half the carapace's width ahead of the groove at x4 [E]
         chain_regions=dict(leg='leg', antenna_chain='antenna', tail='tail'),
         waiting='its glb: cages and UVs only (X4h / X5): no high, no bake, no rig export'),
+    # THE TARANTULA (its glb: work/bestiary/tarantula/, 94 joints at 8 times life size). Every segment is one rigid shell on one joint, so a cut is the joint itself
+    # and the ring the rim of the shell that stays
+    'tarantula': dict(
+        src='forge/species/tarantula.py + forge/families/arachnid.py skeleton() (94 joints at x8)',
+        joints=dict(head=r'body', face=r'body', eye=r'body', horn=r'body', mouth=r'body', mandible=r'chelicera_[LR]', chest=r'body', back=r'body|opisthosoma', wing=r'body',
+                    tail_base=r'pedicel', tail_tip=r'opisthosoma', abdomen_tip=r'opisthosoma', foot=r'metatarsus_[1-4]_[LR]', claw=r'tarsus_[1-4]_[LR]', growth=r'.+', fx=r'.+'),
+        chains=dict(leg=r'(coxa|trochanter|femur|patella|tibia|metatarsus|tarsus)_[1-4]_[LR]', palp_chain=r'palp_(coxa|trochanter|femur|patella|tibia|tarsus)_[LR]',
+                    tail=r'body|pedicel|opisthosoma|spinneret_(pl_[0-2]|pm)_[LR]'),      # (body: the chain's first joint, so that its root, the waist, is a cut)
+        interfaces=dict(eye='dome'),           # eight lenses on one mound: fixed shells on the body, as the beetle's compound eye
+        notes=['the head and the back ride ONE joint (body), as the lobster\'s: the head region is the front of the plate, its appendages here; the back sockets on body stand behind the fovea',
+               'the hat sits behind the eyes\' mound; no glasses: eight eyes in 2.7 mm of life (seat_glasses says so)'],
+        head_region=r'chelicera_[LR]|fang_[LR]|palp_(coxa|trochanter|femur|patella|tibia|tarsus)_[LR]',
+        head_margin=0.05,          # the head region's half width at x8: 6.5 mm of life
+        chain_regions=dict(leg='leg', palp_chain='palp', tail='abdomen')),
 }
 
 # ============================================================================================ the organ half per base
@@ -795,6 +819,9 @@ ORGAN_BASES = dict(
                                 tail=dict(root='proximal', mid='mid', fan='distal')),
                  graft_joints=dict(leg=r'(cheliped|p[2-5])_g\d\d_[LR]', antenna_chain=r'antenna_g\d\d_[LR]',
                                    tail=r'tail_g\d\d')),
+    tarantula=dict(material_class='chitin', rings='records',
+                   cut_class=dict(leg=dict(coxa='proximal', knee='mid', foot='distal'), palp_chain=dict(base='proximal'), tail=dict(root='proximal')),
+                   graft_joints=dict(leg=r'leg_[1-4]_g\d\d_[LR]', palp_chain=r'palp_g\d\d_[LR]', tail=r'tail_g\d\d')),
 )
 RING_SOURCES = (None, 'records', 'at_cut')
 # the distal socket kinds a grafted part carries at its own end (its claw, foot, paw, tip): they may hang on graft joints

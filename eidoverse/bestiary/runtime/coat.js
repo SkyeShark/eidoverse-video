@@ -146,6 +146,12 @@ export const COAT_LOOK = {
                                                 // attribute page's depth (strands nearer the skin lie under the others);
                                                 // (g5) 0.35 -> 0.5: it never acted before (the page's depth arrived
                                                 // divided by its alpha, ~0 everywhere)
+    shadowNear: 0.0,                            // (metres; built when > 0) THE COAT'S OWN NEAR LAYERS CAST NO HARD SHADOW ON IT. A
+                                                // directional light's shadow on a card is ignored where its occluder (the
+                                                // nearest surface toward the light at that texel) lies nearer than this along
+                                                // the light, and eases in to the map's own value by twice this: cards lie
+                                                // millimetres apart, and the map drew each outer card's outline on the ones
+                                                // under it. The body's own shadow (an occluder further off) stays whole
     depthRef: 1.5,                              // (g5) the depth that counts as full: mm toward the skin from the card's
                                                 // plane (a strand 1.5 mm under its clump's crest is fully in its shade;
                                                 // 0 = the page's own full scale, atlas.depth_mm: 6 mm on shaggy, where
@@ -353,7 +359,7 @@ export const COAT_LOOK = {
 };
 
 const VEC3_KEYS = ['color', 'tint', 'windDir', 'layerTone', 'cardTone', 'dye'];
-const BUILD_KEYS = ['cut'];
+const BUILD_KEYS = ['cut', 'shadowNear'];
 
 function toColor(v) {
     if (v == null) return null;
@@ -547,9 +553,18 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
         this.coat = material.coatNodes;
     }
 
-    direct({ lightDirection: L, lightColor, reflectedLight }) {
+    direct({ lightDirection: L, lightColor: lightColorIn, lightNode, reflectedLight }, builder) {
         const { float, vec3, max, mix, smoothstep, sqrt, exp, pow, dot } = THREE;
         const c = this.coat;
+        // look.shadowNear (built when > 0): the light this card receives is the UNSHADOWED colour where the shadow's occluder lies
+        // nearer than shadowNear along the light (a neighbouring card layer), easing to the map's shadowed colour by twice that
+        let lightColor = lightColorIn;
+        if (c.shadowNear && lightNode?.baseColorNode) {
+            const dOcc = coatOccluderDistance(lightNode.light, builder);
+            if (dOcc) {
+                lightColor = mix(lightNode.baseColorNode, lightColorIn, smoothstep(c.shadowNear, c.shadowNear.mul(2.0), dOcc));
+            }
+        }
         const albedo = THREE.diffuseColor.rgb;
         const N = THREE.normalViewGeometry.normalize();              // the ROOT's base normal (never the card's)
         const V = THREE.positionViewDirection.normalize();
@@ -801,6 +816,39 @@ function tipColour(base, U, tipTex, rootUV, zoneLod, opts) {
 }
 
 // ============================================================================================ the card material
+// THE OCCLUDER'S DISTANCE ALONG A DIRECTIONAL LIGHT (look.shadowNear): the fragment's own depth in the light's shadow map frame
+// (three's lightShadowMatrix, as its ShadowNode reads it) against the depth the map stores at that texel (the nearest surface
+// toward the light), in metres (the shadow camera is orthographic: depth is linear over near .. far); 0 where the fragment is
+// itself the nearest. The map is the light's own (three creates it when the light's shadow node is built, which can come after
+// this material's lighting is set up), so the load reads a 1 x 1 stand-in of the same kind and takes the light's map before each
+// draw. null for any other light (its shadow then stays whole)
+const _coatShadowStandIn = new WeakMap();
+function coatOccluderDistance(light, builder) {
+    const sh = light?.shadow;
+    if (!light?.isDirectionalLight || !light.castShadow || !sh?.camera?.isOrthographicCamera) return null;
+    let ph = _coatShadowStandIn.get(light);
+    if (!ph) {
+        const rt = new THREE.RenderTarget(1, 1, { depthBuffer: true });
+        rt.depthTexture = new THREE.DepthTexture(1, 1);
+        ph = rt.depthTexture;
+        _coatShadowStandIn.set(light, ph);
+    }
+    const { vec2, vec4, ivec2 } = THREE;
+    const sp = THREE.lightShadowMatrix(light).mul(vec4(THREE.positionWorld, 1.0));
+    const c3 = sp.xyz.div(sp.w);
+    const size = THREE.reference('mapSize', 'vec2', sh);
+    const uv = vec2(c3.x, c3.y.oneMinus()).clamp(0, 1);
+    const zOcc = THREE.textureLoad(ph, ivec2(uv.mul(size).floor().min(size.sub(1))));
+    zOcc.updateBeforeType = 'object';
+    zOcc.updateBefore = function () {
+        const t = sh.map?.depthTexture;
+        if (t && this.value !== t) this.value = t;
+    };
+    const near = THREE.reference('near', 'float', sh.camera), far = THREE.reference('far', 'float', sh.camera);
+    const dz = builder?.renderer?.reversedDepthBuffer ? zOcc.sub(c3.z) : c3.z.sub(zOcc);
+    return dz.mul(far.sub(near)).max(0.0);
+}
+
 export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}) {
     // base: the BASE skin material's glTF source (its map, thicknessMap = masks, emissiveMap = display); coatSrc: the
     // coat primitive's glTF material (map = the coverage page, emissiveMap = the attribute page); geometry: the coat
@@ -817,10 +865,18 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const side = signedSide.abs();
     const flex = fd.w.clamp(0, 1);
     // (B6) _rootdata.w = rank * 32 + tile (< 256), + 512 on a card the forge flags matte (the brows, the lashes)
-    const matteFlag = THREE.step(511.5, rd.w);
-    const rdw = rd.w.sub(matteFlag.mul(512.0));
-    const rank = rdw.div(32.0).floor();
-    const tile = rdw.sub(rank.mul(32.0));
+    // AN ATLAS OF VERSION 5 HOLDS UP TO 256 TILES, in any order: _rootdata.w = rank * 256 + tile, + 65536 on a matte card (exact in
+    // a 32 bit float: 8 ranks x 256 = 2048). The packed value reaches the fragment interpolated, a float step under itself on most
+    // pixels, and floor / int() then read tile - 1: so it is rounded to its integer first. Every older atlas keeps its 32 slots,
+    // its + 512 and its unpacking as they were
+    const v5 = (Number(man.atlas?.version) || 0) >= 5;
+    const SLOTS = v5 ? 256.0 : 32.0;
+    const MATTE = v5 ? 65536.0 : 512.0;
+    const matteFlag = THREE.step(MATTE - 0.5, rd.w);
+    const rdw0 = rd.w.sub(matteFlag.mul(MATTE));
+    const rdw = v5 ? rdw0.add(0.5).floor() : rdw0;
+    const rank = rdw.div(SLOTS).floor();
+    const tile = rdw.sub(rank.mul(SLOTS));
     const [r1, r2, r3] = hashes(rnd);
     const cut = CU.look.cut ?? 0.34;
 
@@ -831,6 +887,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // further down multiply both (in dither mode they become true fades that TAA resolves)
     const atlas = man.atlas && coatSrc?.map ? man.atlas : null;
     let alpha, frac, strandId = r2, depth = float(0.0), depthC = float(0.0), sideways = float(0.0), hStrand = null, lockDensity = null;
+    let rowV5 = null;                              // a version 5 tile's density row (tile_rows), for layerOcc too
     // (g5) the attribute page AS STORED (attachCoat decodes it itself: the harness's glTF image path divided its colour
     // by its alpha), else the material's own
     const attrTex = opts.attributes || coatSrc?.emissiveMap || null;
@@ -840,8 +897,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         // remix's rebuild reuses it; the RGBA original is then never drawn, so never uploaded)
         const covTex = coatSrc.userData.coatCoverageR8 || (coatSrc.userData.coatCoverageR8 = coverageR8(coatSrc.map));
         const tiles = atlas.tiles.map((r) => new THREE.Vector4(r[0], r[1], r[2], r[3]));
-        while (tiles.length < 32) tiles.push(tiles[tiles.length - 1] || new THREE.Vector4(0, 0, 1, 1));
-        const rect = uniformArray(tiles, 'vec4').element(int(tile.clamp(0, 31)));
+        while (tiles.length < SLOTS) tiles.push(tiles[tiles.length - 1] || new THREE.Vector4(0, 0, 1, 1));
+        const rect = uniformArray(tiles, 'vec4').element(int(tile.clamp(0, SLOTS - 1)));
         const auv = rect.xy.add(vec2(signedSide.mul(0.5).add(0.5), h).mul(rect.zw));
         // a negative mip bias keeps thin strands above the cut further out (the study-T mip bias -1), at the price of
         // more aliasing; the clip below is read at the biased level. The clip fallback also reads clipBias levels
@@ -875,7 +932,13 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             : byRow ? atlas.clip_by_row : ((atlas.clip && atlas.clip.length) ? atlas.clip.map((c) => [c]) : [[cut]]);
         const nMips = table.length;
         const perRow = byRow ? Math.max(1, Math.round(atlas.tiles.length / nRows)) : 1;
-        const row = byRow ? tile.div(perRow).floor().clamp(0, nRows - 1) : float(0);
+        // a version 5 atlas names each tile's row itself (tile_rows), an older one has them in order
+        const rowsV5 = v5 && byRow && Array.isArray(atlas.tile_rows) && atlas.tile_rows.length
+            ? uniformArray(Array.from({ length: SLOTS }, (_, i) => Number(atlas.tile_rows[Math.min(i, atlas.tile_rows.length - 1)]) || 0), 'float')
+            : null;
+        const row = rowsV5 ? rowsV5.element(int(tile.clamp(0, SLOTS - 1))).clamp(0, nRows - 1)
+            : byRow ? tile.div(perRow).floor().clamp(0, nRows - 1) : float(0);
+        if (rowsV5) rowV5 = row;
         const band = byBand ? h.mul(nBands).floor().min(nBands - 1) : float(0);
         const cell = row.mul(nBands).add(band);              // the (row, band) slot inside one mip's entry
         const sz = atlas.size || [1024, 1024];
@@ -906,7 +969,14 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             // (g5) the clump's shade centres on the page's mean depth (look.depthMean), in the same units
             depthC = (CU.look.depthMean >= 0 ? CU.depthMean : float(Number(atlas.depth_mean) || 0.0)).mul(dGain).clamp(0, 1);
             strandId = at.g;
-            if ((Number(atlas.version) || 0) >= 3) {
+            if (v5) {
+                // atlas version 5: R the strand's depth in its clump, CORES HIGH: 1 on the card plane (a clump's crest),
+                // 1 - d / depth_mm for a strand d mm under it; G an id per strand, uniform over 0 .. 1, linear; B the strand's own
+                // root-to-tip ramp (look.strandRamp, the backlit ramp). No sideways slope
+                depth = float(1).sub(at.r).mul(dGain).clamp(0, 1);
+                depthC = (CU.look.depthMean >= 0 ? CU.depthMean : float(Number(atlas.depth_mean) || 0.0)).mul(dGain).clamp(0, 1);
+                hStrand = at.b;
+            } else if ((Number(atlas.version) || 0) >= 3) {
                 // (g5) atlas v3: an RGB page with no alpha at all (no decoder can divide it): B the sideways slope, the
                 // strand's own root-to-tip gone (look.strandRamp then uses the card's), G a per-lock random with a
                 // small per-strand offset (the groom builder's v3, g5_groom/NOTES.md)
@@ -1031,6 +1101,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // (round 2) the ramps along the strand: the card's rootToTip, or each strand's own from the attribute page's B
     // (look.strandRamp: every fine strand gets its own light tip instead of the card's band)
     const hc = hStrand ? mix(h, hStrand, CU.strandRamp.clamp(0, 1)) : h;
+    // on a version 5 coat the lighting's ramps (the self-shadow, the back light, the root occlusion) are the strand's too, not the
+    // card's: a card may show a window of a longer strip, and its own ramp would start again at the window's top
+    const hR = v5 && hStrand ? hc : h;
     const rootDark = mix(CU.rootDark, float(1), smoothstep(0.0, CU.rootDarkEnd.max(1e-3), hc));
     const tipLift = float(1).add(CU.tipLift.mul(smoothstep(0.35, 1.0, hc)));
     const vj = float(1).add(r3.sub(0.5).mul(2.0).mul(CU.valueJitter))
@@ -1080,7 +1153,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // (B3b) the volume's depth by the card's atlas row (look.layerOcc; the rows are 8 tiles each: 4 width classes x 2)
     const nRowsA = atlas && Array.isArray(atlas.rows) ? atlas.rows.length : 4;
     const perRowA = atlas ? Math.max(1, Math.round(atlas.tiles.length / nRowsA)) : 8;
-    const rowA = tile.div(perRowA).floor().clamp(0, nRowsA - 1);
+    const rowA = rowV5 ?? tile.div(perRowA).floor().clamp(0, nRowsA - 1);
     const layerOcc = float(1).sub(CU.layerOcc.mul(float(1).sub(rowA.div(nRowsA - 1))));
     // ---- the strand tangent (view space): TANGENT bent by the page's sideways component, tilted per strand
     const N = THREE.normalViewGeometry.normalize();
@@ -1126,11 +1199,12 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         // the self-shadow toward the root, and (round 2) through the clump: the attribute page's depth (strands nearer
         // the skin lie under the clump's others), the deep-opacity a strand renderer would have, from the atlas
         // ((g5) about the page's mean depth, so the mips take the term to no change with distance)
-        shadowH: mix(CU.selfShadow, float(1), smoothstep(0.0, 0.9, h))
+        shadowH: mix(CU.selfShadow, float(1), smoothstep(0.0, 0.9, hR))
             .mul(float(1).sub(depth.sub(depthC).mul(CU.depthShadow)).clamp(0.2, 1.3)).mul(layerOcc),
-        ttMask: smoothstep(0.15, 0.90, h),
+        shadowNear: Number(CU.look.shadowNear) > 0 ? float(Number(CU.look.shadowNear)) : null,      // CoatLightingModel.direct
+        ttMask: smoothstep(0.15, 0.90, hR),
         // the free tips (CoatLightingModel.direct): from a third of the way up to the tip
-        free: CU.tipFree.mul(smoothstep(0.30, 0.95, h)), kkGain: CU.kkGain,
+        free: CU.tipFree.mul(smoothstep(0.30, 0.95, hR)), kkGain: CU.kkGain,
         // (round 2) a FIN is the skin layer's pile seen side-on: it takes the layer's velvet lobe about the same root
         // normal (CoatLightingModel), so the outline brightens with the layer instead of standing dark on it
         // (the Ashikhmin comparison branch is built only when a look asks for it at attach: sheenModel > 0)
@@ -1213,7 +1287,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     m.roughnessNode = CU.envRoughness;
     m.metalnessNode = float(0.0);
-    const rootMask = float(1).sub(smoothstep(0.08, 0.42, h));
+    const rootMask = float(1).sub(smoothstep(0.08, 0.42, hR));
     m.aoNode = float(1).sub(rootMask.mul(CU.aoRoot).mul(flex.mul(0.4).add(0.6)))
         .mul(float(1).sub(depth.sub(depthC).mul(CU.aoDepth))).clamp(0.45, 1.15).mul(layerOcc);
     // (g5) THE GROUND OCCLUSION on top of the coat's own: the host's term for a surface near its sand (stage 2b's
@@ -1223,7 +1297,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // body's contact with the sand darken with the skin under them (Skye's sand-level frame: they stood pale across the
     // dark band). On the indirect light only, as the skin's
     if (typeof opts.groundOcclusion === 'function' && U) {
-        const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : float(0.0);
+        const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : rd.z.mul(0.0);      // (never a constant: mix(0.5, 1.0, 0.0) of three literals fails naga's check, and a base without a masks pack drew no card at all)
         let go = opts.groundOcclusion(U, ventral);
         // AND THE CARD'S VISIBLE FACE. The host's term faces the root's skin normal, and the coat lies on the creature's
         // upper side, so it barely reached the cards (Skye's sand-level frame: 48 of 2 M pixels moved, b4): what shows

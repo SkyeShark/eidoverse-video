@@ -64,6 +64,10 @@ import { hexapodMotion, limbedMotion, armSeeds, armCoilMul, armCurvature, eyeSac
 // (A1) THE ONE CONTRACT on every creature (runtime/spine.js): speed / turn / walkTo / setHeading / fly / land / anchor / parts /
 // say / talking / setTalkEnvelope / idles, the node-constraint pass; nothing runs until its call is made
 import { attachSpine } from './spine.js';
+// a body whose short coat is PAINTED into its maps, by its material's extras bestiary 'velvet' (runtime/velvet_cuticle.js)
+import { dressVelvet, velvetUniforms } from './velvet_cuticle.js';
+// a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
+import { bodyLevels } from './body_lod.js';
 
 // the display weights setDisplay drives (0..1 each; ringFlash: the rings' blue, 0 covered .. 1 exposed). remix.js's
 // mood recipes drive the same keys
@@ -2276,6 +2280,9 @@ export async function create(opts = {}) {
         // (B11) the beetle's own kinds, by the material's extras key (BEETLE_PLAN §5.5: a name regex would hand beetle_eye_p0
         // the octopus's iris); its growths and cyborg parts fall through to their own builders below
         const bk = o.isMesh ? o.material?.userData?.bestiary : null;
+        // a painted coat, whatever family the creature's other materials belong to: before the name routing below, which would
+        // hand it the octopus's skin
+        if (bk === 'velvet') { dressVelvet(o, (U.velvet ??= velvetUniforms(opts, U))); return; }
         if (U.beetle && (bk === 'cuticle' || bk === 'compound_eye' || bk === 'membrane')) {
             o.material = beetleMaterial(o.material, U.beetle);
             o.castShadow = true;
@@ -2546,6 +2553,8 @@ export async function create(opts = {}) {
             api.coatInterior();
         }
     }
+    // THE BODY'S LIGHTER LEVELS (body_lod.js), when its glb carries them: api.bodyCtl { level, screen, drawn, force(level or null) }; opts.bodyLod { bias, force }, false: always level 0
+    if (opts.bodyLod !== false) api.bodyCtl = await bodyLevels(gltf, group, opts.bodyLod || {});
     // MOUNT: a mounted part's helper joints on a chain radialMotion does not pose (mountCyborgParts' out.post), posed after the
     // creature's own motion as its case left the update (the axolotl's motion runs after the base update); none: unchanged
     if (cyb?.post) {

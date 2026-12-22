@@ -1779,6 +1779,27 @@ export function supportChains(chains, bones, group, P, groundTol = 0.15) {
     const h = Math.max(1e-6, yTop - yMin);
     return cand.filter((x) => x.y - yMin <= groundTol * h);
 }
+
+// THE SMALL LIFE OF WHAT IS NOT A LEG: the palps that feel ahead in the legs' own rhythm, the waist and the bag that sway half a step behind, spinnerets, chelicerae.
+// A species' own record says how much, the glb's motion.walk.members; a base without one builds nothing and moves as it did. A row (degrees; every number left out is 0):
+//     { joint, axis: 'x' | 'y' | 'z' (the joint's own), hold, step, sway, beats, phase, swayPhase, bias, idle, hz }
+//     angle = bias + idle (1 - 0.75 om) sin(2 pi (hz t + phase)) + om (hold + step max(0, sin 2 pi (c + phase))^2 + sway sin(2 pi (beats c + swayPhase)))
+// c the gait's cycles, om how far the walk is on (0 standing .. 1), t the time: a pure function of them, laid over the rest pose after the legs are solved (a leg's own joints are the solver's: refused).
+// The step is a lift that begins and ends at rest (squared: no jump in its speed); the fidgeting of a standing animal goes down to a quarter while it walks.
+function memberLife(bones, rows, legJoints) {
+    const AX = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+    const list = (rows || []).filter((r) => bones.get(r.joint) && AX[r.axis] && !legJoints.has(r.joint)).map((r) => ({ b: bones.get(r.joint), ax: new THREE.Vector3(...AX[r.axis]),
+        n: ['bias', 'idle', 'hz', 'phase', 'hold', 'step', 'sway', 'swayPhase'].map((k) => Number(r[k]) || 0), beats: Number(r.beats) || 1 }));
+    if (!list.length) return null;
+    const q = new THREE.Quaternion(), T = 2 * Math.PI;
+    return (t, c, om) => {
+        for (const { b, ax, n, beats } of list) {
+            const [bias, idle, hz, phase, hold, step, sway, sp] = n;
+            const a = bias + idle * (1 - 0.75 * om) * Math.sin(T * (hz * t + phase)) + om * (hold + step * Math.max(0, Math.sin(T * (c + phase))) ** 2 + sway * Math.sin(T * (beats * c + sp)));
+            b.quaternion.multiply(q.setFromAxisAngle(ax, a * Math.PI / 180));
+        }
+    };
+}
 export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
     const V3 = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4;
     const root = bones.get('root');
@@ -1853,6 +1874,7 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
         .map((c) => ({ c, b: bones.get(c.joints[1] || c.joints[0]), side: c.side }))
         .filter((a) => a.b);
     for (const a of arms) a.q0 = a.b.quaternion.clone();
+    const life = memberLife(bones, G.members, new Set(sup.flatMap((x) => x.js.map((j) => j.name))));
     function motion(t) {
         api.now = t;
         for (const [n, b] of bones) { const r = rest.get(n); b.quaternion.copy(r.q); b.position.copy(r.p); }
@@ -1880,6 +1902,7 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
             const { foot, th, up } = gait.footAt(L, S, t);
             solvers[solverKey(L.anatomy)](L, foot, th, up, body);
         }
+        if (life) life(t, c, om);
         if (nLegs === 2) {
             for (const a of arms) {
                 // the arms HANG first (a bind in T or A: the upper arm turned, the least turn, from its rest line to down and 12 deg

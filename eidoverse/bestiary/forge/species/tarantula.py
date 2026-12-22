@@ -52,7 +52,7 @@ SPEC = dict(
     # ---- the body (plan §2.1): lengths L1 x 24; heights [E]
     body=dict(CL=24.0, CW=22.114, abd_len=29.5, body_len=53.5, abd_W=19.2, abd_H=17.3, abd_front_z=-22.8, pedicel_r=2.4,
               sternum=(10.663, 9.506), labium=(2.88, 3.828), fovea_w=5.455, fovea_z=-15.4,
-              height=9.6, edge_h=4.3, front_h=5.0, rear_h=5.5, fovea_dip=1.2),
+              height=9.6, edge_h=4.85, front_h=5.5, rear_h=5.5, fovea_dip=1.2),
     eyes=dict(tubercle=(2.664, 2.412), tubercle_z=-1.6, AME=0.499, ALE=0.598, PME=0.389, PLE=0.552,
               gap=(0.554, 0.283, 1.332, 0.103, 0.302)),
     chelicera=dict(L=10.1, W=4.7, ahead=4.58, fang=6.86, pair_w=10.74, teeth=(9, 11)),
@@ -109,15 +109,29 @@ SPEC = dict(
               center=dict(I=0.2, II=0.15, III=0.5, IV=0.5),
               # D4.1b: the WALK's stance place of a pair's foot from its rest place (dx outward, dz forward, mm; the
               # glb's motion.walk.place by label), and a pair's own swing lift (mm; motion.walk.liftBy by label)
-              place=dict(II=(18.0, 3.0)), lift_by=dict(I=15.9)),
+              place=dict(II=(18.0, 3.0)), lift_by=dict(I=15.9),
+              # what is not a leg moves a little (runtime/locomotion.js memberLife; the glb's motion.walk.members): (joint, its
+              # own axis, hold, step, sway, beats, bias, idle: degrees; hz; the phases of step, left and right; of sway, left and right)
+              # the palps rise when their own leg I has just been set down ahead, the one time in the cycle with 24 degrees of room beside
+              # it; at any other phase they run into its thigh
+              members=(('palp_trochanter', 'z', -1.0, 16.0, 0.0, 1, 0.0, 1.2, 0.27, (0.61, 0.19), (0.0, 0.0)),
+                       ('palp_patella', 'z', 0.0, -14.0, 1.0, 1, 0.0, 0.0, 0.0, (0.53, 0.11), (0.53, 0.11)),
+                       ('palp_tarsus', 'z', 0.0, 0.0, 3.0, 1, 0.0, 0.0, 0.0, (0.0, 0.0), (0.53, 0.11)),
+                       ('chelicera', 'z', 0.0, 0.0, 0.0, 1, 1.2, 1.2, 0.175, (0.0, 0.08), (0.0, 0.0)),
+                       # (the spinnerets trail behind the bag, c37: at the built 50 degrees two horns stand over it from the side)
+                       ('spinneret_pl_0', 'z', 0.0, 0.0, 0.0, 1, 24.0, 3.0, 0.207, (0.08, 0.49), (0.0, 0.0)),
+                       ('pedicel', 'y', 0.0, 0.0, 2.4, 1, 0.0, 0.0, 0.0, (0.0,), (-0.095,)),
+                       ('pedicel', 'z', 0.0, 0.0, 1.2, 2, 0.0, 0.0, 0.0, (0.0,), (0.064,)),
+                       ('opisthosoma', 'y', 0.0, 0.0, 1.4, 1, 0.0, 0.0, 0.0, (0.0,), (-0.175,)),
+                       ('opisthosoma', 'z', 0.0, 0.0, 0.8, 2, 0.0, 0.35, 0.21, (0.0,), (-0.048,)))),
     # ---- D4.1's design rows (families/arachnid.py): the bind is the WALKING STANCE
     rig=dict(
         ride=10.0, coxa_h=2.35, body_frac=0.5, pedicel=(-23.5, 4.0), opisthosoma_z=-25.0, abd_sag=1.0,
         femur_rise=dict(I=24.3, II=48.4, III=36.8, IV=47.7), az_pad=15.0, tm_bend=12.0, tarsus_h=1.4,
-        chelicera=dict(x=2.6, z=-1.5, up=4.0),
-        fang=dict(rest=10.0, base_xz=(2.42, 2.44), base_h=-0.5, back_xz=(-2.42, -6.44), back_h=-0.5),
-        palp=dict(az=-15.0, femur_e=35.0, tarsus_bend=10.0, tip_h=1.0, coxa_h=1.5),
-        spinneret=dict(pls=(1.75, 3.0, 0.3), pms=(0.7, 2.2, 0.8), pitch=15.0, splay=6.0),
+        chelicera=dict(x=2.4, z=-4.7, up=4.64),
+        fang=dict(rest=10.0, base_xz=(2.42, 3.41), base_h=-2.17, back_xz=(-2.06, -6.5), back_h=0.73),
+        palp=dict(az=-3.0, femur_e=46.0, tarsus_bend=18.0, tip_h=1.0, coxa_h=1.5),
+        spinneret=dict(pls=(1.75, 3.0, 1.9), pms=(0.7, 2.0, 1.2), pitch=50.0, splay=6.0),
         # the solver's four joints per leg: the yaw at the coxa, the lift at the trochanter (the lead's F4 call); the
         # knee the one hinge; the PLANTED joint the metatarsus-tarsus joint (D4.1 on the stick figure: the plan's
         # metatarsus drove the tibia-metatarsus joint straight)
@@ -231,8 +245,10 @@ TAGS = {
                                     'centred there'),
     'body.height': ('[E]', 'the sternum\'s plane to the caput\'s top, 0.40 CL: NO side view in the sweep can be '
                            'measured (build_NOTES B7): gate D4.2\'s clay beside c19 / i04 / i06'),
-    'body.edge_h': ('[E]', 'the carapace\'s rim above the sternum\'s plane; gate D4.2'),
-    'body.front_h': ('[E]', 'the carapace\'s front edge above the sternum\'s plane; gate D4.2'),
+    'body.edge_h': ('[D]', 'the clay: the carapace\'s rim above the sternum\'s plane, clear of the leg bases with the soft side wall '
+                           'showing between (two congeners from the side and c19)'),
+    'body.front_h': ('[D]', 'the clay: the middle of the carapace\'s front edge, a double arch whose corners fall to 3.15 (c16 and two '
+                            'congeners\' faces)'),
     'body.rear_h': ('[E]', 'the carapace\'s rear edge above the sternum\'s plane; gate D4.2'),
     'body.fovea_dip': ('[E]', 'the fovea below the caput\'s top; gate D4.2'),
     'eyes.tubercle': ('[L1]', '(width, length): ' + _L1),
@@ -378,6 +394,8 @@ TAGS = {
                                              'I / II +0.56 mm at 5.9 mm bars in the skitter; check_d41b K9). (D4.1b '
                                              'shipped 14 on a study harness\'s "+0.49, 0.01 short", which read those '
                                              'thighs 0.075 mm low: the fix round\'s F3.) The other pairs keep gait.lift'),
+    'gait.members': ('[D]', 'the small motion of palps, chelicerae, waist, bag and spinnerets, in the legs\' '
+                            'rhythm while it walks and slowly while it stands; no foot of a palp comes under the floor'),
     # ---- rig
     'rig.ride': ('[E from P i01]', 'the coxa joints above the ground: photos.i01.height\'s femur bases 11.0 and 7.8; '
                                    'L4\'s leggier male, scaled, would stand higher'),
@@ -401,28 +419,32 @@ TAGS = {
                                       'The metatarsus then falls 39-42 deg (i01\'s three standing legs: 35-36, each at '
                                       'an end of its stance, stretched)'),
     'rig.tarsus_h': ('[E]', 'the metatarsus-tarsus joint above the ground: the tarsus\'s half-thickness with its pad'),
-    'rig.chelicera.x': ('[E from P c37]', 'its joint from the midline: a quarter of chelicera.pair_w'),
-    'rig.chelicera.z': ('[E]', 'its joint behind the front edge'),
-    'rig.chelicera.up': ('[E]', 'its joint above the sternum\'s plane, under the carapace\'s front edge; no side view '
-                                'in the sweep: gate D4.2'),
+    'rig.chelicera.x': ('[D]', 'the clay: the middle of one chelicera, 4.7 wide (chelicera.W) and touching its neighbour'),
+    'rig.chelicera.z': ('[D]', 'the clay: the hinge at the top of the chelicera\'s NECK. Three taxonomic plates (theraphosids) show 0.15-0.19 '
+                               'CL of a chelicera under the carapace; one 10.1 long whose front stands 4.6 ahead (i01) has its neck here'),
+    'rig.chelicera.up': ('[D]', 'the clay: just under the carapace, whose front arch sits on the chelicerae'),
     'rig.fang.rest': ('[C]', 'folded, 10 degrees open (plan §10.3)'),
-    'rig.fang.base_xz': ('[P c37]', 'the fang\'s joint (x, z), where the chelicera\'s bone ends: c37\'s fang base / '
-                                    '1.045 (nearer the glass). The chelicera\'s SHELL (chelicera.L) runs past it'),
-    'rig.fang.base_h': ('[E]', 'the fang\'s joint under the sternum\'s plane: the fang folds along the chelicera\'s '
-                               'underside at the mouth\'s level; gate D4.2'),
-    'rig.fang.back_xz': ('[P c37]', 'the folded fang\'s run in plan from its joint (x, z) / 1.045: its tip on the '
-                                    'midline, before the labium'),
-    'rig.fang.back_h': ('[E]', 'the folded fang\'s tip under its joint: with base_h it hangs rig.abd_sag under the '
-                               'sternum\'s plane, so the crouch rests fangs and belly together'),
-    'rig.palp.az': ('[D from P i01]', 'the palp\'s plane from its knob: its knees stand 21 and its tips 15 degrees '
-                                      'inside forward on i01'),
-    'rig.palp.femur_e': ('[D from P i01]', 'its femur\'s rise: seen / true 0.84 and 0.58'),
-    'rig.palp.tarsus_bend': ('[D]', 'its tarsus past the tibia'),
+    'rig.fang.base_xz': ('[D]', 'the clay: the fang\'s joint (x, z) at 0.97 of the chelicera\'s length (a taxonomic plate, both sides), the '
+                                'chelicera hung 20 deg in the standing animal; c37, pressed on glass, reads z 2.44'),
+    'rig.fang.base_h': ('[D]', 'the clay: as base_xz; c16 and a congener\'s face show the chelicerae hanging well under the leg bases'),
+    'rig.fang.back_xz': ('[D]', 'the clay: the folded fang\'s run in plan back to the midline, its tip 0.36 off it: its chord is '
+                                'chelicera.fang (c37)'),
+    'rig.fang.back_h': ('[D]', 'the clay: the tip a little higher than the joint: the furrow slopes with the chelicera. The fangs hang 3.7 '
+                               'under the sternum\'s plane, so a crouch must lift the chelicerae'),
+    'rig.palp.az': ('[D]', 'the two palps splayed a little: at +3 the first leg\'s thigh ran 0.13 mm into the palp\'s in the '
+                           'walk, at -3 the cuticles stay 0.94 mm clear, the tips 11 mm apart. i01 sweeps BOTH to its right: their mean, -15, ran '
+                           'them through each other'),
+    'rig.palp.femur_e': ('[D]', 'bent at the patella: the thigh stands up, the knee closes from 106 to 90 deg'),
+    'rig.palp.tarsus_bend': ('[D]', 'its tarsus past the tibia, turned down to the ground'),
     'rig.palp.tip_h': ('[D]', 'the palp\'s tip hovers: it is not a foot; the patella + tibia\'s fall is solved from '
-                              'it (the knee\'s included angle comes out 106)'),
+                              'it (the knee\'s included angle comes out 90)'),
     'rig.palp.coxa_h': ('[E]', 'the maxilla\'s joint above the sternum\'s plane'),
-    'rig.spinneret.pls': ('[P c37]', '(x, height above the sternum\'s plane [E], ahead of the abdomen\'s rear)'),
-    'rig.spinneret.pms': ('[E]', 'as pls'), 'rig.spinneret.pitch': ('[E]', 'up from level'),
+    'rig.spinneret.pls': ('[P c37]', '(x, height above the sternum\'s plane [E], ahead of the abdomen\'s rear: the clay, their root sunk in '
+                                     'the bag, which at their height ends 1.2 mm further in than its rear pole)'),
+    'rig.spinneret.pms': ('[D]', 'as pls'),
+    'rig.spinneret.pitch': ('[D]', 'the clay: up from level, the MIDDLE of what the photographs show: two short thick lobes standing up against the '
+                                   'rear face (c19, c33-c35), trailing out behind (c37), hanging out of sight (i04, i06). Three joints of +-30 '
+                                   'reach all of it: from the root out, standing +25 +25 +18, trailing +10 -10 -5, hanging -30 -30 -30'),
     'rig.spinneret.splay': ('[E]', 'out from straight back'),
     **{f'rig.ik.{k}': ('[D]', 'THE LEAD\'S CALL (F4): the leg yaws at the coxa and lifts at the coxa-trochanter joint; '
                               'the knee is the femur-patella hinge; the METATARSUS-TARSUS joint (tarsus_<n>) is the '
@@ -540,7 +562,7 @@ UNIT_KEY = {
     'rig.body_frac': 'frac', **{f'rig.femur_rise.{R}': 'deg' for R in ('I', 'II', 'III', 'IV')}, 'rig.az_pad': 'deg',
     'photos.i01.femur_rise': 'deg',
     **{f'gait.center.{R}': 'frac' for R in ('I', 'II', 'III', 'IV')},
-    'gait.place.II': 'mm', 'gait.lift_by.I': 'mm', 'rig.ik.hinge2': 'text',
+    'gait.place.II': 'mm', 'gait.lift_by.I': 'mm', 'gait.members': 'text', 'rig.ik.hinge2': 'text',
     **{f'rig.hinge2.{k}.{R}': 'deg' for k in ('band', 'range', 'knee') for R in ('I', 'II', 'III', 'IV')},
     'rig.tm_bend': 'deg', 'rig.fang.rest': 'deg', 'rig.palp.az': 'deg',
     'rig.palp.femur_e': 'deg', 'rig.palp.tarsus_bend': 'deg', 'rig.spinneret.pitch': 'deg',

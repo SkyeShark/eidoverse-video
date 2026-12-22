@@ -605,6 +605,24 @@ SPECIES['axolotl'] = dict(
            'AX12: the runtime (bestiary.js SPECIES.axolotl, runtime/axolotl.js) composes its pigment layers and takes the '
            'palette and element remaps on its own skin by these zones; the glb is authored at x4 (life_scale 0.25)'])
 assert SPECIES['axolotl']['budget_tier'] in TIERS, 'a species budget tier is a tier'
+# (a rigid-shelled arachnid of 14,648 triangles with two lighter levels in the same glb, its bristles a coat glb of their own.) Its short hair and its colours are painted into its
+# maps (material extras.bestiary 'velvet', runtime/velvet_cuticle.js): no masks pack, so no zone names a channel yet; the lrefs are the painted page's own lightness (the black velvet, the orange, the pale bands)
+SPECIES['tarantula'] = dict(
+    family='arthropod', status='built', glb='work/bestiary/tarantula/mexican_redknee_rig.glb', spec={}, spec_ranges={},
+    skin_class='chitin', layers=[],
+    zones=dict(primary=dict(lref=0.009), accent=dict(lref=0.214), soft=dict(lref=0.286), src='the painted page\'s medians (its colour map)'),
+    extent_m=0.41, life_scale=0.125, budget_tier='small',
+    coat='work/bestiary/tarantula/coat_mexican_redknee.glb',
+    sockets=['socket_crown', 'socket_eyes'] + [f'socket_eye_{e}_{s}' for e in ('AME', 'ALE', 'PME', 'PLE') for s in 'LR'] +
+            [f'socket_{k}_{s}' for k in ('wing', 'mandible') for s in 'LR'] + [f'socket_{k}_{n}_{s}' for k in ('foot', 'claw') for n in (1, 2, 3, 4) for s in 'LR'] +
+            ['socket_horn_mid', 'socket_back_0', 'socket_back_1', 'socket_mouth', 'socket_chest', 'socket_tail_base', 'socket_tail_tip', 'socket_abdomen_tip',
+             'socket_fx_urticating', 'socket_fx_silk', 'socket_fx_death', 'socket_fx_light', 'socket_affix_0', 'socket_affix_1', 'socket_affix_2'],
+    regions=['carapace', 'abdomen', 'leg', 'palp', 'chelicera'], anatomy=['eyes', 'fangs', 'spinnerets'],
+    patch_sets=['body'], parts={},
+    seats=dict(hat='socket_crown', glasses='socket_eyes'),
+    notes=['the rings (hip, knee, foot of eight legs, palps, chelicerae, fangs, waist), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitive\'s bestiary_levels with them (runtime/body_lod.js)',
+           'no glasses: eight eyes in 2.7 mm of life (seat_glasses says so); the top hat and the cowboy hat fit, the peaked cap is refused'])
 
 
 def arms_regex(labels, joints=r'\d+', base='octopus'):

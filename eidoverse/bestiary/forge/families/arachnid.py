@@ -859,14 +859,25 @@ def _palps_hover(spec, sk, rot, shift, lift=0.0):
 def crouch_pose(spec, sk, chain):
     """the REST pose: the body lowered until the sternum's plane is rig.crouch.clear off the ground (the abdomen's
     underside and the fangs' tips, both rig.abd_sag / the fang's drop under that plane, come to rest on it), every foot
-    where the bind put it, the palps' tips hovering as bound. dict(rot, shift, W, miss, drop, palp)"""
+    where the bind put it, the palps' tips hovering as bound. Chelicerae that hang so low that their folded fangs would go
+    through the ground (the redknee's: 3.2 mm under the sternum's plane) are lifted until the fangs' tips rest
+    on it. dict(rot, shift, W, miss, drop, palp, chelicera)"""
     s = chain['scale_m']
     drop = chain['lv']['y_st'] - spec['rig']['crouch']['clear']
     idx = {n: i for i, n in enumerate(sk.names)}
     rot, shift = {}, {idx['body']: np.array([0.0, -drop * s, 0.0])}
+    tip = lambda a: float(tip_world(sk, posed(sk, {**rot, **{idx[f'chelicera_{sd}']: rz(a) for sd in 'LR'}}, shift), 'fang_L')[1])     # noqa: E731
+    lift = 0.0
+    if tip(0.0) < -1e-9 * s:
+        a, b = 0.0, 45.0
+        for _ in range(60):
+            m = 0.5 * (a + b)
+            a, b = (m, b) if tip(m) < 0 else (a, m)
+        lift = b
+        rot.update({idx[f'chelicera_{sd}']: rz(lift) for sd in 'LR'})
     miss = _plant(spec, sk, LABELS, rot, shift)
     palp = _palps_hover(spec, sk, rot, shift)
-    return dict(rot=rot, shift=shift, W=_follow_ik(sk, rot, shift), miss=miss, drop=float(drop), palp=palp)
+    return dict(rot=rot, shift=shift, W=_follow_ik(sk, rot, shift), miss=miss, drop=float(drop), palp=palp, chelicera=float(lift))
 
 
 def abdomen_low(spec, sk, chain, W):
