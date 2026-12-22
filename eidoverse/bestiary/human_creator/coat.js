@@ -114,6 +114,7 @@ export const COAT_LOOK = {
     depthTilt: 0.0,
     covGain: 1.0, covPow: 1.0,
 
+    covLine: 0.0,
     covGainFar: -1.0,
 
     ditherGain: 1.0,
@@ -699,6 +700,14 @@ function coatDepthCopy() {
     return _coatDepthCopy;
 }
 
+let _coatStill = null;
+function fixedTable(values, type) {
+    const n = THREE.uniformArray(values, type);
+    n.setGroup(_coatStill ??= THREE.uniformGroup('object', 1, 'none'));
+    n.updateType = 'none';
+    return n;
+}
+
 let _CoatSampleMaskNode = null;
 function coatSampleMask(isOut) {
     if (!_CoatSampleMaskNode) {
@@ -859,7 +868,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const covTex = coatSrc.userData.coatCoverageR8 || (coatSrc.userData.coatCoverageR8 = coverageR8(coatSrc.map));
         const tiles = atlas.tiles.map((r) => new THREE.Vector4(r[0], r[1], r[2], r[3]));
         while (tiles.length < SLOTS) tiles.push(tiles[tiles.length - 1] || new THREE.Vector4(0, 0, 1, 1));
-        const rect = uniformArray(tiles, 'vec4').element(int(tile.clamp(0, SLOTS - 1)));
+        const rect = fixedTable(tiles, 'vec4').element(int(tile.clamp(0, SLOTS - 1)));
 
     let atlasH = man.lash2 && man.style==='human_lashes' && !opts.uvAtlas
         ? h.mul(mix(float(.88),float(.92),THREE.step(19.5,tile))) : h;
@@ -869,7 +878,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const rows=female ? [0.05625, 0.028125, 0.065625, 0.08125, 0.08125, 0.03125, 0.08125, 0.046875, 0.08125, 0.071875, 0.0125, 0.01875, 0.028125, 0.05625, 0.05, 0.065625, 0.03125, 0.0125, 0.05, 0.01875, 0.071875, 0.021875, 0.021875, 0.015625, 0.046875, 0.05, 0.05625, 0.05625, 0.053125, 0.146875, 0.05625, 0.05625, 0.146875, 0.053125, 0.053125, 0.18125, 0.053125, 0.18125, 0.128125, 0.128125] :
             [0.05625, 0.065625, 0.028125, 0.0125, 0.03125, 0.08125, 0.065625, 0.015625, 0.08125, 0.0125, 0.028125, 0.01875, 0.03125, 0.071875, 0.071875, 0.01875, 0.05625, 0.05, 0.046875, 0.08125, 0.021875, 0.05625, 0.08125, 0.021875, 0.05, 0.046875, 0.015625, 0.05, 0.05, 0.05625, 0.146875, 0.05625, 0.05625, 0.053125, 0.18125, 0.146875, 0.18125, 0.053125, 0.128125, 0.053125, 0.128125, 0.053125];
         if(atlas.tiles.length===36+rows.length) {
-            const rootBias=uniformArray(rows,'float').element(int(tile.sub(36).clamp(0,rows.length-1)));
+            const rootBias=fixedTable(rows,'float').element(int(tile.sub(36).clamp(0,rows.length-1)));
             atlasH=h.add(rootBias.mul(smoothstep(0.,.52,h).oneMinus()).mul(smoothstep(35.,36.,tile)));
         }
     }
@@ -896,6 +905,13 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                 }
             }
             frac = gain.mul(frac).max(1e-6).pow(CU.covPow).mul(CU.ditherGain).clamp(0, 1);
+
+            if (CU.look.covLine > 0) {
+                const px = THREE.screenSize.y.mul(0.5).mul(THREE.cameraProjectionMatrix.element(1).y).div(THREE.positionView.z.negate().max(1e-3));
+                let line = CU.covLine;
+                if (man.style === 'human_brows' && man.brow2?.shape === 'soft_arch' && !opts.uvAtlas) line = line.mul(mix(float(1), float(0.83), CU.browPortrait)).mul(CU.browSilver.mul(0.09).oneMinus());
+                frac = mix(cov.mul(line).clamp(0, 1), frac, smoothstep(900.0, 2600.0, px));
+            }
         }
 
         if (CU.look.lockShade > 0) {
@@ -914,7 +930,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const perRow = byRow ? Math.max(1, Math.round(atlas.tiles.length / nRows)) : 1;
 
         const rowsV5 = v5 && byRow && Array.isArray(atlas.tile_rows) && atlas.tile_rows.length
-            ? uniformArray(Array.from({ length: SLOTS }, (_, i) => Number(atlas.tile_rows[Math.min(i, atlas.tile_rows.length - 1)]) || 0), 'float')
+            ? fixedTable(Array.from({ length: SLOTS }, (_, i) => Number(atlas.tile_rows[Math.min(i, atlas.tile_rows.length - 1)]) || 0), 'float')
             : null;
         const row = rowsV5 ? rowsV5.element(int(tile.clamp(0, SLOTS - 1))).clamp(0, nRows - 1)
             : byRow ? tile.div(perRow).floor().clamp(0, nRows - 1) : float(0);
@@ -928,7 +944,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const rMax = max(rx, ry).max(1e-6), rMin = THREE.min(rx, ry).max(1e-6);
         const aniso = Math.max(1, covTex.anisotropy || 1);
         const lod = rMax.div(rMax.div(rMin).clamp(1.0, aniso)).log2().add(bias).clamp(0, nMips - 1);
-        const clipArr = uniformArray(table.flat().map(Number), 'float');
+        const clipArr = fixedTable(table.flat().map(Number), 'float');
         const per = nRows * nBands;
         const l0 = lod.floor();
         const l1 = l0.add(1).min(nMips - 1);
@@ -1853,7 +1869,8 @@ export const HAIR_COMMON = {
 
     aoTake: 0.5, aoTakeTip: 0.5, aoTakeFar: 0.5, aoHostLo: 0.001, aoHostHi: 0.002, aoTipGap: 0.0, aoDepth: 0.6,
     hairTrans: 0.8, hairTransPow: 0.5, msFill: 0.7, msPow: 1.0, lightLo: 0.1, lightHi: 0.5, clampHue: 1.0,
-    covSamples: 2.0,
+    covSamples: 4.0,
+
 };
 export const HAIR_LOOKS = {
 
@@ -2546,6 +2563,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
                 Vv[2 * q] = vx; Vv[2 * q + 1] = vy;
             }
             ctl.whipHas = true;
+            if (ctl.whipOver > 1) sp /= ctl.whipOver;
 
             const xw = sp > (opts.whip.cut ?? 0.08) ? 0 : Math.min(1, Math.max(0, (sp - whipPx[0]) / Math.max(whipPx[1] - whipPx[0], 1e-6))), now = xw * xw * (3 - 2 * xw);
 
@@ -2738,7 +2756,7 @@ export function shellMaterial(base, shell, pack, U, CU, spec, uvPerTile, opts = 
     const rMax = max(rx, ry).max(1e-6), rMin = THREE.min(rx, ry).max(1e-6);
     const aniso = Math.max(1, shell.anisotropy || 1);
     const lod = rMax.div(rMax.div(rMin).clamp(1.0, aniso)).log2().clamp(0, clip.length - 1);
-    const clipArr = uniformArray(clip.map(Number), 'float');
+    const clipArr = fixedTable(clip.map(Number), 'float');
     const l0 = lod.floor();
     const thr = mix(clipArr.element(int(l0)), clipArr.element(int(l0.add(1).min(clip.length - 1))), lod.sub(l0)).max(0.02);
     let alpha = tl.a.mul(float(CU.look.cut ?? 0.34).div(thr))
@@ -2917,7 +2935,12 @@ export function scalpLayer(m, pack, CU, opts = {}) {
 
     let rootK = CU.rootDark, coverK = null;
     if (Number(CU.look.greyOwn) > 0) {
-        const gP = greyShare(CU, uv());
+        let gP = greyShare(CU, uv());
+
+        if (opts.edge) {
+            const th = float(0.36).sub(gP.sub(0.5).mul(0.46));
+            gP = mix(THREE.smoothstep(th.sub(0.07), th.add(0.07), p.g), gP, THREE.smoothstep(0.82, 0.94, p.r));
+        }
         hair = mix(hair, greyMass(hair, gP, CU.greyDeep), THREE.step(1e-4, CU.grey));
         rootK = mix(rootK, rootK.max(0.95), gP);
         coverK = float(1).sub(gP.max(1e-5).pow(CU.greyDeep).mul(0.6).mul(THREE.step(1e-4, CU.grey)));
@@ -2927,7 +2950,17 @@ export function scalpLayer(m, pack, CU, opts = {}) {
 
     if (opts.value !== undefined || opts.sat !== undefined) {
         const lum = strands.dot(vec3(0.2126, 0.7152, 0.0722));
-        strands = mix(vec3(lum), strands, opts.sat ?? 1.0).mul(opts.value ?? 1.0);
+
+        const pale = opts.grown === true ? mix(float(0.65), float(0.95), THREE.smoothstep(0.18, 0.36, hair.dot(vec3(0.2126, 0.7152, 0.0722)))) : float(1);
+        strands = mix(vec3(lum), strands, float(opts.sat ?? 1.0).mul(pale)).mul(opts.value ?? 1.0);
+    }
+
+    let edgeGloss = null;
+    if (opts.edge) {
+        const fair = THREE.smoothstep(0.012, 0.038, hair.dot(vec3(0.2126, 0.7152, 0.0722))), own = mix(float(0.28), float(1), fair);
+        edgeGloss = mix(float(0.3), float(1), fair);
+        const pale = Number(CU.look.greyOwn) > 0 ? mix(float(1), float(opts.edge), greyShare(CU, uv()).mul(THREE.step(1e-4, CU.grey))) : float(1);
+        strands = strands.mul(mix(own.mul(pale), float(1), THREE.smoothstep(0.95, 1.0, p.r)));
     }
 
     let cover = p.r.mul(opts.strength ?? 1.0).mul(mix(float(0.92), float(1.0), p.g));
@@ -3046,6 +3079,8 @@ export function scalpLayer(m, pack, CU, opts = {}) {
         if (opts.rows) cv = cover.clamp(0, 1);
         else if (CU.look.greyZones?.isTexture) cv = cv.mul(float(1).sub(thinShare(CU, uv()).mul(1.30).min(0.95)));
         const rH = float(opts.rough).sub(p.g.sub(0.5).mul(opts.roughVar ?? 0.15)).clamp(0.05, 1.0);
+
+        if (edgeGloss && m.specularIntensityNode) m.specularIntensityNode = m.specularIntensityNode.mul(mix(float(1), edgeGloss, cv));
         if (m.roughnessNode) m.roughnessNode = mix(m.roughnessNode, rH, cv);
         else m.roughnessNode = mix(float(m.roughness ?? 0.5), rH, cv);
         if (m.skin) {
@@ -3939,6 +3974,7 @@ export async function attachCoat(api, coatGltf, opts = {}) {
         lodUpdate: (renderer, camera, mesh) => lod.update(renderer, camera, mesh),
         force(cut) { lod.force = cut; lod.frame = -1; },
         look(l = {}) { CU.set(l); },
+        shownEvery(n) { lod.whipOver = n; },
 
         get aoMaterial() { return lod.aoMaterial; },
         set aoMaterial(v) { lod.aoMaterial = v !== false; },

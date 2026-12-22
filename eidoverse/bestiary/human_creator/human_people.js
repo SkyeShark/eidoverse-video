@@ -88,8 +88,8 @@ export function randomPerson(seed = 1, given = {}) {
 
     const q = rng((seed | 0) ^ 0x3C6EF372), n2 = (m, sd, lo, hi) => Math.round(100 * clamp(m + sd * normal(q), lo, hi)) / 100;
     person.brows = sex === 'F'
-        ? { shape: draw(q, { soft_arch: 30, high_arch: 20, rounded: 16, fine_high: 16, straight: 10, upswept: 8 }), thickness: n2(0.82, 0.10, 0.64, 1.08), density: n2(0.95, 0.13, 0.6, 1.25), height: n2(1.1, 0.7, -0.4, 2.6), arch: n2(1.08, 0.16, 0.7, 1.5) }
-        : { shape: draw(q, { soft_arch: 36, straight: 30, low_heavy: 20, rounded: 8, upswept: 6 }), thickness: n2(1.08, 0.13, 0.8, 1.4), density: n2(1.05, 0.16, 0.65, 1.45), height: n2(-0.4, 0.6, -1.8, 0.8), arch: n2(0.9, 0.15, 0.55, 1.25) };
+        ? { shape: draw(q, { soft_arch: 30, high_arch: 20, rounded: 16, fine_high: 16, straight: 10, upswept: 8 }), thickness: n2(0.74, 0.10, 0.56, 1.0), density: n2(0.88, 0.13, 0.55, 1.2), height: n2(1.1, 0.7, -0.4, 2.6), arch: n2(1.08, 0.16, 0.7, 1.5) }
+        : { shape: draw(q, { soft_arch: 36, straight: 30, low_heavy: 20, rounded: 8, upswept: 6 }), thickness: n2(0.80, 0.12, 0.58, 1.15), density: n2(0.92, 0.16, 0.55, 1.35), height: n2(-0.4, 0.6, -1.8, 0.8), arch: n2(0.9, 0.15, 0.55, 1.25) };
     if (sex === 'F') {
         const lips = draw(q, age < 65 ? { natural: 60, nude: 14, rose: 15, coral: 4, red: 3, berry: 4 } : { natural: 74, nude: 8, rose: 13, coral: 3, red: 2 });
         if (lips !== 'natural') person.lips = lips;

@@ -17,7 +17,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
     const tmp = new THREE.Vector3(), q = new THREE.Quaternion();
     const acc = {};
     for (const nm of Object.keys(J)) acc[nm] = { r: new THREE.Vector3(), t: new THREE.Vector3() };
-    let last = {}, jawOff = false;
+    let last = {}, jawOff = false, glanceBound = false;
 
     const GD = face.gaze_deg || null;
     const gaze = GD ? { get out() { return GD.out || 25; }, get up() { return GD.up || 22; }, get down() { return GD.down || 25; } } : null;
@@ -59,10 +59,11 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
             }
 
             if (coupleLids && vrm.lookAt && gaze) {
-                const yaw = vrm.lookAt.yaw || 0, pitch = vrm.lookAt.pitch || 0;
+                const yaw = vrm.lookAt.yaw || 0, pitch = vrm.lookAt.pitch || 0, own = vrm.scene.userData.glance;
+                if (own) { if (!glanceBound) glanceBound = bindGlance(vrm); vrm.lookAt.yaw = yaw; }
                 const add = (k, x) => { if (x > 0 && controls[k]) w[k] = (w[k] || 0) + Math.min(1, x); };
                 const hit=focusPoint(yaw,pitch);
-                const [[xL,yL],[xR,yR]]=hit || [[yaw,pitch],[yaw,pitch]];
+                const [[xL,yL],[xR,yR]]=hit || (own ? [[yaw+own[0],pitch+own[1]],[yaw+own[0],pitch+own[1]]] : [[yaw,pitch],[yaw,pitch]]);
                 add('eyeLookUpLeft', -yL/gaze.up); add('eyeLookUpRight', -yR/gaze.up);
                 add('eyeLookDownLeft', yL/gaze.down); add('eyeLookDownRight', yR/gaze.down);
                 add('eyeLookOutLeft', xL/gaze.out); add('eyeLookInRight', xR/gaze.out);
@@ -115,6 +116,9 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                     w[blink]=close*Math.max(0,1-over/open-.115*d);
                 }
             }
+
+            const asked = vrm.scene.userData.smileLift, own = 0.6 * Math.min(1, Math.max(0, Math.min(w.mouthSmileLeft || 0, w.mouthSmileRight || 0))), liftNow = asked > 0 ? asked : own;
+            const held = Math.min(1, Math.max(0, liftNow)); if (held) for (const S of ['Left', 'Right']) if (w[`mouthSmile${S}`]) w[`mouthSmile${S}`] *= 1 - 0.38 * held;
             for (const a of Object.values(acc)) { a.r.set(0, 0, 0); a.t.set(0, 0, 0); }
 
             const lowerRate=(amount,turn,shut)=>{
@@ -154,7 +158,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 }
             }
 
-            const smile=vrm.scene.userData.smileLift;
+            const smile=liftNow;
             if(Number.isFinite(smile) && smile>0 && w.mouthUpperUp>0) {
                 const f=Math.min(1,smile)*Math.min(1,w.mouthUpperUp);
                 const q=Math.max(0,Math.min(1,((w.jawOpen||0)-.08)/.16));
@@ -243,7 +247,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                         o.morphTargetInfluences[faceDict.lipRelease]=opening*corner;
                     }
                 }
-                const w=vrm.scene.userData.smileLift;
+                const w=liftNow;
                 const alpha=Number.isFinite(w)?Math.min(1,Math.max(0,w)):0;
                 const t=Math.max(-.08,Math.min(.08,acc.jaw?.r.x||0));
                 const dict=o.morphTargetDictionary, weights=o.morphTargetInfluences;
@@ -262,7 +266,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 }
             }
             for (const [nm, o, x, keepFold, pocket, useBlinkContact] of corr) {
-                let v = Math.min(1, Math.max(0, w[nm] || 0)), vm = v;
+                let v = Math.min(1, Math.max(0, w[nm] || 0)), vm = v; if (held && nm.startsWith('mouthSmile')) vm = v *= 1 - held;
 
                 const e = EYES[nm], a = e ? acc[e.upper] : null;
                 if(keepFold){
@@ -398,6 +402,12 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
     };
 }
 
+function bindGlance(vrm) {
+    const ap = vrm.lookAt?.applier, base = ap && !Object.prototype.hasOwnProperty.call(ap, 'applyYawPitch') ? ap : Object.getPrototypeOf(ap), run = base.applyYawPitch, state = vrm.scene.userData;
+    const own = function (yaw, pitch) { const g = state.glance; return run.call(this, yaw + (g ? g[0] : 0), pitch + (g ? g[1] : 0)); };
+    if (base === ap) ap.applyYawPitch = own; else Object.defineProperty(base, 'applyYawPitch', { value: own, configurable: true, writable: true });
+    return true;
+}
 function pointOfRegard168(vrm, gaze) {
     const {Vector3,Quaternion,Euler,MathUtils}=globalThis.THREE;
     const hum=vrm.humanoid, state=vrm.scene.userData, la=vrm.lookAt;
@@ -445,7 +455,8 @@ function pointOfRegard168(vrm, gaze) {
             ray.copy(t).sub(raw.position);
             const az=Math.atan2(ray.x,ray.z)/D;
             const el=Math.atan2(-ray.y,Math.hypot(ray.x,ray.z))/D;
-            return [map(mix(yaw,az),limits[i]),map(mix(pitch,el),limits[2])];
+            const g=state.glance;
+            return [map(mix(yaw,az)+(g ? g[0] : 0),limits[i]),map(mix(pitch,el)+(g ? g[1] : 0),limits[2])];
         });
         state.focusAngles=solve;
         la.applier=driver;

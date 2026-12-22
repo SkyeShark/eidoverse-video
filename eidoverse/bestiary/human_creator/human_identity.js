@@ -187,6 +187,7 @@ function hats(P) {
     for (const k of LEVEL3) H[k] = three(P[k] ?? 0.5);
     return H;
 }
+import { EXPRESS_NAMES, fitExpressions, carryHairs } from './human_express.js';
 import { buildOf } from './human_build.js';
 export class BodyBasis {
     constructor(json, bytes) {
@@ -2759,6 +2760,7 @@ function fitLining178(st) {
     const names=['smileLift','smileJaw','smileJaw2','smileLiftWide','smileJawWide','smileJaw2Wide','smileArch'];
     const shelf=head.n===11381 && r.n===642;
     if (shelf) names.push('lowerShelfDepth','lowerShelfArc');
+    names.push(...EXPRESS_NAMES);
     if (!r.smileLayers) {
         if(g.morphAttributes.position?.length || g.morphAttributes.normal?.length || g.morphAttributes.color)
             throw Error('Unexpected existing mouth targets');
@@ -2779,6 +2781,7 @@ function fitLining178(st) {
     const texs=morphTextures(r,g).map(tex=>({tex,lay:morphLayout(tex,g,mn,r.smileLayers)}));
     fitSmile178(st,r);
     if (shelf) fitShelf562(r);
+    fitExpressions(st, r);
     for(const {tex,lay} of texs){
         if(!lay)throw Error('Unknown lining texture layout');
         const data=tex.image.data;
@@ -2900,7 +2903,7 @@ function blinkTargets(st, fev) {
                 g.morphAttributes.color || !Array.isArray(mesh.morphTargetInfluences) ||
                 mesh.morphTargetInfluences.length!==mp.length) throw Error('Unexpected morph layout for temporal arc');
         st.rimMorph=[];
-        for(const key of ['arcLeft','arcRight','smileLift','smileJaw','smileJaw2','smileLiftWide','smileJawWide','smileJaw2Wide','cheekRiseLeft','cheekRiseRight','medialLeft','medialRight','sealLeft','sealRight','lipRelease','smileArch','rollLeft','rollRight','supportLeft','supportRight','liningLeft','liningRight','tuckLeft','tuckRight','drapeLeft','drapeRight','lidFacingLeft','lidFacingRight','unfoldLeft','unfoldRight','temporalLeft','temporalRight','innerFoldLeft','innerFoldRight','edgeSealLeft','edgeSealRight','foldReserveLeft','foldReserveRight','innerSlideLeft','innerSlideRight','cornerGlideLeft','cornerGlideRight','cornerCloseLeft','cornerCloseRight','cheekPuff']){
+        for(const key of ['arcLeft','arcRight','smileLift','smileJaw','smileJaw2','smileLiftWide','smileJawWide','smileJaw2Wide','cheekRiseLeft','cheekRiseRight','medialLeft','medialRight','sealLeft','sealRight','lipRelease','smileArch','rollLeft','rollRight','supportLeft','supportRight','liningLeft','liningRight','tuckLeft','tuckRight','drapeLeft','drapeRight','lidFacingLeft','lidFacingRight','unfoldLeft','unfoldRight','temporalLeft','temporalRight','innerFoldLeft','innerFoldRight','edgeSealLeft','edgeSealRight','foldReserveLeft','foldReserveRight','innerSlideLeft','innerSlideRight','cornerGlideLeft','cornerGlideRight','cornerCloseLeft','cornerCloseRight','cheekPuff',...EXPRESS_NAMES]){
             if(key in dict)throw Error('Arc already bound');
             const i=dict[key]=mp.length;
             for(const targets of [mp,mn]){
@@ -2918,7 +2921,7 @@ function blinkTargets(st, fev) {
             if(!Array.isArray(w) || (w.length!==mp.length && w.length!==mp.length-st.rimMorph.length))
                 throw Error('Mismatched influence count on head pass');
             while(w.length<mp.length) w.push(0);
-            Object.assign(o.morphTargetDictionary,{arcLeft:dict.arcLeft,arcRight:dict.arcRight,smileLift:dict.smileLift,smileJaw:dict.smileJaw,smileJaw2:dict.smileJaw2,smileLiftWide:dict.smileLiftWide,smileJawWide:dict.smileJawWide,smileJaw2Wide:dict.smileJaw2Wide,cheekRiseLeft:dict.cheekRiseLeft,cheekRiseRight:dict.cheekRiseRight,medialLeft:dict.medialLeft,medialRight:dict.medialRight,sealLeft:dict.sealLeft,sealRight:dict.sealRight,lipRelease:dict.lipRelease,smileArch:dict.smileArch,rollLeft:dict.rollLeft,rollRight:dict.rollRight,supportLeft:dict.supportLeft,supportRight:dict.supportRight,liningLeft:dict.liningLeft,liningRight:dict.liningRight,tuckLeft:dict.tuckLeft,tuckRight:dict.tuckRight,drapeLeft:dict.drapeLeft,drapeRight:dict.drapeRight,lidFacingLeft:dict.lidFacingLeft,lidFacingRight:dict.lidFacingRight,unfoldLeft:dict.unfoldLeft,unfoldRight:dict.unfoldRight,temporalLeft:dict.temporalLeft,temporalRight:dict.temporalRight,innerFoldLeft:dict.innerFoldLeft,innerFoldRight:dict.innerFoldRight,edgeSealLeft:dict.edgeSealLeft,edgeSealRight:dict.edgeSealRight,foldReserveLeft:dict.foldReserveLeft,foldReserveRight:dict.foldReserveRight,innerSlideLeft:dict.innerSlideLeft,innerSlideRight:dict.innerSlideRight,cornerGlideLeft:dict.cornerGlideLeft,cornerGlideRight:dict.cornerGlideRight,cornerCloseLeft:dict.cornerCloseLeft,cornerCloseRight:dict.cornerCloseRight,cheekPuff:dict.cheekPuff});
+            Object.assign(o.morphTargetDictionary,{arcLeft:dict.arcLeft,arcRight:dict.arcRight,smileLift:dict.smileLift,smileJaw:dict.smileJaw,smileJaw2:dict.smileJaw2,smileLiftWide:dict.smileLiftWide,smileJawWide:dict.smileJawWide,smileJaw2Wide:dict.smileJaw2Wide,cheekRiseLeft:dict.cheekRiseLeft,cheekRiseRight:dict.cheekRiseRight,medialLeft:dict.medialLeft,medialRight:dict.medialRight,sealLeft:dict.sealLeft,sealRight:dict.sealRight,lipRelease:dict.lipRelease,smileArch:dict.smileArch,rollLeft:dict.rollLeft,rollRight:dict.rollRight,supportLeft:dict.supportLeft,supportRight:dict.supportRight,liningLeft:dict.liningLeft,liningRight:dict.liningRight,tuckLeft:dict.tuckLeft,tuckRight:dict.tuckRight,drapeLeft:dict.drapeLeft,drapeRight:dict.drapeRight,lidFacingLeft:dict.lidFacingLeft,lidFacingRight:dict.lidFacingRight,unfoldLeft:dict.unfoldLeft,unfoldRight:dict.unfoldRight,temporalLeft:dict.temporalLeft,temporalRight:dict.temporalRight,innerFoldLeft:dict.innerFoldLeft,innerFoldRight:dict.innerFoldRight,edgeSealLeft:dict.edgeSealLeft,edgeSealRight:dict.edgeSealRight,foldReserveLeft:dict.foldReserveLeft,foldReserveRight:dict.foldReserveRight,innerSlideLeft:dict.innerSlideLeft,innerSlideRight:dict.innerSlideRight,cornerGlideLeft:dict.cornerGlideLeft,cornerGlideRight:dict.cornerGlideRight,cornerCloseLeft:dict.cornerCloseLeft,cornerCloseRight:dict.cornerCloseRight,cheekPuff:dict.cheekPuff,...Object.fromEntries(EXPRESS_NAMES.map((k)=>[k,dict[k]]))});
             draws++;
         });
         console.log('[arc] registered arc on head draws',draws);
@@ -2973,6 +2976,13 @@ function blinkTargets(st, fev) {
         const [left,right]=st.rimMorph.map(i=>mp[i].array);
         fitSmile178(st,head);
         fitCheek188(st,head);
+        if (st.lids) {
+            const fit = () => fitExpressions(st, head, { surfaceNormals, turnInto, wid: st.lids.L.wid, nw: st.lids.L.nw }); fit();
+            if (st.api) {
+                st.api.carryHairs = () => carryHairs(st, st.api.faceHair?.brows?.meshes, morphTextures);
+                st.api.refitExpressions = () => { fit(); const r = st.recOf('mouth_lining'); if (r?.geo.morphAttributes.position) fitExpressions(st, r); st.api.carryHairs(); };
+            }
+        }
         fitPuff(st, head); fitTongue(st, head); keepInside(st, head);
         lipRelease239(st,head);
         fitLining178(st);

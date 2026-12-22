@@ -16,7 +16,7 @@ deno run --allow-read eidoverse/bestiary/human_creator/check_assets.js
 python eido.py render eidoverse/bestiary/human_creator/people.json --at 1.0
 ```
 
-[people.js](people.js) puts four strangers side by side; change `SEEDS` for others.
+[people.js](people.js) is a group portrait of four strangers; change `SEEDS` for others.
 [portrait.json](portrait.json) is the smile study of the previous version and still runs.
 
 ## Make a person
@@ -84,6 +84,19 @@ The creator makes adults. An age under 18 is refused with an error.
 
 ## Expressions
 
+```js
+h.express('laugh', { amount: 0.8, for: 2 });     // comes, stays two seconds, goes
+h.express({ browOuterUpLeft: 0.8 }, { for: 1 }); // or any mix of face controls
+h.express(null);                                 // back to rest
+```
+
+By name: `smile`, `grin`, `laugh`, `angry`, `sad`, `surprised`, `afraid`, `disgust`, `doubt`, `wink`, `kiss`. `in` and `out` are the
+seconds to come and go; every face does it a little unevenly, in its own way.
+
+At full strength a face moves about as far as people's do: a smile takes the corners of the mouth some 10 mm out, up and back
+(measured mean: 9), raised brows go up 6 mm, a frown brings them down by 5, each as a soft field over that person's own face,
+with folds and lines.
+
 All 52 face controls that phones and capture tools send (ARKit's names), next to VRM's presets (`happy`, `angry`, `sad`,
 `relaxed`, `surprised`, `blink`, `aa`, `ih`, `ou`, `ee`, `oh`):
 
@@ -95,6 +108,9 @@ face.setValue('jawOpen', 0.4); face.setValue('tongueOut', 1);
 ```
 
 Lids shut fully on every face, and the eyelids follow the gaze.
+
+By themselves they blink, breathe and look about: small jumps of the eyes, now and then a look aside. `idles: { blink: true, glance: false }`
+switches that off; `h.setPerformance({ focusPoint: { offset: [x, y, z], weight: 1 } })` gives them something to look at.
 
 ## Hair
 
@@ -158,7 +174,8 @@ for single strands. On the living person: `h.palette({ hair: { colour: 'red', ti
   were taken out of the quads, no vertex moves, and the inside of the mouth is drawn only behind parted lips.
   `h.setDetail('auto' | 0 | 1 | 2 | 3)` sets it by hand, `detail: false` leaves the levels out.
 - Bodies are plain skin: put your own clothing on them, or an opaque material as the example scene does.
+  `h.underCloth()` smooths chest and navel where cloth lies over them, `h.underCloth(false)` takes that back.
   The outfits and robot hands of the older humans do not fit this version.
-- In harsh back light the ends of light hair can look dry. Without temporal antialiasing the cards show grain.
+- In harsh back light the ends of light hair can look dry. Without temporal antialiasing fine hair ends keep a little grain; ordinary 4x antialiasing is enough for the rest.
 
 See [third-party sources and notices](../THIRD_PARTY.md) for model and measurement credits.

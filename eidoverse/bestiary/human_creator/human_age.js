@@ -351,7 +351,9 @@ export const GAIT = { CLIP: 1.5, SPEED: { M: [[55, 1.43], [65, 1.34], [75, 1.26]
 
     FINGERS: { Proximal: [24, 28, 32, 36], Intermediate: [30, 34, 36, 38], Distal: [12, 14, 15, 16] }, HAND: 0.3, OLD: 6,
 
-    STILL: 0.85 };
+    STILL: 0.85,
+
+    BREATH: { RATE: 14, IN: 0.4, Shoulder: 1.3, upperChest: -0.8, neck: 0.55 } };
 const HAND_BONES = ['Index', 'Middle', 'Ring', 'Little'].flatMap((f) => ['Proximal', 'Intermediate', 'Distal'].map((j) => f + j));
 const YOUNG = new WeakMap();
 
@@ -386,7 +388,16 @@ function shaper(clip, vrm, age) {
     return { was, node, name, swing, hands };
 }
 
-export function restAtAge(clip, vrm, age) { shaper(clip, vrm, age).hands(GAIT.STILL, 1); }
+export function restAtAge(clip, vrm, age) {
+    const { was, node, hands } = shaper(clip, vrm, age), G = GAIT.BREATH, n = Math.max(1, Math.round(clip.duration * G.RATE / 60)); hands(GAIT.STILL, 1);
+
+    const breath = (time) => { const p = (time / clip.duration * n) % 1; return p < G.IN ? S(0, G.IN, p) : 1 - S(G.IN, 1, p); };
+    for (const [bone, x, z] of [['leftShoulder', 0, G.Shoulder], ['rightShoulder', 0, -G.Shoulder], ['upperChest', G.upperChest, 0], ['neck', G.neck, 0]]) {
+        const o = node(bone), t = o ? clip.tracks.find((q) => q.name === `${o.name}.quaternion`) : null; if (!t) continue; const a = was.get(t), b = t.values;
+        for (let i = 0; i < t.times.length; i++) { const h = 0.5 * breath(t.times[i]) * Math.PI / 180, X = Math.sin(h * x), Z = Math.sin(h * z), W = Math.sqrt(Math.max(0, 1 - X * X - Z * Z)), [p, q, r, w] = [a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]];
+            b[4 * i] = w * X + p * W + q * Z; b[4 * i + 1] = q * W - p * Z + r * X; b[4 * i + 2] = w * Z + r * W - q * X; b[4 * i + 3] = w * W - p * X - r * Z; }
+    }
+}
 
 export function walkAtAge(clip, vrm, age, sex = 'F', speed = null) {
     const own = walkSpeedAt(age, sex), v = speed ?? own, beat0 = through(GAIT.BEAT.map((p) => p[0]), GAIT.BEAT.map((p) => p[1]), Math.min(90, Math.max(50, age)));

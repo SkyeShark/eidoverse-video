@@ -1220,7 +1220,7 @@ function rampR(t, r) {
 }
 
 function restPlace(skin, i) {
-  const e = skin.skeleton.boneInverses[i].elements, B = skin.bindMatrixInverse.elements;
+  const e = skin.skeleton.boneInverses[i].elements, B = new globalThis.THREE.Matrix4().copy(skin.bindMatrix).invert().elements;
   const a = e[0], b = e[4], c = e[8], d = e[1], f = e[5], h = e[9], k = e[2], l = e[6], m = e[10];
   const det = a * (f * m - h * l) - b * (d * m - h * k) + c * (d * l - f * k);
   if (!det) return null;
@@ -1968,6 +1968,7 @@ function elbowRemaker(skin, rec, sides) {
   return (V, NP) => {
     const out = [];
     for (const Q of S) {
+      Q.G.k = (Q.k ??= Q.G.k);
       const P = mp[Q.G.k].array, AN = mn[Q.G.k].array;
       P.fill(0); AN.fill(0);
       out.push(Q.G.k);

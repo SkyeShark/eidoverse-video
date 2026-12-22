@@ -2,6 +2,8 @@ const THREE = globalThis.THREE;
 
 import { makeFaceEval } from './human_face_eval.js';
 import { addControls } from './human_controls.js';
+import { lifeOf } from './human_life.js';
+import { underCloth } from './human_suit.js';
 import { letGo } from './gltf_cache.js';
 import { updateBrowFold } from './brow_motion.js';
 import { installHumanDrivers } from './human_drivers.js';
@@ -20,6 +22,7 @@ import { parseShared, fileBytes } from './gltf_cache.js';
 import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf } from './human_look.js';
 import * as FB from './human_brows.js';
 import * as BEARD from './human_beard.js';
+import { installCpu } from './human_cpu.js';
 
 const W = 'work/bestiary';
 
@@ -1075,6 +1078,8 @@ export async function createHuman(opts = {}) {
 
     const vpose = { p: new THREE.Vector3(), r: new THREE.Euler() };
     const tmpM = new THREE.Matrix4(), tmpP = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
+
+    const life = lifeOf(vrm, opts.seed ?? opts.face?.seed ?? 1); life.set(opts.idles === undefined || opts.idles === true ? true : opts.idles?.glance);
     const worldPose = () => {
         group.updateWorldMatrix(true, false);
         group.matrixWorld.decompose(tmpP, tmpQ, tmpS);
@@ -1093,6 +1098,7 @@ export async function createHuman(opts = {}) {
     };
     let visTrack = null;
     let ladder = null;
+    let cpu = null;
     const api = {
 
         group, vrm, gltf, bones, sockets, uniforms: U,
@@ -1182,11 +1188,12 @@ export async function createHuman(opts = {}) {
         set talking(v) { if (spine) spine.talking = v; if (!v) visTrack = null; },
         setTalkEnvelope(fn) { spine?.setTalkEnvelope(fn); return api; },
         get hasJaw() { return true; },
-        idles(o) { return spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; },
+        idles(o) { if (o != null) life.set(o === true ? true : o.glance ?? life.amount); const r = spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; return o == null ? { ...r, glance: life.amount } : r; },
         fly() { console.warn('[Bestiary] human fly(): the human walks (the controller has no flight)'); },
         land() {},
         get flying() { return false; },
         emote(name, dur = 2) { return ctrl?.forceAction(name, dur); },
+        express(what, o) { life.express(what, o, lastT ?? 0); return api; },
         wear(acc, o = {}) { return wear(wearer, acc, o); },
         palette(p = {}) {
             if (p.makeup !== undefined) wearMakeup(p.makeup);
@@ -1247,9 +1254,11 @@ export async function createHuman(opts = {}) {
             return { centre: c, radius: r };
         },
         update(t) {
+            if (cpu?.skip(t)) return;
             const dt = lastT == null ? 1 / 30 : Math.min(0.1, Math.max(1e-4, t - lastT));
             lastT = t;
             U.t.value = t;
+            life.step(t);
             if (ctrl) {
 
                 const wp = worldPose();
@@ -1265,7 +1274,9 @@ export async function createHuman(opts = {}) {
                     ctrl.heading = wp.heading;
                 }
                 const sc = group.scale.clone();
+                cpu?.hold(ctrl);
                 setGroupWorld(new THREE.Matrix4());
+                cpu?.go();
 
                 vscene.position.copy(vpose.p);
                 vscene.rotation.copy(vpose.r);
@@ -1290,7 +1301,9 @@ export async function createHuman(opts = {}) {
                 vpose.p.copy(vscene.position); vpose.r.copy(vscene.rotation);
                 tmpM.compose(vscene.position, vscene.quaternion, sc);
                 vscene.position.set(0, 0, 0); vscene.quaternion.identity();
+                cpu?.hold();
                 setGroupWorld(tmpM);
+                cpu?.settle();
                 const wp2 = worldPose();
                 last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())); last.set = true;
             } else {
@@ -1336,6 +1349,7 @@ export async function createHuman(opts = {}) {
                 U.browHair.value.setRGB(...browUl.nearHair.map((a, i) => a + (browUl.farHair[i] - a) * w));
                 browUl.w = w;
             }
+            cpu?.done(t);
         },
     };
 
@@ -1351,7 +1365,12 @@ export async function createHuman(opts = {}) {
         { gltf, vrm, sex, human, faceEval, mcal, top, robotHand, faceHair, opts, springGrid }, id, o);
 
     apiNow = api;
-    api.setBrows = async (o) => (fb ? fb.setBrows(o) : null);
+
+    let cloth = null;
+    api.underCloth = (on = true) => { if (!cloth && on) { const b = vrm.scene.getObjectByName('skin_BODY'); if (b?.geometry?.index) cloth = underCloth(b, sex); } cloth?.set(on); return api; };
+    const hairsFollow = () => { if (api.carryHairs?.()) faceEval?.rescan?.(); cloth?.again(); };
+    hairsFollow();
+    api.setBrows = async (o) => { const r = fb ? await fb.setBrows(o) : null; hairsFollow(); return r; };
     api.setLashes = async (o) => (fb ? fb.setLashes(o) : null);
     Object.defineProperty(api, 'brows', { get: () => (fb ? fb.brows : null), enumerable: true });
     Object.defineProperty(api, 'lashes', { get: () => (fb ? fb.lashes : null), enumerable: true });
@@ -1364,6 +1383,7 @@ export async function createHuman(opts = {}) {
         api.setIdentity = async (idn, o) => {
             const r = await setId0(idn, o);
             const seated = fb ? fb.reseat() : null;
+            hairsFollow();
             if (seated && r && typeof r === 'object') r.browsSeated = seated;
             if (fb && idn && 'body' in idn && (idn.body == null || 'age' in idn.body)) fb.colour();
 
@@ -1416,6 +1436,7 @@ export async function createHuman(opts = {}) {
     }
 
     ladder = installLadder(api, { vscene, sex, U, opts, report });
+    cpu = installCpu(api, { vscene, opts });
     if (opts.position) group.position.set(opts.position[0], opts.position[1], opts.position[2]);
     if (opts.heading != null) group.rotation.y = opts.heading;
     if (!opts.deferStart) await api.start();

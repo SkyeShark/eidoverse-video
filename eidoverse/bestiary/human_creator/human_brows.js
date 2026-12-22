@@ -180,6 +180,7 @@ export function partLook(part, man, natural, opt, sexNatural = 'dirtyblonde', pe
     const col = partColour(part, natural, opt, personAge);
     Object.assign(L, col.look);
     if(part==='brows' && col.look.covGain==null && L.covGain) L.covGain*=.86;
+    L.covLine = part === 'brows' ? 3.25 : 3.5;
 
     L.scatter = (L.scatter ?? 0.45) * (0.6 + 0.4 * sstep(36, 42, col.lab[0] / FACE_RULE[part].Ls));
     return { look: L, albedo: col.albedo, grey: col.grey, lab: col.lab };

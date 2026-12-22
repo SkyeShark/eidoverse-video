@@ -212,7 +212,8 @@ function footFrame(P, N, V, W, i, o) {
 }
 const plain = (a) => { const n = a.count, r = new Float32Array(3 * n); for (let i = 0; i < n; i++) { r[3 * i] = a.getX(i); r[3 * i + 1] = a.getY(i); r[3 * i + 2] = a.getZ(i); } return r; };
 
-const SMILE = ['smileLift', 'smileJaw', 'smileJaw2', 'smileLiftWide', 'smileJawWide', 'smileJaw2Wide', 'smileArch', 'cheekRiseLeft', 'cheekRiseRight', 'lipRelease', 'cheekPuff'];
+const SMILE = ['smileLift', 'smileJaw', 'smileJaw2', 'smileLiftWide', 'smileJawWide', 'smileJaw2Wide', 'smileArch', 'cheekRiseLeft', 'cheekRiseRight', 'lipRelease', 'cheekPuff',
+    'mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthStretchLeft', 'mouthStretchRight', 'mouthPucker'];
 
 function targetTextures(T, g) {
     const held = T.morphTex || (T.morphTex = []), fn = (g._listeners?.dispose || []).find((f) => f.name === 'disposeTexture');

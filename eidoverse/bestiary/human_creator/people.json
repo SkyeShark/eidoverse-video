@@ -2,7 +2,7 @@
     "width": 1600,
     "height": 900,
     "fps": 30,
-    "duration": 3,
+    "duration": 5,
     "script": "eidoverse/bestiary/human_creator/people.js",
     "outputVideo": "work/bestiary/human_creator_people.mp4",
     "assets": {}

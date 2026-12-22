@@ -596,6 +596,8 @@ export function setAperture(U, vrmScene, cal) {
     if (head) fwd.applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
     if (n.dot(fwd) < 0) n.negate();
     const c = u.clone().add(l).multiplyScalar(0.5).addScaledVector(n, -cal.back);
+
+    c.addScaledVector(across, cl.clone().add(cr).multiplyScalar(0.5).sub(c).dot(across));
     U.mouthC.value.copy(c);
     U.mouthN.value.copy(n);
     U.mouthU.value.copy(across.addScaledVector(n, -across.dot(n)).normalize());
@@ -638,8 +640,26 @@ export function markMouthSock(mesh) {
     const m = new Float32Array(n);
     let k = 0;
     for (let i = 0; i < n; i++) if (sock.has(find(i))) { m[i] = 1.0; k++; }
+    lipsSeen(mesh, lc, m);
     g.setAttribute('mouthSock', new THREE.BufferAttribute(m, 1));
     return k;
+}
+
+const LIP_AO = 0.45;
+function lipsSeen(mesh, lc, m) {
+    const g = mesh.geometry, pos = g.attributes.position, idx = g.index.array, n = pos.count, v = new THREE.Vector3(), P = new Float32Array(3 * n), H = 0.3, NX = 230, NY = 150, Z = new Float32Array(NX * NY), q = new Float32Array(3 * n), near = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).sub(lc).multiplyScalar(1000); P[3 * i] = v.x; P[3 * i + 1] = v.y; P[3 * i + 2] = v.z; near[i] = Math.abs(v.x) < 33 && Math.abs(v.y) < 20 && v.z > -24 ? 1 : 0; }
+    for (const el of [0, -28, 22]) {
+        const c = Math.cos(el * Math.PI / 180), s = Math.sin(el * Math.PI / 180); Z.fill(-1e9);
+        for (let i = 0; i < n; i++) { q[3 * i] = P[3 * i] / H + NX / 2; q[3 * i + 1] = (P[3 * i + 1] * c - P[3 * i + 2] * s) / H + NY / 2; q[3 * i + 2] = P[3 * i + 1] * s + P[3 * i + 2] * c; }
+        for (let t = 0; t < idx.length; t += 3) {
+            const a = idx[t], b = idx[t + 1], d = idx[t + 2]; if (!near[a] && !near[b] && !near[d]) continue;
+            const ax = q[3 * a], ay = q[3 * a + 1], az = q[3 * a + 2], bx = q[3 * b] - ax, by = q[3 * b + 1] - ay, dx = q[3 * d] - ax, dy = q[3 * d + 1] - ay, ar = bx * dy - by * dx; if (Math.abs(ar) < 1e-9) continue;
+            const x0 = Math.max(0, Math.ceil(ax + Math.min(0, bx, dx))), x1 = Math.min(NX - 1, Math.floor(ax + Math.max(0, bx, dx))), y0 = Math.max(0, Math.ceil(ay + Math.min(0, by, dy))), y1 = Math.min(NY - 1, Math.floor(ay + Math.max(0, by, dy)));
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const e = ((x - ax) * dy - (y - ay) * dx) / ar, f = (bx * (y - ay) - by * (x - ax)) / ar; if (e < 0 || f < 0 || e + f > 1) continue; const z = az + (q[3 * b + 2] - az) * e + (q[3 * d + 2] - az) * f; if (z > Z[y * NX + x]) Z[y * NX + x] = z; }
+        }
+        for (let i = 0; i < n; i++) { if (!near[i] || m[i]) continue; const x = Math.round(q[3 * i]), y = Math.round(q[3 * i + 1]); if (x < 0 || y < 0 || x >= NX || y >= NY) continue; if (q[3 * i + 2] > Z[y * NX + x] - 0.45) m[i] = -1.0; }
+    }
 }
 
 export function apertureDirect(U, Lv, enamel=false, radius=0.) {
@@ -2334,6 +2354,11 @@ export function skinMaterial(src, U, lut, opts = {}) {
             }
         }
         aux = vec4(aT.r, float(K.TISSUE_REF / K.TISSUE_MAX), 0.0, 0.0);
+
+        if (lipContact559 && opts.geometry?.attributes?.mouthSock) {
+            const seen = THREE.attribute('mouthSock', 'vec3').x.negate().clamp(0, 1);
+            aux = vec4(aux.x.max(seen.mul(LIP_AO)), aux.yzw);
+        }
         if (lakeHollow) {
 
             const old=lakeOut.mul(lakeHollow).mul(lakePocket.oneMinus()).mul(K.EYE_CORNER.AO);
@@ -2877,7 +2902,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         if (lipCorner) fMel = fMel.mul(mix(float(1.0), float(K.MOUTH.CORNER.mel), lipCorner));
 
         if (opts.geometry?.attributes?.mouthSock) {
-            const sock = (rimWeight ? THREE.attribute('mouthSock',lipContact559?'vec3':'vec2').x : THREE.attribute('mouthSock','float')).mul(U.mouthOn);
+            const sock = (rimWeight ? THREE.attribute('mouthSock',lipContact559?'vec3':'vec2').x : THREE.attribute('mouthSock','float')).max(0.0).mul(U.mouthOn);
             mouthMask = THREE.max(mouthMask, sock);
 
             if (K.MOUTH.WALL_DEEP != null) {
@@ -3068,7 +3093,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
         m.madeUp = made.on;
         const bare = alb;
         alb = byMakeup(m, bare, () => {
-            const k = makeupAt(U, THREE.uv(), madeP, U.skinMaps.meta.landmarks.HEAD), warm = mix(bare, made.blush[0], k.w);
+
+            const k = makeupAt(U, THREE.uv(), madeP, U.skinMaps.meta.landmarks.HEAD), warm = mix(bare, made.blush[0], k.w.mul(bare.dot(THREE.vec3(0.2126, 0.7152, 0.0722)).div(0.40).clamp(0.10, 1.0).pow(0.85)));
             return mix(mix(mix(warm, made.shadow[0], k.x), made.liner[0], k.z), made.liner[0], k.y);
         });
     }
@@ -3449,7 +3475,10 @@ export function eyeMaterial(src, U, side, eyeK) {
             .mul(mix(vec3(1.0), vec3(...K.SCLERA.VESS_TINT), sv.mul(K.SCLERA.VESS)));
     }
     if (U.scleraTint) sclera = sclera.mul(U.scleraTint);
-    const inIris = smoothstep(RL + 0.15, RL - 0.25, length(p.xy)).mul(step(0.0, p.z));
+
+    const rim = length(p.xy), upDown = p.y.div(rim.max(1.0e-3)).pow2();
+    const inIris = smoothstep(float(RL + 0.20).sub(upDown.mul(0.22)), float(RL - 0.55).sub(upDown.mul(0.55)), rim).mul(step(0.0, p.z));
+    sclera = sclera.mul(mix(vec3(1.0), vec3(0.80, 0.85, 0.92), inIris));
 
     const up = float(eyeK.lid_up_mm ?? 4.4), dn = float(eyeK.lid_dn_mm ?? -5.4);
 
