@@ -22,7 +22,10 @@
 //                materials by the extras key (beetle_cuticle.js), its motion the HEXAPOD gait (locomotion.js hexapodMotion): duty 0.65
 //                at the usual walk (§6.4: 0.6-0.75); the stride 17 mm at life (0.17 authored), the step rate 1-3 Hz (fMin, fMax); the
 //                hind and fore pairs' stance centred at 0.65 of it (b10/h11 + g01, h13_legclear); lift 2.4 mm. The VARIANTS built on it
-//                (work/bestiary/beetle/variants, rigged by B10's r01_rig.py): create({ variant }), each its own glb; ice refracts
+//                (work/bestiary/beetle/variants, rigged by B10's r01_rig.py): create({ variant }), each its own glb; ice refracts.
+//                THE DEFAULT IS HIS LIGHT VERSION (work/bestiary/realtime/stag_beetle: the same animal on the same skeleton,
+//                sockets, materials and channels; fewer triangles, two lighter levels by size (body_lod.js), a ninth of the texture
+//                memory); variant 'cinematic' is the glb he was made from, for a camera closer than a game's
 //   axolotl      (AX12) AXOLOTL_PLAN §9.3, §10, §11's AX12 row: AX11's glb at x4, lifeScale 0.25; body: the SPEC's numbers the motion
 //                reads; gait: species/axolotl_rig.py's WALK (0.08 TL/s, stride 0.18 TL, duty fore 0.36 and hind 0.51 after Gamel
 //                2024, the lateral sequence's phases, lift 2.2 / 2.6 life mm, sway 4 deg, jitter 0.03) and the runtime's own
@@ -30,10 +33,11 @@
 export const SPECIES = {
     octopus: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus', motion: 'radial',
         body: { armR0: 0.026, armTipR: 0.0011 } },
-    stag_beetle: { path: 'work/bestiary/beetle/out_b58/stag_beetle_rig.glb', asset: 'stag_beetle', motion: 'hexapod',
+    stag_beetle: { path: 'work/bestiary/realtime/stag_beetle/out/stag_beetle_light.glb', asset: 'stag_beetle', motion: 'hexapod',
         materials: 'beetle', lifeScale: 0.1,
         gait: { duty: 0.65, stride: 0.17, fMin: 1.0, fMax: 3.0, lift: 0.024, center: { f: 0.65, h: 0.65 } },
         variants: {
+            cinematic: { path: 'work/bestiary/beetle/out_b58/stag_beetle_rig.glb', asset: 'stag_beetle_cinematic' },
             crystal: { path: 'work/bestiary/beetle/variants/crystal/out/crystal_r3/stag_beetle_crystal_rig.glb',
                 asset: 'stag_beetle_crystal' },
             ice: { path: 'work/bestiary/beetle/variants/crystal/out/ice_clear_r3/stag_beetle_crystal_rig.glb',

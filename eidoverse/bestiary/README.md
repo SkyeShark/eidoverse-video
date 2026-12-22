@@ -31,16 +31,18 @@ own entry point: the existing `Bestiary.create` characters and outfit API below 
 
 ## Animals in progress
 
-[Pictures and first models of the next animals](../../work/bestiary/animals_in_progress/README.md): a Mexican redknee
-tarantula with its bristles, a honey bee with its fur, the wings of a monarch butterfly and of a luna moth, and pictures
-of a grey wolf, a red deer stag, a horse and new cyborg limbs. They are work in progress and not loadable through
-`Bestiary.create` yet.
+[Pictures and first models of the next animals](../../work/bestiary/animals_in_progress/README.md). A Mexican redknee
+tarantula in her bristles and a honey bee in its fur load through `Bestiary.create` already, and so does a cyborg foreleg
+that a four-legged animal can wear. **WIP model files**, as they stand today, are in the same folder: grey wolf, brown bear,
+tabby cat, llama, desert bighorn, horse, red deer, African elephant, tiger shark, red-tailed hawk, monarch, luna and yucca
+moth, a cyborg forearm with hand and a cyborg lower leg. Every one of them has `_WIP` in its name and will still change.
 
 ## What works today
 
 | Kind | What loads | How |
 |---|---|---|
-| Creatures | octopus; stag beetle with four variants (crystal, ice, cyborg, cyborg + crystal); axolotl | `Bestiary.create({ species, variant })` |
+| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; Mexican redknee tarantula; honey bee | `Bestiary.create({ species, variant })` |
+| Cyborg parts on an animal | a foreleg with a paw (drawn for the wolf and the axolotl), a mechanical tentacle, an eye implant | `Bestiary.create({ species: 'axolotl', cyborg: { parts: [{ kind: 'mech_leg', chain: 'leg_fore_L', path: '<the leg>.glb' }] } })` (example in the animals' page above) |
 | Humans | a base woman and a base man (VRM 1.0, 116 joints), four outfits each, robot hands, 15 hair styles | `Bestiary.create({ species: 'human', sex, outfit, hand, hair })` |
 | Accessories | top hat, round glasses, peaked cap, monocle (in the runtime's table); more hats and soft props as files | `creature.wear(await Bestiary.accessory(name[, { path }]))` |
 | Coat | a shaggy fur coat for the octopus | `Bestiary.create({ species: 'octopus', coat: { path } })` |
@@ -55,7 +57,7 @@ of a grey wolf, a red deer stag, a horse and new cyborg limbs. They are work in 
   load, but a NEW cross still needs its part forged offline by the forge, whose inputs are not in the repository; no
   tool yet turns a recipe into a new creature (another creature's limbs, heads or skins on a base, crossbreeds,
   mutants) on its own. `Bestiary.random(seed)` picks from a fixed pool of 48 recipes resolved offline for the octopus.
-- **Only these bases are shipped.** Other creatures named in the code (wolf, deer, hawk, lobster, tarantula and more) are
+- **Only these bases are shipped.** Other creatures named in the code (wolf, deer, hawk, lobster and more) are
   in progress; the first of their files are listed under "Animals in progress" above; `makeCreature` stances without a realistic base fall back to the
   old creator (`Bestiary.fromMakeCreature` says so in its key report).
 - **The forge cannot rebuild the assets from a fresh clone.** Its inputs (downloaded datasets such as GNM and MakeHuman,
@@ -135,7 +137,8 @@ below are under `work/bestiary/`; sizes in MB as shipped.
 | File | Triangles | Textures | MB | Status |
 |---|---:|---|---:|---|
 | `octopus/octopus.glb` (203 joints, colour-change display packs) | 237,880 | 21 (max 2048) | 28.2 | live |
-| `beetle/out_b58/stag_beetle_rig.glb` (104 joints, authored at 10x life size) | 49,568 | 12 (max 2048) | 41.8 | live |
+| `realtime/stag_beetle/out/stag_beetle_light.glb` (the stag beetle by its plain name: the same animal on the same 104 joints, two lighter levels, 3 draw calls; authored at 10x life size) | 19,898 / 6,554 / 2,447 | 6 (max 2048) | 22.4 | live |
+| `beetle/out_b58/stag_beetle_rig.glb` (its heavier version, `variant: 'cinematic'`) | 49,568 | 12 (max 2048) | 41.8 | live |
 | `beetle/variants/crystal/out/crystal_r3/stag_beetle_crystal_rig.glb` (metallic crystal growths) | 57,079 | 26 (max 2048) | 48.0 | live |
 | `beetle/variants/crystal/out/ice_clear_r3/stag_beetle_crystal_rig.glb` (clear ice growths) | 51,855 | 26 (max 2048) | 47.4 | live |
 | `beetle/variants/cyborg_stag_beetle_rig.glb` (cyborg parts, 2 clips) | 85,570 | 24 (max 2048) | 49.5 | live |
@@ -145,6 +148,8 @@ below are under `work/bestiary/`; sizes in MB as shipped.
 | `cyborg_c5b/assembled/octopus.glb` (the octopus prepared for cyborg parts) | 237,880 | 22 (max 2048) | 29.3 | live |
 | `cyborg_c4/eye_implant_lens.glb` | 1,248 | 4 (max 512) | 0.5 | live |
 | `cyborg_c5/mech_tentacle.glb` (37 joints) | 13,513 | 4 (max 1024) | 2.9 | live |
+| `cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_L.glb` (cyborg foreleg with a paw; brings the maps for the three below; 36 joints, two lighter levels) | 11,881 / 5,286 / 1,074 | 3 (max 2048) | 11.7 | live |
+| `.../wolf_sprung_paw_R.glb`, `.../axolotl_sprung_paw_L.glb`, `.../axolotl_sprung_paw_R.glb` | 11,881 and 11,300 | shared | 1.0 each | live |
 | `cyborg_c5b/hose/cyborg_hose_arm7_s3.glb` | 27,482 | 8 (max 256) | 4.3 | live |
 | `runtime_a2/random_pool.json` (the 48 octopus remixes `random()` picks from) | - | - | 0.2 | live |
 

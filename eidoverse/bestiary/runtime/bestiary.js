@@ -70,6 +70,10 @@ import { dressWing, wingUniforms } from './insect_wing.js';
 import { dressVelvet, velvetUniforms } from './velvet_cuticle.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
 import { bodyLevels } from './body_lod.js';
+// where a skinned mesh was a frame ago: three r184 tells the temporal filter twice a travelling creature's step (runtime/true_motion.js)
+import { trueMotionOf } from './true_motion.js';
+// WHAT FOLLOWS IN A CYBORG FORELEG: cords, leaf spring, muscles, sheet and kneecap from the pins' angles (a part's or a file's own record: extras.bestiary.follow)
+import { followersOf, mechForeleg } from './mech_foreleg.js';
 
 // the display weights setDisplay drives (0..1 each; ringFlash: the rings' blue, 0 covered .. 1 exposed). remix.js's
 // mood recipes drive the same keys
@@ -1187,6 +1191,23 @@ async function loadPart(part) {
     return await new globalThis.GLTFLoader().parseAsync(buf, '');
 }
 
+// ONE PAGE FOR MANY PARTS: a part whose material says extras.maps_of: '<another file>' wears that file's maps (a cyborg foreleg of another size, or for the other side: the same charts). The maps are read once and
+// shared by every part that wears them, the file that brings them included
+const PAGES = new Map();
+async function pageFor(mesh, path) {
+    const src = mesh.material, of = src?.userData?.maps_of, key = of ?? path;
+    if (!key) return src;
+    if (!PAGES.has(key)) {
+        PAGES.set(key, of ? loadPart({ path: of }).then((g) => {
+            let m = null;
+            g.scene.traverse((o) => { if (!m && o.isMesh && o.material?.map) m = o.material; });
+            if (!m) throw new Error(`[Bestiary] ${of} carries no page for ${src.name}`);
+            return m;
+        }) : Promise.resolve(src));
+    }
+    return await PAGES.get(key);
+}
+
 function primitiveMeshes(gltf, group) {
     // the creature's meshes by their glTF material's name (the parser's associations: three names a primitive's mesh
     // after its glTF mesh, not its material)
@@ -1297,6 +1318,37 @@ export function rangesOnJoints(mesh, names) {
     return out;
 }
 
+export function pointsPastSeat(mesh, seat, names) {
+    // A PART SEATED IN THE MIDDLE OF A BONE: the host's points that go: those past the seat's plane (its record's centre and normal, metres of the bind) that ride, by more than half, the
+    // joints in `names` (the bone it is seated on and all that hangs from it). One byte a point; null where none is
+    const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ps = g.attributes.position;
+    if (!mesh.isSkinnedMesh || !si || !sw || !g.index) return null;
+    const on = mesh.skeleton.bones.map((b) => names.has(b.name)), out = new Uint8Array(ps.count);
+    const [cx, cy, cz] = seat.centre, [nx, ny, nz] = seat.normal, v = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < ps.count; i++) {
+        let w = 0;
+        for (let q = 0; q < 4; q++) if (on[si.getComponent(i, q)]) w += sw.getComponent(i, q);
+        if (w <= 0.5) continue;
+        v.fromBufferAttribute(ps, i).applyMatrix4(mesh.bindMatrix);
+        if ((v.x - cx) * nx + (v.y - cy) * ny + (v.z - cz) * nz > -5e-4) { out[i] = 1; n++; }
+    }
+    return n ? out : null;
+}
+
+export function rangesOfGone(mesh, gone) {
+    // the triangles all of whose points are gone, as index ranges (dropRanges')
+    const idx = mesh.geometry.index.array, out = [];
+    let a = -1;
+    for (let t = 0; t < idx.length; t += 3) {
+        const hit = gone[idx[t]] && gone[idx[t + 1]] && gone[idx[t + 2]];
+        if (hit && a < 0) a = t;
+        if (!hit && a >= 0) { out.push([a, t - a]); a = -1; }
+    }
+    if (a >= 0) out.push([a, idx.length - a]);
+    return out;
+}
+
 function helperRule(x, name, slotJ) {
     // a host-bind part's HELPER JOINT's rule (bone.userData.helper, as an assembled glb carries it on the node:
     // variants/cyborg_stag_beetle_rig.glb's knee pistons; the hexapod's pistons and constraints.js read it) from the part's
@@ -1340,6 +1392,7 @@ async function mountCyborgParts(api, parts, opts, U) {
     let nMech = 0;
     const later = [];
     const posts = [];                          // (MOUNT: chord-frame parts whose helpers radialMotion does not pose)
+    const follows = [];                        // (parts that bring their own followers: x.follow)
     // every primitive's hidden ranges, gathered from every part and dropped together at the end (dropRanges)
     const drops = new Map();
     const drop = (mesh, range) => {
@@ -1546,7 +1599,8 @@ async function mountCyborgParts(api, parts, opts, U) {
             }
             m.removeFromParent();
             m.bind(new THREE.Skeleton(nb, m.skeleton.boneInverses.map((b) => b.clone())), new THREE.Matrix4());
-            m.material = cyborgMaterial(m.material, cyborgUniforms(U, opts, m.material));
+            const page = await pageFor(m, part.path);
+            m.material = cyborgMaterial(page, cyborgUniforms(U, opts, page));
             mechMaterial = m.material;
             mechByChain.set(rec.name, m.material);
             asPart(m, part.kind);
@@ -1554,8 +1608,34 @@ async function mountCyborgParts(api, parts, opts, U) {
             // the replaced pieces: every host triangle on the slot's joints from its cut (the leg's own pieces and the
             // sleeves on their distal joints: the cyborg beetle's `replaced` list)
             const c0 = Math.max(0, slotJ.indexOf(x.slot?.cut ?? slotJ[0]));
-            const hidden = dropOnJoints(new Set(slotJ.slice(c0)));
-            out.parts.push({ kind: part.kind, chain: rec.name, meshes, helpers: [...made.keys()], hidden });
+            let hidden = 0;
+            if (x.seat) {
+                // SEATED BELOW A JOINT, IN THE MIDDLE OF ITS BONE: the host's skin past the seat's plane goes, in every level of detail (body_lod.js reads geometry.userData.gone); what stays ends inside the
+                // collar, whose soft lip closes on it above the cut
+                const under = new Set(), top = bones.get(x.seat.joint);
+                top?.traverse((o) => { if (o.isBone) under.add(o.name); });
+                for (const mesh of hostPrims) {
+                    const gone = pointsPastSeat(mesh, x.seat, under);
+                    if (gone) {
+                        const old = mesh.geometry.userData.gone;
+                        if (old) for (let i = 0; i < gone.length; i++) gone[i] |= old[i];
+                        mesh.geometry.userData = { ...mesh.geometry.userData, gone };
+                        for (const r of rangesOfGone(mesh, gone)) { drop(mesh, r); hidden += r[1] / 3; }
+                    }
+                }
+            } else hidden = dropOnJoints(new Set(slotJ.slice(c0)));
+            // the part's own lighter levels, read by its own file's reader (the host's would take the numbers for its own lists)
+            const lod = m.geometry.userData?.bestiary_levels?.length && opts.bodyLod !== false ? await bodyLevels(pg, { traverse: (f) => f(m) }, opts.bodyLod || {}) : null;
+            if (lod) m.geometry.userData = { ...m.geometry.userData, bestiary_levels: undefined };
+            const follow = x.follow ? mechForeleg(m, x.follow) : null;
+            if (follow) follows.push(follow);
+            // HOW A STEP SOLVER HOLDS THIS LEG (x.ik: its own hand, soles and stops) takes the place of the limb's own in the chain's record, before the motion reads it
+            const chainRec = (gltf.userData?.bestiary?.chains || []).find((c) => c.name === rec.name);
+            if (x.ik && chainRec) {
+                const was = chainRec.ik?.paw || {};
+                chainRec.ik = { ...(chainRec.ik || {}), ...x.ik, paw: { ...(was.blade ? { blade: was.blade } : {}), ...(was.curves ? { curves: was.curves } : {}), ...(was.gain ? { gain: was.gain } : {}), ...x.ik.paw } };
+            }
+            out.parts.push({ kind: part.kind, chain: rec.name, meshes, helpers: [...made.keys()], hidden, lod, follow });
         } else if (part.kind === 'hose' || part.kind === 'feed') {
             // (C3d: the feed's cables and hardware mount as the hose's: ONE cable system, runtime/cyborg_cable.js)
             later.push({ part, meshes, pg });
@@ -1613,6 +1693,10 @@ async function mountCyborgParts(api, parts, opts, U) {
     }
     // MOUNT: the helpers of the chord-frame parts radialMotion does not pose, after the host's motion (helperPass)
     if (posts.length) out.post = helperPass(posts);
+    if (follows.length) {
+        const pass = out.post;
+        out.post = (t) => { if (pass) pass(t); for (const f of follows) f.update(); };
+    }
     // (MOUNT: the joint budget, CROSSBREED §4.6's 256 per creature, said where the parts pass it: each C5 adds 20 helpers, so
     // two on the octopus's 203 make 243 and a third 263; merging helpers is the JOINTS gap's, REMIX_LIBRARY §7 rank 5)
     if (bones.size > 256) {
@@ -2275,6 +2359,10 @@ export async function create(opts = {}) {
             U.beetle[k] = U[k];
         }
     }
+    // a file whose cyborg material wears another file's page (pageFor)
+    const lent = [];
+    group.traverse((o) => { if (o.isMesh && o.material?.userData?.maps_of) lent.push(o); });
+    for (const o of lent) o.material = await pageFor(o, null);
     const bones = new Map(), sockets = {};
     group.traverse((o) => {
         if (o.isBone) bones.set(o.name, o);
@@ -2578,9 +2666,18 @@ export async function create(opts = {}) {
         const inner = api.update;
         api.update = (t) => { inner(t); asm(t); };
     }
+    // the followers of a leg that is part of this very file (one written into the creature, or the leg alone): after its motion too
+    const own_ = followersOf(gltf, group);
+    if (own_.length) {
+        const inner = api.update;
+        api.follow = own_;
+        api.update = (t) => { inner(t); for (const f of own_) f.update(); };
+    }
     // (A1) THE SPINE (runtime/spine.js): the one contract over the creature's own motion (its update wrapped; nothing runs until a
     // call is made, so a scene that never calls it renders what it did)
     attachSpine(api, { gltf, sp, opts, bones, sockets, group, locomotion: loco });
+    // THE MOTION A WALKER LEAVES IN THE PICTURE is its own again: body, coat and mounted parts (true_motion.js). opts.trueMotion false: as three writes it, twice the step
+    if (opts.trueMotion !== false) trueMotionOf(group);
     if (opts.auto !== false) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(api.update);
     api.update(0);
     return api;

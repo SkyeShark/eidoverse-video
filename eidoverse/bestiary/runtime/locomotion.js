@@ -1035,6 +1035,8 @@ export function slotInit(solvers, L, c, js, ctx) {
         L.contact = bones.get(ik.contact) || js[n - 1];
         L.toe = { plantigrade: G.toe, digitigrade: -0.5 * G.toe, paw: -0.5 * G.toe, mech: 0 }[L.anatomy] ?? 0;
         solvers.limbInit(L);
+        // A HAND THAT ROLLS OVER ITS TOES, opt-in by the record: ik.paw (pawInit, below)
+        if (ik.paw) solvers.pawInit(L, ik.paw, bones);
     }
     return L;
 }
@@ -1494,7 +1496,161 @@ export function makeSolvers(ctx) {
         L.offA = L.A0.clone().sub(L.N);                         // the ankle from the contact, root frame
         L.incl0 = L.H0.clone().sub(L.K0).angleTo(L.A0.clone().sub(L.K0));
     }
+    // ---------------------------------------------------------------------------------- paw: the hand (or hind foot) that rolls over its toes
+    // (for any leg that stands on toes) limb() keeps the whole foot one stiff piece under the ankle. In life the pads stay where they landed while the long hand turns over
+    // them, the heel's pad leaves first, the wrist folds in the air. A chain's record asks for it with
+    //   ik.paw = { hand: 'metacarpus_L' (null: the ankle's own joint is the whole hand), toes: [the knuckles' joints], tips: [the joints after them, in the same order; may be empty], pads: [[x, y, z] where each toe
+    //              touches the ground], axes: [[x, y, z] each toe's pin; the body's lateral axis where absent], sole: [[[x, y, z] ...] the places of each toe's tip that come lowest: pad, claw], heel: [[x, y, z] ...]
+    //              those of the hand (all at rest, the root's frame), over: [x, y, z] the line the hand turns over (absent: the middle of the knuckles), ground: the floor's height, kind: 'fore' | 'hind', share: how much of the wrist's fold its upper joint takes (0.544: the machine's 62 of 114 degrees), stops: [most stretched, most folded]
+    //              degrees, blade: { joint, swing degrees } }
+    // THE CURVES (degrees; + turns the lower end backward) are keyed on the leg's own cycle, x 0..1 through the stance and 1..2 through the swing: the hand's pitch in the world, the toes' pitch in the
+    // world, the middle joints' curl; the last two in the air only. They were read off wolves walking (the detailed foreleg's eight poses). ik.paw.curves replaces any of them; ik.paw.gain scales them all.
+    // Everything else follows: the ankle from the hand, the elbow from the ankle; ON THE GROUND each toe's two joints are solved so that its pad does not move at all while the hand turns over it; in the air the
+    // whole foot is held clear of the ground.
+    const PAW = {
+        fore: { hand: [[0, -20], [0.25, -20], [0.5, -4], [0.75, 14], [1, 36], [1.13, 62], [1.32, 84], [1.5, 66], [1.68, 30], [1.86, -14]],
+            toes: [[0, 0], [0.5, 0], [0.96, 0], [1.10, 34], [1.28, 98], [1.46, 88], [1.64, 46], [1.82, 0], [1.93, -5]], curl: [[0, 0], [1, 0], [1.3, 24], [1.5, 26], [1.75, 10], [1.95, 0]] },
+        hind: { hand: [[0, -8], [0.25, -6], [0.5, 4], [0.75, 18], [1, 40], [1.13, 62], [1.32, 74], [1.5, 60], [1.7, 24], [1.88, -6]],
+            toes: [[0, 0], [0.5, 0], [0.96, 0], [1.10, 34], [1.28, 88], [1.46, 82], [1.64, 40], [1.82, 0], [1.93, -5]], curl: [[0, 0], [1, 0], [1.3, 20], [1.5, 20], [1.75, 8], [1.95, 0]] },
+    };
+    function cyclic(keys, duty) {
+        // the keys on the cycle's own clock (0..1), a smooth closed curve through them (each key's slope from its neighbours, never past them)
+        const X = keys.map(([x]) => (x < 1 ? x * duty : duty + (x - 1) * (1 - duty))), Y = keys.map(([, y]) => y * Math.PI / 180), n = X.length;
+        const d = X.map((x, i) => (i + 1 < n ? X[i + 1] - x : 1 - x + X[0])), g = X.map((_, i) => (Y[(i + 1) % n] - Y[i]) / d[i]);
+        const m = X.map((_, i) => { const p = g[(i + n - 1) % n], q = g[i], dp = d[(i + n - 1) % n]; return p * q <= 0 ? 0 : 3 * (dp + d[i]) / ((2 * d[i] + dp) / p + (d[i] + 2 * dp) / q); });
+        return (x) => {
+            x -= Math.floor(x);
+            let i = n - 1;
+            while (i > 0 && X[i] > x) i--;
+            const j = (i + 1) % n, h = d[i], t = (x >= X[i] ? x - X[i] : x + 1 - X[i]) / h, t2 = t * t, t3 = t2 * t;
+            return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * Y[j] + (t3 - t2) * h * m[j];
+        };
+    }
+    const LAT = new V3(1, 0, 0);
+    const ssP = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    function pawInit(L, r, bones) {
+        const need = (n) => { const b = bones.get(n); if (!b) throw new Error(`[locomotion] ${L.name}: ik.paw names ${n}, which is no joint of this creature`); return b; };
+        const P = { rec: r, hand: r.hand ? need(r.hand) : null, toes: (r.toes || []).map(need), tips: (r.tips || []).map(need), share: r.share ?? 0.544,
+            lo: (r.stops?.[0] ?? -9) * Math.PI / 180, hi: (r.stops?.[1] ?? 112) * Math.PI / 180, gain: r.gain ?? 1, a: 0, ground: 0 };
+        // (the record's places are the file's, in its bind; the solver counts from the root, which need not stand at the origin)
+        const pt = (w) => toRoot(new V3(...w)), dir = (w) => new V3(...w).transformDirection(rootInv0);
+        P.ground = pt([0, r.ground ?? 0, 0]).y;
+        // THE LINE THE HAND TURNS OVER: the middle of all its knuckles (no one toe has to give way more than another), or where the record puts it
+        const M = P.toes.map((b) => toRoot(inP(b)));
+        P.K = r.over ? pt(r.over) : M.reduce((a, b) => a.add(b), new V3()).divideScalar(M.length);
+        P.chain = P.toes.map((b, i) => {
+            const q = P.tips[i] ? toRoot(inP(P.tips[i])) : null, s = r.pads?.[i] ? pt(r.pads[i]) : null;
+            const ax = r.axes?.[i] ? dir(r.axes[i]) : LAT;
+            // (a toe bends in its own plane: up, and along the ground square to its pin)
+            const fw = new V3().crossVectors(ax, UP).normalize(), v2 = (g, h) => [h.y - g.y, h.clone().sub(g).dot(fw)];
+            const c = { m: M[i].clone().sub(P.K), ax, fw, qT: qRoot(b), qP: P.tips[i] ? qRoot(P.tips[i]) : null, p: (q ?? M[i]).clone().sub(P.K), sole: (r.sole?.[i] || []).map((w) => pt(w).sub(P.K)) };
+            if (q && s) {
+                const u = v2(M[i], q), w = v2(q, s), d = v2(M[i], s);
+                Object.assign(c, { l1: Math.hypot(...u), l2: Math.hypot(...w), a1: Math.atan2(u[1], u[0]), a2: Math.atan2(w[1], w[0]), s: s.clone().sub(P.K), side: Math.sign(d[0] * u[1] - d[1] * u[0]) || 1 });
+            }
+            return c;
+        });
+        P.M0 = P.hand ? toRoot(inP(P.hand)) : null;
+        P.qM = P.hand ? qRoot(P.hand) : null;
+        P.heel = (r.heel || []).map((p) => pt(p).sub(P.K));
+        P.toA = L.A0.clone().sub(P.M0 ?? P.K);                      // the ankle's joint from the hand's (or, one stiff hand, from the knuckles)
+        P.toM = P.M0 ? P.M0.clone().sub(P.K) : null;
+        if (r.blade) { P.blade = need(r.blade.joint); P.qB = qRoot(P.blade); P.swing = (r.blade.swing ?? 8) * Math.PI / 180; }
+        L.N = P.K.clone();                                          // what the scheduler plants
+        L.contact = P.toes[Math.min(1, P.toes.length - 1)];
+        L.paw = P;
+    }
+    function planted(c, hand) {
+        // the two turns (from rest, in the world) that keep a toe's pad where it stands while the hand is turned by `hand`: two links from the knuckle, which moved, to the pad, which did not
+        if (!c.s) return [0, 0];
+        const co = Math.cos(hand), si = Math.sin(hand);
+        const my = c.m.y * co - c.m.z * si, mz = c.m.x * c.fw.x + (c.m.y * si + c.m.z * co) * c.fw.z;
+        const dy = c.s.y - my, dz = c.s.dot(c.fw) - mz, d = Math.max(Math.abs(c.l1 - c.l2) + 1e-6, Math.min(c.l1 + c.l2 - 1e-6, Math.hypot(dy, dz)));
+        const x = (c.l1 * c.l1 - c.l2 * c.l2 + d * d) / (2 * d), h = c.side * Math.sqrt(Math.max(0, c.l1 * c.l1 - x * x));
+        const uy = dy / Math.hypot(dy, dz), uz = dz / Math.hypot(dy, dz);
+        const py = uy * x - uz * h, pz = uz * x + uy * h;           // the middle joint from the knuckle
+        const w = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        return [w(Math.atan2(pz, py) - c.a1), w(Math.atan2(dz - pz, dy - py) - c.a2)];
+    }
+    function pawStep(L, foot, th, up, body) {
+        const P = L.paw, duty = L.duty ?? 0.75, om = (L.om ?? 1) * P.gain;
+        P.f ||= Object.fromEntries(Object.entries({ ...PAW[P.rec.kind || 'fore'], ...(P.rec.curves || {}) }).map(([k, v]) => [k, cyclic(v, duty)]));
+        const air = !L.stance, u = L.swing ?? 0, x = air ? duty + u * (1 - duty) : L.ph;
+        const qH = new Q().setFromAxisAngle(UP, th).multiply(root0.q);
+        const turn = (a, ax = LAT) => new Q().setFromAxisAngle(ax, a);
+        const D = Math.PI / 180, lim = (y, l, h) => Math.max(l, Math.min(h, y));
+        let hand = om * P.f.hand(x);
+        // the blade slides with the leg: the shoulder comes forward for the reach and back for the push
+        if (P.blade) {
+            const a = om * -P.swing * Math.cos(Math.PI * (air ? 1 + u : L.ph / duty));
+            setWorldQ(P.blade, body.q.clone().multiply(turn(a)).multiply(P.qB));
+        }
+        // the toes' own turns in the world: [the knuckle's piece, the tip]. On the ground the pads hold still; in the air the curves, eased in from what the ground left and out to what it will ask
+        const free = air ? ssP(0, 0.16, u) * (1 - ssP(0.86, 1, u)) : 0;
+        const toe = om * (air ? P.f.toes(x) : 0), curl = om * (air ? P.f.curl(x) : 0);
+        const turns = () => P.chain.map((c) => {
+            const [g1, g2] = planted(c, hand);
+            const k = lim(toe - hand, -42 * D, 34 * D), f1 = hand + k, f2 = f1 + curl;
+            return [g1 + (f1 - g1) * free, g2 + (f2 - g2) * free];
+        });
+        // the knuckles: where the scheduler has them, high enough for whatever hangs lowest
+        const K = foot.clone();
+        if (air) {
+            let low = 0;
+            const t = turns(), qh = turn(hand), w = new V3(), k = new V3();
+            P.chain.forEach((c, i) => {
+                k.copy(c.p).sub(c.m).applyQuaternion(turn(t[i][0])).add(w.copy(c.m).applyQuaternion(qh));      // the middle joint
+                for (const p of c.sole) low = Math.min(low, w.copy(p).sub(c.p).applyQuaternion(turn(t[i][1])).add(k).y);
+            });
+            for (const p of P.heel) low = Math.min(low, p.clone().applyQuaternion(qh).y);
+            K.y = Math.max(K.y, P.ground - low + 0.15 * (K.y - P.K.y));
+        }
+        const H = inP(L.upper);
+        const nB = L.n0.clone().applyQuaternion(body.q);
+        const f = P.M0 ? P.share : 1;
+        let R1 = null, R2 = null, link = 0, a = P.a, fold = 0;
+        for (let it = 0; it < 8; it++) {
+            fold = hand - a;
+            const c = Math.max(P.lo, Math.min(P.hi, fold));
+            if (c !== fold) { hand = a + c; fold = c; }             // (a wrist on its stop turns the hand with the forearm)
+            const M = P.toM ? P.toM.clone().applyQuaternion(turn(hand)).applyQuaternion(qH).add(K) : K;
+            link = P.M0 ? a + (fold > 0 ? f : 7 / 9) * fold : hand;
+            const A = P.toA.clone().applyQuaternion(turn(link)).applyQuaternion(qH).add(M);
+            const HA = A.clone().sub(H), dRaw = HA.length();
+            // (in the air a folded wrist carries the foot up with it: a long hand that lies level hangs under the forearm's end, not on the floor)
+            if (air && dRaw > 0.985 * (L.L1 + L.L2) && it < 5) { K.y += 1.05 * (dRaw - 0.985 * (L.L1 + L.L2)) * dRaw / Math.max(-HA.y, 0.3 * dRaw); }
+            const d = Math.max(Math.abs(L.L1 - L.L2) + 1e-6, Math.min(L.L1 + L.L2 - 1e-6, dRaw)), v = HA.normalize();
+            const q = (L.L1 * L.L1 - L.L2 * L.L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L.L1 * L.L1 - q * q));
+            const side = new V3().crossVectors(v, nB).normalize();
+            const E = H.clone().addScaledVector(v, q).addScaledVector(side, h), Ar = H.clone().addScaledVector(v, d);
+            let n1 = new V3().crossVectors(E.clone().sub(H), Ar.clone().sub(E));
+            if (n1.lengthSq() < 1e-20) n1 = nB.clone();
+            const wq = (z) => z.clone().applyQuaternion(body.q);
+            const n0w = wq(L.n0);
+            R1 = basisQ(E.clone().sub(H), n1).multiply(basisQ(wq(L.K0.clone().sub(L.H0)), n0w).invert());
+            R2 = basisQ(Ar.clone().sub(E), n1).multiply(basisQ(wq(L.A0.clone().sub(L.K0)), n0w).invert());
+            // the forearm's pitch from its rest, about the body's lateral axis
+            const r = L.A0.clone().sub(L.K0), w = Ar.clone().sub(E).applyQuaternion(qH.clone().invert());
+            const a1 = Math.atan2(r.y * w.z - r.z * w.y, r.y * w.y + r.z * w.z);
+            L.miss = Math.max(0, dRaw - (L.L1 + L.L2));
+            if (Math.abs(a1 - a) < 1e-6 && !(air && L.miss > 0)) { a = a1; break; }
+            a = a1;
+        }
+        P.a = a;
+        setWorldQ(L.upper, R1.multiply(body.q.clone().multiply(L.qU0)));
+        setWorldQ(L.lower, R2.multiply(body.q.clone().multiply(L.qL0)));
+        setWorldQ(L.ankle, qH.clone().multiply(turn(link)).multiply(L.qA0));
+        if (P.hand) setWorldQ(P.hand, qH.clone().multiply(turn(hand)).multiply(P.qM));
+        const T = turns();
+        P.toes.forEach((b, i) => setWorldQ(b, qH.clone().multiply(turn(hand)).multiply(turn(T[i][0] - hand, P.chain[i].ax)).multiply(P.chain[i].qT)));
+        P.tips.forEach((b, i) => setWorldQ(b, qH.clone().multiply(turn(hand)).multiply(turn(T[i][1] - hand, P.chain[i].ax)).multiply(P.chain[i].qP)));
+        L.err = L.miss;                                             // (how far the foot is out of the leg's reach: 0 in a walk whose stride fits)
+        const K3 = inP(L.lower);
+        L.knee = inP(L.upper).sub(K3).angleTo(inP(L.ankle).sub(K3)) * 180 / Math.PI;
+        L.angles = { hand: hand / D, fore: a / D, fold: fold / D, toes: T.map((q) => [(q[0] - hand) / D, (q[1] - q[0]) / D]) };
+    }
     function limb(L, foot, th, up, body) {
+        if (L.paw) return pawStep(L, foot, th, up, body);
         // the ankle's target: the contact's plant plus the rest offset turned with the foot's heading; through the swing the heel
         // rises about the contact (toe-off, plantigrade) or the metapodial flexes (digitigrade, paw): pitch about the knee's axis
         const qH = new Q().setFromAxisAngle(UP, th).multiply(root0.q);
@@ -1580,7 +1736,7 @@ export function makeSolvers(ctx) {
         }
         L.err = inP(L.tipNode || L.joints[L.joints.length - 1]).distanceTo(foot);
     }
-    return { tarsusInit, tarsus, tarsus2Init, tarsus2, limbInit, limb, tentacleInit, tentacle };
+    return { tarsusInit, tarsus, tarsus2Init, tarsus2, limbInit, limb, pawInit, tentacleInit, tentacle };
 }
 
 // =============================================================================================== (B11) THE HEXAPOD (a case)
@@ -1900,6 +2056,7 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
         }
         for (const L of legs) {
             const { foot, th, up } = gait.footAt(L, S, t);
+            if (L.paw) { L.om = om; L.duty = G.duty; }              // (a hand that rolls: how far the walk is on)
             solvers[solverKey(L.anatomy)](L, foot, th, up, body);
         }
         if (life) life(t, c, om);

@@ -262,9 +262,12 @@ FAMILIES = {
         'per part since C5d, mounted by the chain record; the C5c call\'s ONE limit, cyborg.limit, lifted), each adding '
         'its 20 helper joints to the creature (the joint budget, CROSSBREED §4.6, is the JOINTS gap\'s); limb for limb on '
         'any limb chain and on a tail (the FAMILY round)'),
+    # its first drawn variant: `sprung_paw`, the four-legged foreleg of cyborg_parts/quadruped_leg: a fore leg only (variant_fits), seated in the middle of the forearm on a ring record, and only
+    # where his hand is one the drawing knows (variant_requires hand_room): upright, the wrist well over the ground, or laid flat. `rigid`: the stag beetle's
     'mech_leg': dict(
-        interfaces=('chain',), fits=('leg_fore', 'leg_hind', 'leg'), seat=None, variants=('rigid',),
-        requires=('listed_cut',), stage='C11', doc='a leg replaced from a listed cut through the paw or tarsus (G6)'),
+        interfaces=('chain',), fits=('leg_fore', 'leg_hind', 'leg'), seat=None, variants=('rigid', 'sprung_paw'),
+        variant_fits=dict(sprung_paw=('leg_fore',)), variant_requires=dict(sprung_paw=('ring_record', 'mid_cut', 'hand_room')),
+        requires=('listed_cut',), stage='C11', doc='a leg replaced from a listed cut through the paw or tarsus (G6); `sprung_paw`: a clawed paw on a sprung hand, drawn for each host\'s own measures, one page for all sizes'),
     'mech_arm': dict(
         interfaces=('chain',), fits=('leg_fore',), seat=None, variants=('robot_hand',),
         requires=('listed_cut', 'ring_record', 'chain_role_arm'), stage='C3',
@@ -1053,6 +1056,15 @@ def _organ_base_problems():
     return bad
 
 
+# WHAT ONE VARIANT ASKS OF ITS HOST beyond its family's own `requires` (FAMILIES[f]['variant_requires']):
+#   ring_record   the listed cut names a ring record of this host (the seat: its plane, its girth, its material class)
+#   mid_cut       the cut's class is `mid` where the base names classes (ORGAN_BASES cut_class): below the elbow, above the wrist
+#   hand_room     the joint after the cut (the wrist) stands at least UPRIGHT ring radii over the ground (a wolf's 4.4, a horse's 6.2, a cat's 3.4: a hand that stands up), or at most FLAT of them (an axolotl's 0.7: a hand laid
+#                 flat, drawn without the kneecap). Between the two nothing has been drawn yet
+VARIANT_REQUIRES = ('ring_record', 'mid_cut', 'hand_room')
+UPRIGHT, FLAT = 2.6, 1.0
+
+
 def check_table(families=None, kind_region=None, part_class=None):
     """the closed table's consistency (run at import; the arguments let a test check a WIDENED table): every family's
     kinds known, its interfaces in INTERFACES and matching its kinds' class, its variants and default present, its
@@ -1090,6 +1102,13 @@ def check_table(families=None, kind_region=None, part_class=None):
         vi = d.get('variant_interface')
         if vi and (set(vi) != set(d['variants']) or any(v not in d['interfaces'] for v in vi.values())):
             bad.append(f'{f}: variant_interface {vi} does not cover its variants with its interfaces')
+        # what a single variant narrows: the kinds it fits (some of its family's) and what it asks of its host
+        for v, ks in (d.get('variant_fits') or {}).items():
+            if v not in d['variants'] or not ks or any(k not in d['fits'] for k in ks):
+                bad.append(f'{f}: variant_fits {v!r}: {ks} (a variant of the family, on kinds the family fits)')
+        for v, rs in (d.get('variant_requires') or {}).items():
+            if v not in d['variants'] or any(r not in VARIANT_REQUIRES for r in rs):
+                bad.append(f'{f}: variant_requires {v!r}: {rs} (have: {", ".join(VARIANT_REQUIRES)})')
         if d.get('organ'):
             bad += _organ_problems(f, d)
     bad += _organ_base_problems()
@@ -1127,6 +1146,37 @@ def check_table(families=None, kind_region=None, part_class=None):
             if k not in SOCKET_KINDS:
                 bad.append(f'seat_{a} names {k!r}, not a socket kind')
     return bad
+
+
+def variant_problems(family, variant, kind, chain, cut, man, base):
+    """what keeps ONE variant off a chain its family fits: [(code, message)], [] = it may sit there. chain: the manifest's record, cut: the listed cut's joint index"""
+    d = FAMILIES[family]
+    out = []
+    ks = (d.get('variant_fits') or {}).get(variant)
+    if ks and kind not in ks:
+        out.append(('cyborg.kind', f'{family}.{variant} does not fit kind {kind!r}: this variant is drawn for {list(ks)} only (the family fits {list(d["fits"])})'))
+    ask = (d.get('variant_requires') or {}).get(variant) or ()
+    u = next((c for c in (chain or {}).get('cuts') or [] if isinstance(c, dict) and c.get('joint') == cut), None)
+    ring = manifest_rings(man).get(u.get('ring')) if u and isinstance(u.get('ring'), str) else None
+    if 'ring_record' in ask and ring is None:
+        out.append(('cyborg.requires', f'{family}.{variant} at joint {cut}: this cut names no ring record of this creature (its seat needs the ring\'s plane and girth)'))
+    name = u.get('name') if u else None
+    if 'mid_cut' in ask and name is not None:
+        cc = cut_class(base, kind, name, cut)
+        if cc is not None and cc != 'mid':
+            out.append(('cyborg.requires', f'{family}.{variant} at the {name!r} cut ({cc}): it is seated in the middle of the forearm, at a cut of class mid'))
+    if 'hand_room' in ask and ring is not None:
+        at, js = (man or {}).get('bone_world') or {}, list((chain or {}).get('joints') or [])
+        r = ring.get('r_mean')
+        wrist = at.get(js[cut]) if isinstance(cut, int) and 0 <= cut < len(js) else None
+        if wrist is None or not _real(r) or r <= 0:
+            out.append(('cyborg.requires', f'{family}.{variant}: the wrist\'s place or the ring\'s radius is not in the manifest, so nobody can say whether its hand has room'))
+        else:
+            h = wrist[1] - min([0.0] + [p[1] for p in at.values()])
+            if FLAT * r < h < UPRIGHT * r:
+                out.append(('cyborg.requires', f'{family}.{variant}: the wrist stands {1000 * h:.0f} mm over the ground, {h / r:.1f} of the ring\'s radii; a hand that stands up needs {UPRIGHT}, one laid flat at most {FLAT} '
+                                               '(a half raised hand is not drawn yet)'))
+    return out
 
 
 def allowed_pairs(families=None):
@@ -1730,6 +1780,9 @@ def check_recipe(cyb, base=None):
             v = row.get('variant')
             if v is not None and v not in d['variants']:
                 out.append(_P('error', 'cyborg.unknown', where, f'{F} has no variant {v!r}'))
+            vf = (d.get('variant_fits') or {}).get(v) if isinstance(v, str) else None
+            if vf and K in d['fits'] and K not in vf:                   # a variant drawn for some of its family's kinds
+                out.append(_P('error', 'cyborg.kind', where, f'{F}.{v} does not fit kind {K!r}: this variant is drawn for {list(vf)} only'))
         if not isinstance(row.get('chain'), str):
             out.append(_P('error', 'cyborg.unknown', where, f'chain {row.get("chain")!r}: a chain record\'s name or '
                                                             'anatomical label'))
@@ -2417,6 +2470,13 @@ def plan(cyb, man, base, level=0, seed=0, pick=None, accessories=(), base_data=N
         if cj not in cuts:
             out.append(_P('error', 'cyborg.cut', w, f'{F} on {cn} at joint {cj!r}: not a listed cut ({cuts}): no ring '
                                                     'to cut at, no weights to pin'))
+            continue
+        v = row.get('variant') or d['variants'][0]
+        no = variant_problems(F, v, K, c, cj, man, base) if v in d['variants'] else []
+        for code, text in no:                                 # (checked at any level, as the cut is)
+            if not (code == 'cyborg.kind' and row.get('variant') == v):               # (check_recipe has said it)
+                out.append(_P('error', code, w, f'{F} on {cn}: {text}'))
+        if no:
             continue
         if not in_band:
             continue

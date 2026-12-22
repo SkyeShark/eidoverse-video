@@ -704,16 +704,21 @@ CYBORG_PARTS = {
                                         glb='work/bestiary/remix_r1/cross/out/c5host/glb/c5host_baked.glb'),
                               long=dict(lam=0.75, length_mm=396.0, tris=(12605, 12605),
                                         glb='work/bestiary/remix_r1/cross/out/c5/glb/c5_baked.glb')))),
-    # (the cyborg beetle's mech fore leg is live in its cyborg variants, built by a work-folder builder
-    # (beetle/variants/cyborg/mechleg.py), not by the forge: the family's forge path, C11, is still planned)
-    'mech_leg': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=None),
+    # (`rigid`: the cyborg beetle's mech fore leg, live in its cyborg variants)
+    # `sprung_paw`: the four-legged foreleg (work/bestiary/cyborg_parts/quadruped_leg/game): one drawing, one baked and painted page, a mesh of its own for every host's measures (drawn_per_host). A size is
+    # two files, left and right, that the runtime mounts on the host's own bones (bestiary.js, kind mech_leg); k: its girth against the first wolf's; tris: what one leg adds, less the limb it takes away
+    'mech_leg': dict(status='built', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=(8300, 11900), hosts=dict(rigid=('beetle',), sprung_paw=('wolf', 'axolotl')), drawn_per_host=('sprung_paw',),
+                     sizes=dict(wolf=dict(default='own', own=dict(k=1.0, triangles=(11881, 5286, 1074), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_L.glb',
+                                                                                                                                    R='work/bestiary/cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_R.glb'))),
+                                axolotl=dict(default='own', own=dict(k=0.28, triangles=(11300, 4984, 1018), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/quadruped_leg/game/build/axolotl_sprung_paw_L.glb',
+                                                                                                                                         R='work/bestiary/cyborg_parts/quadruped_leg/game/build/axolotl_sprung_paw_R.glb'))))),
     # (C3, live since L3) the robot hand at the human's wrist: built in work/bestiary/cyborg_robot/c3 through
     # forge/assemble.py's part path at the wrist's ring record, so it needs what that path needs (the FAMILY round: it
     # waited on 'mech_leg', the cyborg forge's own rigid-chain stage, which it was never built by)
     'mech_arm': dict(status='live', needs=['slot_kinds', 'chain_cut', 'ring_records', 'assemble'], tris=None,
                      hosts=dict(robot_hand=('human',))),
-    'mech_tail': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=None),
-    'mech_antenna': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=None),
+    'mech_tail': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_chain'], tris=None),
+    'mech_antenna': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_chain'], tris=None),
     'machine_head': dict(status='planned', needs=['slot_kinds', 'machine_head'], tris=None),
 }
 assert set(CYBORG_PARTS) == set(SL.CYBORG_FAMILIES), 'CYBORG_PARTS and remix/slots.py\'s cyborg families must agree'
@@ -928,7 +933,7 @@ FORGE_CAPS = dict(
     # chains (every built glb: the octopus, the beetle, the axolotl, the human); eye_implant: C4's lens (cyborg_eye.py);
     # chain_cut and mech_tentacle: C5 on arm L1 (cyborg_limb.py); plate_op: C3's plates on the mantle (cyborg.py)
     slot_kinds=True, cyborg_ids=True, plate_op=True, eye_implant=True, module_seats=False, chain_cut=True,
-    mech_tentacle=True, mech_leg=False, back_mounts=False, machine_head=False,
+    mech_tentacle=True, mech_leg=True, mech_chain=False, back_mounts=False, machine_head=False,      # (mech_leg is the legs' alone; tails and antennae wait on mech_chain)
     # THE GRAFT path (the FAMILY round; CROSSBREED §3, §6.6): ring records (frozen in the human's and the axolotl's glbs;
     # made at the cut on the octopus by forge/graft.py ring_record); ASSEMBLE (forge/assemble.py, one glb per cross);
     # the seams the forge builds (graft.py's WELD: M1a; graft_socket.py's SOCKET: M2; SOCKET reversed and ARTICULATION
@@ -968,7 +973,8 @@ CAP_TEXT = dict(
     module_seats='typed seat_* nodes for cyborg mounts with validated entries (fit.fit_module; C6)',
     chain_cut='a chain cut at a listed joint: the ring pinned to joint k - 1, the skin and suckers beyond dropped (C5)',
     mech_tentacle='the mech tentacle: rigid knuckled segments, the flange, the hoses (C5)',
-    mech_leg='mech legs, tails and antennae: rigid pieces on a limbed or arthropod chain (C11, C12)',
+    mech_leg='mech legs: rigid pieces on a leg chain, what follows set by their own module (runtime/mech_foreleg.js)',
+    mech_chain='mech tails and antennae: rigid pieces on a tail or an antenna chain (C11, C12)',
     back_mounts='back mounts (turret, folded arm, mast) on mount plates, G5 cleared (C10)',
     machine_head='a machine head: a head-region swap that keeps the jaw (C13)',
     ring_records='graft RING RECORDS at the site: frozen in the glb (the human, the axolotl) or made at the cut '
@@ -2559,6 +2565,9 @@ def _check_cyborg(r, man, out, caps):
             if v not in hosts:
                 out.append(P('missing', 'needs.cyborg_part', f'cyborg.{F}', f'{F}.{v}: no forge has built this variant '
                                                                             f'(built: {", ".join(hosts)})'))
+            elif r['base'] not in hosts[v] and v in (CYBORG_PARTS[F].get('drawn_per_host') or ()):
+                # a part drawn for each host's own measures: no file for this one yet, and no part of another size stands in for it
+                out.append(P('missing', 'needs.cyborg_part', f'cyborg.{F}', f'{F}.{v}: not drawn for the {r["base"]}\'s measures yet (drawn for: {", ".join(hosts[v])})'))
             elif r['base'] not in hosts[v] and not caps.get('reroot'):
                 out.append(P('missing', 'needs.reroot', f'cyborg.{F}', f'{F}.{v}: ' + CAP_TEXT['reroot'] +
                              f' ({F}.{v} has been forged on {", ".join(hosts[v])} only)'))
@@ -2756,7 +2765,13 @@ def resolve_cyborg_runtime(r, manifest):
     parts = []
     for pl in resolve_cyborg(r, manifest):
         F, v = pl['part'], pl['variant']
-        if pl['interface'] == 'chain':
+        if pl['interface'] == 'chain' and v in (CYBORG_PARTS[F].get('drawn_per_host') or ()):
+            # a part drawn for this host: its file by base, size and side
+            side = (manifest['chains'][pl['chain']].get('side') or 'L')
+            sz = (CYBORG_PARTS[F].get('sizes') or {}).get(r['base']) or {}
+            own = sz.get((pl.get('row') or {}).get('size') or sz.get('default')) or {}
+            parts.append(dict(kind=F, variant=v, chain=pl['chain'], cut=pl['cut'], asset=f'cyborg_{F}_{v}_{r["base"]}_{side}', **({'path': own['glb'][side]} if own.get('glb') else {})))
+        elif pl['interface'] == 'chain':
             parts.append(dict(kind=F, variant=v, chain=pl['chain'], cut=pl['cut'], asset=f'cyborg_{F}'))
             if (pl.get('row') or {}).get('hose') == 'plates':
                 parts.append(dict(kind='hose', chain=pl['chain'], source='plates', seed=int(r['seed']),

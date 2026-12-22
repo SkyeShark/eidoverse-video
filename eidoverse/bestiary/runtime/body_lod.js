@@ -20,6 +20,15 @@ export async function bodyLevels(gltf, group, opts = {}) {
     for (const o of meshes) {
         const g = o.geometry, L = g.userData.bestiary_levels;
         const lists = [g.index, ...(await Promise.all(L.map((l) => gltf.parser.getDependency('accessor', l.indices))))];
+        // points a mounted part has taken away (bestiary.js, x.seat): their triangles leave the lighter lists too
+        const gone = g.userData.gone;
+        if (gone) {
+            for (let i = 1; i < lists.length; i++) {
+                const a = lists[i].array, keep = [];
+                for (let t = 0; t < a.length; t += 3) if (!(gone[a[t]] && gone[a[t + 1]] && gone[a[t + 2]])) keep.push(a[t], a[t + 1], a[t + 2]);
+                lists[i] = { array: keep, count: keep.length };
+            }
+        }
         const total = lists.reduce((n, a) => n + a.count, 0);
         const all = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(total);
         const at = [];
