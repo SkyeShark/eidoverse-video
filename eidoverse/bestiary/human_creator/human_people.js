@@ -29,14 +29,14 @@ const STYLES = {
     F: {
         straight: (a) => (a < 40 ? { long: 18, wavy: 15, shoulder: 12, wavy_shoulder: 9, bob: 10, wavy_bob: 7, pixie: 7, ponytail: 12, bun: 5, braid: 5, crop: 2, buzz: 1 }
             : a < 62 ? { long: 9, wavy: 8, shoulder: 15, wavy_shoulder: 12, bob: 14, wavy_bob: 11, pixie: 15, ponytail: 7, bun: 7, braid: 2, crop: 3 } : { long: 4, shoulder: 12, wavy_shoulder: 11, bob: 17, wavy_bob: 15, pixie: 25, bun: 8, crop: 7 }),
-        curly: () => ({ ringlets: 100 }),
-        coily: (a) => (a < 60 ? { afro: 64, ringlets: 28, buzz: 8 } : { afro: 84, ringlets: 9, buzz: 7 }),
+        curly: (a) => (a < 60 ? { ringlets: 74, box_braids: 16, wavy_shoulder: 10 } : { ringlets: 88, wavy_shoulder: 12 }),
+        coily: (a) => (a < 60 ? { afro: 38, box_braids: 22, locs: 11, cornrows: 9, ringlets: 15, buzz: 5 } : { afro: 64, locs: 12, box_braids: 8, cornrows: 3, ringlets: 7, buzz: 6 }),
     },
     M: {
         straight: (a) => (a < 35 ? { crop: 24, fade: 22, swept: 20, buzz: 18, bun: 4, shoulder: 2, wavy_shoulder: 3, long: 1, wavy: 1, ponytail: 1, none: 4 } : a < 55 ? { crop: 31, fade: 10, swept: 17, buzz: 18, receded: 14, shoulder: 2, ponytail: 1, none: 12 }
             : { crop: 28, swept: 16, buzz: 10, receded: 32, none: 20 }),
         curly: (a) => (a < 50 ? { crop: 48, buzz: 32, ringlets: 12, none: 8 } : { crop: 40, buzz: 25, receded: 20, none: 20 }),
-        coily: (a) => (a < 50 ? { afro: 42, buzz: 48, none: 10 } : { afro: 25, buzz: 45, none: 30 }),
+        coily: (a) => (a < 50 ? { afro: 24, buzz: 36, cornrows: 14, locs: 12, box_braids: 5, none: 9 } : { afro: 19, buzz: 43, locs: 9, cornrows: 2, none: 27 }),
     },
 };
 
@@ -71,6 +71,17 @@ export function randomPerson(seed = 1, given = {}) {
         hair: style === 'none' ? 'none' : { style, colour }, body: { height_cm, bmi, muscle } };
     if (style === 'none') person.naturalHair = colour;
 
+    person.body.seed = 1 + (Math.imul((seed | 0) + 7, 0x9E3779B1) >>> 0) % 99991;
+
+    const f = rng((seed | 0) * 17 + 40503), dark = /^(black|darkbrown)$/.test(colour) && /brown$/.test(eyes), part = (lo, hi) => Math.round(100 * (lo + (hi - lo) * f())) / 100;
+    person.face.ancestry = kind === 'coily' || t >= 8 ? { black: part(0.7, 1), white: part(0, 0.25), east_asian: part(0, 0.08) }
+        : t >= 6 ? (kind === 'curly' ? { black: part(0.35, 0.75), white: part(0.2, 0.6), east_asian: part(0, 0.15) } : { white: part(0.35, 0.65), black: part(0.1, 0.4), east_asian: part(0.15, 0.45) })
+            : dark && kind === 'straight' && t >= 1 && f() < 0.4 ? { east_asian: part(0.75, 1), white: part(0, 0.2), black: 0 }
+                : t >= 3 && dark ? { white: part(0.6, 1), black: part(0, kind === 'curly' ? 0.4 : 0.25), east_asian: part(0, 0.3) }
+                    : { white: 1, black: part(0, 0.06), east_asian: part(0, 0.08) };
+
+    person.face.sliders = { corner_drop: Math.round(100 * clamp((sex === 'F' ? 0.3 : 0.8) + 0.015 * Math.max(0, age - 30) + 0.9 * normal(f), -1.4, 3)) / 100 };
+
     if (colour === 'red' && t <= 2 && r() < 0.7) person.skin.freckles = 0.2;
     const beard = draw(r, BEARD(age));
     if (sex === 'M') person.beard = beard;
@@ -82,8 +93,12 @@ export function randomPerson(seed = 1, given = {}) {
     if (sex === 'F') {
         const lips = draw(q, age < 65 ? { natural: 60, nude: 14, rose: 15, coral: 4, red: 3, berry: 4 } : { natural: 74, nude: 8, rose: 13, coral: 3, red: 2 });
         if (lips !== 'natural') person.lips = lips;
+
+        const e = rng(seed * 31 + 977), bare = lips === 'natural' ? 80 : 45;
+        const makeup = draw(e, age < 65 ? { none: bare, natural: 16, everyday: 16, evening: 5, gold: 3 } : { none: bare + 25, natural: 14, everyday: 5 });
+        if (makeup !== 'none') { person.makeup = makeup; if (makeup !== 'natural') person.lashes = { colour: 'mascara' }; }
     }
-    for (const k of ['face', 'skin', 'eyes', 'hair', 'beard', 'body', 'brows', 'lips']) {
+    for (const k of ['face', 'skin', 'eyes', 'hair', 'beard', 'body', 'brows', 'lips', 'makeup', 'lashes']) {
         if (given[k] !== undefined) person[k] = given[k] && typeof given[k] === 'object' && typeof person[k] === 'object' ? { ...person[k], ...given[k] } : given[k];
     }
     return person;

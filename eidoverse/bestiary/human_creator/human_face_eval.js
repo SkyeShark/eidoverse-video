@@ -17,7 +17,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
     const tmp = new THREE.Vector3(), q = new THREE.Quaternion();
     const acc = {};
     for (const nm of Object.keys(J)) acc[nm] = { r: new THREE.Vector3(), t: new THREE.Vector3() };
-    let last = {};
+    let last = {}, jawOff = false;
 
     const GD = face.gaze_deg || null;
     const gaze = GD ? { get out() { return GD.out || 25; }, get up() { return GD.up || 22; }, get down() { return GD.down || 25; } } : null;
@@ -176,6 +176,8 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 }
             }
 
+            if (w.tongueOut > 0 && w.tongueOut < 1 && acc.tongue_02 && acc.tongue_03) { const k = 4 * w.tongueOut * (1 - w.tongueOut); acc.tongue_02.t.y += 0.0055 * k; acc.tongue_03.t.y += 0.0035 * k; }
+
             for(const side of ['L','R']){
                 const key=side==='L'?'Left':'Right';
                 const delta=vrm.scene.userData.levelClearance?.[key];
@@ -194,6 +196,11 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 else q.identity();
                 j.o.quaternion.copy(j.q0).multiply(q);
                 j.o.position.copy(j.p0).add(a.t);
+            }
+
+            if (J.jaw && (acc.jaw.t.lengthSq() > 0 || jawOff)) {
+                const raw = vrm.humanoid.getRawBoneNode('jaw'), rest = vrm.humanoid._rawHumanBones?.restPose?.jaw?.position;
+                if (raw && rest) { raw.position.set(rest[0] + acc.jaw.t.x, rest[1] + acc.jaw.t.y, rest[2] + acc.jaw.t.z); jawOff = acc.jaw.t.lengthSq() > 0; }
             }
 
             if (!corr) findCorr();

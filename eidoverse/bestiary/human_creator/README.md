@@ -44,29 +44,86 @@ h.update(t);
 with the age and the skin. The same seed is the same person, and anything given is kept:
 `randomPerson(7, { sex: 'M', age: 62 })`.
 
+The living person changes in place: `await h.setAge(60)`, `await h.setIdentity({ body: { bmi: 28 }, face: { seed: 9 } })`,
+`h.palette({ hair: 'blonde', eyes: 'blue', makeup: 'evening' })`.
+
+`h.dispose()` sends them away again and frees everything that was theirs alone; skin maps and hair pages stay for
+the next person.
+
 The creator makes adults. An age under 18 is refused with an error.
+
+## Bodies
+
+- `body: { height_cm, bmi, muscle, age }` (or `weight_kg`) is met exactly, by a model built on the ANSUR II survey.
+- `seed: 12` in it draws a build of one's own: how far people of one height and weight differ in shoulders, hips, legs,
+  arms, neck, hands and feet, and which of these go together, as the survey has it.
+- By name, in centimetres: `shoulders_cm`, `chest_cm`, `waist_cm`, `hip_breadth_cm`, `hips_cm`, `thigh_cm`, `calf_cm`,
+  `inseam_cm`, `upper_arm_cm`, `forearm_cm`, `neck_cm`, `neck_girth_cm`, `hand_cm`, `foot_cm`. A value outside what
+  people of that height and weight have is brought back to the range's end; height and weight stay.
+
+## Faces
+
+- `face: { seed: 611 }` draws a person about the measured averages of women or men, with a spread a little narrower than
+  the surveys'. The eyes' opening is drawn too.
+- `ancestry: { white: 0.5, east_asian: 0.5 }` blends three measured averages (also `black`). It moves the average under
+  a face; the person stays, and people within one population differ more than the averages do. `randomPerson` picks
+  blends that go with the skin, the hair and the eyes.
+- `sliders: { nose_breadth: 34, jaw_width: 118 }` sets any of 37 measures by hand, in millimetres or degrees, and holds
+  the others: head (`head_length`, `head_breadth`, `head_height`, `vertex_to_menton`), face (`face_width`,
+  `face_length`, `face_projection`), jaw and chin (`jaw_width`, `chin_height`, `chin_projection`, `gonial_angle`), cheeks
+  (`zygomaxillary_angle`), brow (`brow_ridge`, `brow_overhang`, `forehead_slope`), eyes (`interpupillary`,
+  `intercanthal`, `canthal_tilt`, `eye_opening`, `fissure_length`, `orbital_rim`), nose (`nose_breadth`, `nose_length`,
+  `nose_protrusion`, `bridge_height`), mouth (`mouth_width`, `upper_vermilion`, `lower_vermilion`, `lip_projection`,
+  `corner_drop`, `philtrum`) and ears (`ear_length`, `ear_breadth`, `ear_protrusion`, `lobe_length`, `ear_height`,
+  `ear_tilt`).
+- `sockets: -1 .. 1.5` from hollow to open; young faces are open by themselves. `lid: { single, corner }`, each 0 to 1:
+  a lid without a crease, a fold over the inner corner.
+- `eyes: 'green'` or a colour of your own; `eyes: { left: 'blue', right: 'brown' }` for two different ones.
+- `pupil: 5` in millimetres (2 to 8); without it they get smaller with age. They are never quite still.
+- `teeth: 'A1'` (a dentist's shade, `A1` to `D4`, or `bleached`) or a number of years; without it they yellow with age.
+
+## Expressions
+
+All 52 face controls that phones and capture tools send (ARKit's names), next to VRM's presets (`happy`, `angry`, `sad`,
+`relaxed`, `surprised`, `blink`, `aa`, `ih`, `ou`, `ee`, `oh`):
+
+```js
+const face = h.vrm.expressionManager;
+face.setValue('mouthSmileLeft', 0.7);
+face.setValue('cheekPuff', 1);
+face.setValue('jawOpen', 0.4); face.setValue('tongueOut', 1);
+```
+
+Lids shut fully on every face, and the eyelids follow the gaze.
 
 ## Hair
 
 Every style is a painted scalp, a low textured form and a few hundred alpha cards in one draw call.
 Hanging hair rides a small spring cage that keeps off the head, neck and shoulders.
 
-| Style | Triangles near | far away | Moves |
+| Style | Triangles near | at 40 m | Moves |
 |---|---:|---:|---|
-| `long`, `shoulder`, `bob` | 6,450 | 670 or less | springs |
-| `wavy`, `wavy_shoulder`, `wavy_bob` | 6,450 | 670 or less | springs |
-| `ringlets` | 5,846 | 354 | springs |
-| `ponytail`, `braid` | 5,298, 5,126 | 300 or less | springs |
+| `long`, `shoulder`, `bob` | 7,460 | 1,080 or less | springs |
+| `wavy`, `wavy_shoulder`, `wavy_bob` | 7,460 | 1,080 or less | springs |
+| `ringlets` | 5,846 | 706 | springs |
+| `ponytail`, `braid` | 5,298, 5,126 | 312 or less | springs |
+| `box_braids`, `locs` | 2,260, 2,020 | 486 or less | springs |
+| `cornrows` | 1,020 | 252 | springs in the ends |
 | `bun` | 4,950 (F), 4,726 (M) | 252 | with the head |
-| `afro` | 4,449 (F), 4,482 (M) | 1,121 or less | with the head |
-| `crop`, `swept`, `fade` | 3,200, 3,410, 3,072 | 522 or less | with the head |
-| `pixie` | 3,139 | 473 | with the head |
-| `receded` (M only) | 1,556 | 508 | with the head |
-| `buzz` | 793 | 495 | with the head |
+| `afro` | 4,449 (F), 4,482 (M) | 2,151 or less | with the head |
+| `crop`, `swept`, `fade` | 3,200, 3,410, 3,072 | 1,050 or less | with the head |
+| `pixie` | 3,139 | 1,011 | with the head |
+| `receded` (M only) | 1,556 | 728 | with the head |
+| `buzz` | 793 | 541 | with the head |
 
 All but `receded` are there for both the woman and the man, fitted to each head.
 Colours: `black`, `darkbrown`, `brown`, `lightbrown`, `darkblonde`, `blonde`, `red`, `auburn`. Grey comes
-by itself with age, first at the temples; `hair: { grey: 0.4 }` sets it by hand. `hair: 'none'` is a shaved head.
+by itself with age, first at the temples, and hair thins at the crown, on some people hardly, on others early;
+`hair: { grey: 0.4, thin: 0.3 }` sets both by hand. `hair: 'none'` is a shaved head.
+
+Any other colour is a dye: `hair: { style: 'bob', colour: '#2f5d8c' }`. Two more go on top, also on braids and locs:
+`tips: 'blonde'` or `{ colour, from, to, amount }` for lighter ends, `highlights: 'lightbrown'` or `{ colour, share, amount }`
+for single strands. On the living person: `h.palette({ hair: { colour: 'red', tips: null } })`.
 
 ## Beards, brows, age
 
@@ -74,8 +131,16 @@ by itself with age, first at the temples; `hair: { grey: 0.4 }` sets it by hand.
   Painted hairs in the skin and, from `short` on, up to 2,027 triangles of cards in one draw.
 - `brows`: seven shapes (`soft_arch`, `straight`, `high_arch`, `rounded`, `low_heavy`, `fine_high`,
   `upswept`) with `thickness`, `density`, `height`, `arch`, `tail`, `spacing` and `asymmetry`.
-- `age` changes the shape of the face as well as the skin: lids, folds, cheeks, jaw line, ears and nose.
+- `age` changes the shape of the face as well as the skin: lids, folds, cheeks, jaw line, ears and nose. Over 40
+  the skin wrinkles as one: face, neck, chest and arms, each person in their own way by the face's seed, and
+  tendons and veins rise on the backs of the hands. The neck is one picture read by the head's and the body's
+  skin alike, so it has no seam. From the fifties on the back rounds and the head comes forward
+  (`stance: 0 .. 1` sets it by hand), and they walk at their age's pace with shorter steps. Asked to walk
+  slower, `walkTo(x, z, { speed: 0.8 })`, anybody shortens the step; `gait: false` keeps the plain clip.
 - `lips`: `natural` or a lipstick (`nude`, `rose`, `coral`, `red`, `berry`, `plum`, `balm`).
+- `makeup`: `natural`, `everyday`, `evening`, `gold`, or `{ shadow, liner, blush }`, each by name, by colour or as
+  `{ colour, amount }`; the shadow with `shimmer`, the line with `wing` and `lower`. Mascara is
+  `lashes: { colour: 'mascara' }`. Nobody wears any by default.
 
 ## Contents and limits
 
@@ -86,11 +151,14 @@ by itself with age, first at the temples; `hair: { grey: 0.4 }` sets it by hand.
   `work/bestiary/human/h3/material/lut/skin_lut_preint.f16`.
 - The skin's layered material reads more than sixteen textures, so it needs an adapter with raised
   binding limits. The native renderer asks for them when it creates the device.
-- One full skin pack takes about 324 MB of graphics memory per sex. Lighter packs, and lighter levels
-  of the body itself, are not in this version yet.
+- The skin's maps take 42 MB of graphics memory per sex, block compressed (`skinMaps: 'game'`, chosen by itself
+  where the device takes such textures; `globalThis.EIDO_BC` says so). `skinMaps: 'raw'` is the 324 MB film set.
+- The body itself has four levels, chosen by its height in the picture: 42,940 triangles close up, 19,530 once she
+  fits a 1080 picture, 8,200 below 367 pixels, 2,758 below 151 (the woman; the man is within 400). Whole edge loops
+  were taken out of the quads, no vertex moves, and the inside of the mouth is drawn only behind parted lips.
+  `h.setDetail('auto' | 0 | 1 | 2 | 3)` sets it by hand, `detail: false` leaves the levels out.
 - Bodies are plain skin: put your own clothing on them, or an opaque material as the example scene does.
   The outfits and robot hands of the older humans do not fit this version.
-- `long`, `shoulder` and `bob` show too wide a parting from above, and the sides of `crop` lose their single hairs
-  a few metres away. In harsh back light the ends of light hair can look dry. Without temporal antialiasing the cards show grain.
+- In harsh back light the ends of light hair can look dry. Without temporal antialiasing the cards show grain.
 
 See [third-party sources and notices](../THIRD_PARTY.md) for model and measurement credits.

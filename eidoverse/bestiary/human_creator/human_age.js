@@ -3,14 +3,17 @@ export const AGE_SHAPE = {
 
     KNOTS: [40, 45, 60, 75, 90, 105],
     CURVE: {
-        fold: [0, 0.06, 0.45, 0.88, 1.26, 1.38],
-        hollow: [0, 0.04, 0.36, 0.86, 1.24, 1.34],
-        lids: [0, 0.09, 0.56, 0.90, 1.18, 1.26],
-        lips: [0, 0.06, 0.45, 0.88, 1.14, 1.20],
+
+        fold: [0, 0.17, 0.62, 0.92, 1.26, 1.38],
+        hollow: [0, 0.09, 0.46, 0.87, 1.24, 1.34],
+        lids: [0, 0.17, 0.66, 0.93, 1.18, 1.26],
+        lips: [0, 0.14, 0.56, 0.90, 1.14, 1.20],
     },
 
     SPREAD: { strength: 0.10, fold: 0.20, hollow: 0.28, lids: 0.24, side: 0.07, CLIP: 1.5 },
     MOST: [1.20, 1.60],
+
+    FULL: { F: [[18, 1.1], [30, 1.0], [40, 0.76], [50, 0.42], [60, 0.14], [70, 0]], M: [[18, 0.85], [30, 0.70], [40, 0.46], [50, 0.20], [60, 0]], SOCKET: 0.25 },
 };
 
 const CHAIN = {
@@ -56,9 +59,29 @@ function draws(seed, n, clip) {
     return Array.from({ length: n }, () => Math.max(-clip, Math.min(clip, Math.sqrt(-2 * Math.log(Math.max(u(), 1e-12))) * Math.cos(2 * Math.PI * u()))));
 }
 
-export function ageingOf(face, body, info = null) {
+function fullnessOf(face, age, sex) {
+    const F = AGE_SHAPE.FULL, own = face?.sockets;
+    if (own != null && Number.isFinite(+own)) return Math.max(-1, Math.min(1.5, +own));
+    if (face?.seed == null || !Number.isFinite(age) || !F[sex]) return 0;
+    const k = through(F[sex].map((p) => p[0]), F[sex].map((p) => p[1]), age);
+    return k > 0 ? Math.max(0, k * (1 + F.SOCKET * draws(face.seed ^ 0x2545F491, 1, 1.6)[0])) : 0;
+}
+
+function lidOf(face) {
+    const o = face?.lid, num = (x) => (x != null && Number.isFinite(+x) ? Math.max(0, Math.min(1, +x)) : null), a = face?.ancestry;
+    if (o && typeof o === 'object') return [num(o.single) ?? 0, num(o.corner) ?? 0];
+    if (face?.seed == null && !(a && a.east_asian > 0)) return [0, 0];
+    const sum = a ? Math.max(1e-6, (+a.white || 0) + (+a.black || 0) + (+a.east_asian || 0)) : 1, share = S(0.25, 0.8, a ? (+a.east_asian || 0) / sum : 0);
+    if (!(share > 0)) return [0, 0];
+    const [x, y] = draws((face.seed ?? 5) ^ 0x3C6EF35F, 2, 2.5), u = (g) => 0.5 + 0.5 * Math.tanh(1.1 * g);
+    const s = u(x), c = u(y);
+    return [share * (s > 0.5 ? 0.7 + 0.6 * (s - 0.5) : 0.7 * s), share * (0.35 + 0.65 * c)];
+}
+
+export function ageingOf(face, body, info = null, sex = null) {
     const T = AGE_SHAPE, age = Number(face?.age ?? body?.age ?? NaN), o = face?.ageing;
-    if (!Number.isFinite(age) || !(age > T.FROM) || o === false) return null;
+    const full = fullnessOf(face, age, info?.sex ?? sex), [single, corner] = lidOf(face), young = `${full.toFixed(5)},${single.toFixed(4)},${corner.toFixed(4)}`;
+    if (!Number.isFinite(age) || !(age > T.FROM) || o === false) return full || single || corner ? { age, fold: 0, hollow: 0, lids: 0, lips: 0, full, single, corner, left: 1, right: 1, key: `0,0,0,0,1,${young}` } : null;
     const P = T.SPREAD, g = face?.seed != null ? draws(face.seed, 5, P.CLIP) : [0, 0, 0, 0, 0], own = o && typeof o === 'object' ? o : {};
     const num = (k, d) => (Number.isFinite(+own[k]) && own[k] != null ? Math.max(0, Math.min(2, +own[k])) : d);
     const all = num('strength', Math.exp(P.strength * g[0])), side = P.side * g[4];
@@ -68,20 +91,21 @@ export function ageingOf(face, body, info = null) {
     const top = (x) => (x <= T.MOST[0] ? x : T.MOST[0] + (T.MOST[1] - T.MOST[0]) * Math.tanh((x - T.MOST[0]) / (T.MOST[1] - T.MOST[0])));
     const part = (curve, k) => top(through(T.KNOTS, T.CURVE[curve], age) * all * k);
     const A = { age, fold: part('fold', num('fold', Math.exp(P.fold * g[1])) * (1 - 0.18 * lean)), hollow: part('hollow', num('hollow', Math.exp(P.hollow * g[2])) * (1 + 0.45 * lean)),
-        lids: part('lids', num('lids', Math.exp(P.lids * g[3]))), lips: part('lips', 1), left: 1 + side, right: 1 - side };
-    A.key = ['fold', 'hollow', 'lids', 'lips', 'left'].map((k) => A[k].toFixed(5)).join(',');
+        lids: part('lids', num('lids', Math.exp(P.lids * g[3]))) * (1 - 0.7 * single), lips: part('lips', 1), full,
+        single, corner, left: 1 + side, right: 1 - side };
+    A.key = ['fold', 'hollow', 'lids', 'lips', 'left', 'full', 'single', 'corner'].map((k) => A[k].toFixed(5)).join(',');
     return A;
 }
 
 export const FOREHEAD = { MM: 0.80, WIDE_MM: 1.15, BANK: 0.24, REACH_MM: [26, 50], MAP: 0.30 };
 
 export const CREASE = {
-    MAP: [0.30, 0.25, 0.30, 0.45],
+    MAP: [0.30, 0.25, 0.30, 0.45, 0.25],
     crow: { MM: 0.18, LOWER: 0.45, WIDE_MM: 0.30, WIDER: 0.011, SMILE: 0.8, STEP: 0.19, FROM: -1.35, TO: 0.48, AT: [8.0, -2.4, 5.6], OUT: [0.62, -0.785] },
     bag: { MM: 0.14, AX: 22.5, AY: 17.0, RINGS: [0.84, 0.98, 1.12], WIDE_MM: 0.65 },
     frown: { MM: 0.28, WIDE_MM: 1.20 },
     lip: { MM: 0.10, STEP: 3.0, WIDE_MM: 0.42 },
-    cheek: { MM: 0.14, WIDE_MM: 0.44, STEP: 0.066, ACROSS: 3.1, CROSS: 0.85, FROM: -2.25, TO: -0.50 },
+    skin: { cheek: [1.05, 0.80], bag: [1.2, 0.55], forehead: [0.95, 0.85], chin: [1.15, 0.75], HER: 0.85 },
 };
 export function linesOf(face, body = null) {
     const age = Number(face?.age ?? body?.age ?? NaN);
@@ -100,8 +124,11 @@ export function linesOf(face, body = null) {
     const crow = [6.2832 * u(), 6.2832 * u(), u(), k[2]], bag = [6.2832 * u(), k[3], 6.2832 * u(), k[5]];
     const frown = [4.6 + 3.2 * u(), k[1] * (0.6 + 0.4 * u()), -(4.6 + 3.2 * u()), k[1] * (0.25 + 0.75 * u())];
     const cheek = [6.2832 * u(), 6.2832 * u(), u(), k[4]];
+
+    const neck = { p: [6.2832 * u(), 6.2832 * u(), u()], k: 0.5 + 0.6 * Math.sqrt(u()), cords: 0.2 + 0.9 * u(), rings: [[7, 0.75], [-14, 1.0], [-36, 0.8]].map(([d, s]) => [d + 9 * (u() - 0.5), s * (0.45 + 0.6 * u()), 6.2832 * u(), 58 + 36 * u(), 58 + 36 * u()]) };
+    if (!seeded) { neck.k = 0.85; neck.cords = 0.55; }
     const ease = (x) => 1 + (x - 1) * into, M = CREASE.MAP;
-    return { region: [FOREHEAD.MAP * k[0], M[0] * k[1], M[1] * k[2], M[2] * k[3], k[4], M[3] * k[5]].map(ease), crowAll: ease(k[2]), gain: into, lines, wave, crow, bag, frown, cheek,
+    return { neck, neckMap: ease(NECK.MAP), neckKey: [...neck.p, neck.k, neck.cords, ...neck.rings.flat()].map((x) => x.toFixed(4)).join(','), region: [FOREHEAD.MAP * k[0], M[0] * k[1], M[1] * k[2], M[2] * k[3], M[4] * k[4], M[3] * k[5]].map(ease), crowAll: ease(k[2]), gain: into, lines, wave, crow, bag, frown, cheek,
         key: [...lines.flat(), ...wave, ...crow, ...bag, ...frown, ...cheek].map((x) => x.toFixed(4)).join(',') };
 }
 
@@ -143,23 +170,76 @@ function lip(O, L, x, y, z, G) {
     G[0] += c.MM * O.bag[3] * (0.35 + 0.65 * h1) * S(-1.0, 1.0, up) * (1 - S(12, 19, Math.abs(x))) * S(L.ez - 2, L.ez + 6, z) * (1 - S(tall * 0.5, tall, up)) * (1 - S(0.34, 0.5, Math.abs(f)))
         * cut(f * c.STEP, c.WIDE_MM) * (1 - 0.010 * up + 0.30 * c.STEP / 6.3 * Math.cos(p));
 }
-function cheek(O, L, x, y, z, G) {
-    const c = CREASE.cheek, k = CREASE.crow, side = x < 0 ? -1 : 1, sd = x < 0 ? 2.7 : 0, ax = side * x, e = y - L.ey;
 
-    const fold = 20 + 0.40 * Math.max(0, Math.min(23, -38 - e)); if (ax < fold + 3 || e < -84) return;
+let PATCH = null, HAND = null;
+const AT = new Float64Array(2);
+export function setOldSkin(bytes) {
+    const a = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), W = 1024, H = 512, w = W / 2, h = H / 2, o = new Float32Array(2 * w * h), f = 1.2 / 127 / 4;
+    const all = 2 * W * H + 4 * OLD_HAND.W * OLD_HAND.H;
+    if (a.length !== 2 * W * H && a.length !== all) throw new Error(`[human_age] the patch of old skin: ${a.length} numbers, expected ${2 * W * H} or, with the hand, ${all}`);
+    HAND = a.length === all ? bytes.slice(2 * W * H) : null;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 2; k++) {
+        const i = 2 * (2 * y * W + 2 * x) + k; o[2 * (y * w + x) + k] = (a[i] + a[i + 2] + a[i + 2 * W] + a[i + 2 * W + 2]) * f;
+    }
+    PATCH = { w, h, o };
+}
+export const hasOldSkin = () => PATCH !== null;
+
+export const OLD_HAND = { W: 768, H: 512, WIN: [-36, 179.04, -64, 79.36], SLOPE: 1.2, AT: { F: [670.9, 1274.9, 24.4], M: [749.1, 1391.7, 21.0] }, SCALE: { F: [1, 1], M: [1.077, 1.135] }, FROM: [-34, -14], MUCH: 1.0 };
+export const oldHandBytes = () => HAND;
+
+export const OLD_SKIN = { MM: [102.4, 51.2], SLOPE: 1.2, W: 512, H: 256,
+
+    BODY: { fore: 0.95, upper: 0.65, chest: 0.80, rest: 0.42, HER: 0.85 }, ARM: { F: [1270, 22], M: [1388, 24] }, LEG: [92, 0] };
+export const oldSkinBytes = () => Uint8Array.from(PATCH.o, (x) => 128 + Math.max(-127, Math.min(127, Math.round(x * 127 / OLD_SKIN.SLOPE))));
+function patch(u, v) {
+    const { w, h, o } = PATCH, x = u * 5, y = v * 5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, a = x0 & (w - 1), b = (x0 + 1) & (w - 1), c = (y0 & (h - 1)) * w, d = ((y0 + 1) & (h - 1)) * w;
+    for (let k = 0; k < 2; k++) AT[k] = (o[2 * (c + a) + k] * (1 - fx) + o[2 * (c + b) + k] * fx) * (1 - fy) + (o[2 * (d + a) + k] * (1 - fx) + o[2 * (d + b) + k] * fx) * fy;
+}
+function cheek(her, O, L, x, y, z, G) {
+    if (!PATCH) return;
+    const k = CREASE.crow, side = x < 0 ? -1 : 1, sd = x < 0 ? 2.7 : 0, ax = side * x, e = y - L.ey, [much, size] = CREASE.skin.cheek;
+
+    const fold = 20 + 0.40 * Math.max(0, Math.min(23, -38 - e)); if (ax < fold + 2 || e < -124) return;
     const u = (ax - (L.ex + k.AT[0])) * k.OUT[0] + (z - (L.ez + k.AT[2])) * k.OUT[1], v = y - (L.ey + k.AT[1]), r = Math.hypot(u, v);
-    if (r < 17 || r > 76) return;
-    const a = Math.atan2(v, u); if (a < c.FROM || a > c.TO) return;
-    const much = c.MM * O.cheek[3] / r * S(17, 27, r) * (1 - S(48, 76, r)) * S(c.FROM, c.FROM + 0.3, a) * (1 - S(c.TO - 0.3, c.TO, a)) * S(fold + 3, fold + 10, ax) * (1 - S(56, 80, -e));
+    if (r < 13 || r > 116) return;
+    const a = Math.atan2(v, u); if (a < -2.35 || a > 0.10) return;
 
-    const piece = (t, along, wide, p) => {
-        const id = Math.floor(t), s = along + 7.3 * fr(Math.abs(Math.sin(id * 1.57 + p)) * 47.13), j = Math.floor(s), q = s - j, b = id * 2.21 + j * 3.77 + p;
-        const o = fr(Math.abs(Math.sin(b)) * 63.71), g = fr(Math.abs(Math.sin(b * 1.31 + 0.7)) * 51.33), d = (t - id - 0.5 - 0.62 * (o - 0.5) - 0.42 * (q - 0.5) * (g - 0.5)) * wide; if (Math.abs(d) > 3 * c.WIDE_MM) return 0;
-        return (0.10 + 0.95 * g * g) * S(0, 0.35, q) * (1 - S(0.65, 1, q)) * cut(d, c.WIDE_MM);
-    };
-    const m = much * piece((a + 0.07 * Math.sin(r / 11 + O.cheek[0] + sd)) / c.STEP + O.cheek[2], r / 7.4, c.STEP * r, O.cheek[0] + sd);
-    const n = much * c.CROSS * piece((r + 2.2 * Math.sin(a * 5.3 + O.cheek[1] + sd)) / c.ACROSS + O.cheek[2], a * r / 6.6, c.ACROSS, O.cheek[1] + sd);
-    const du = n * u - m * v; G[0] += du * k.OUT[0] * side; G[1] += m * u + n * v; G[2] += du * k.OUT[1];
+    const some = 0.70 + 0.30 * Math.sin(r / 8.5 + 3 * O.cheek[1]) * Math.sin(5.2 * a + 2 * O.cheek[2] + sd);
+    const all = much * her * O.cheek[3] * some * S(13, 30, r) * S(-2.35, -1.9, a) * (1 - S(-0.70, 0.10, a)) * S(fold + 2, fold + 18, ax) * (1 - S(56, 102, -e)) * (1 - S(52, 79, ax)) * S(L.ez - 95, L.ez - 66, z);
+    if (!(all > 0)) return;
+
+    const low = S(40, 66, r), hi = all * (1 - low) / r;
+    if (hi > 0) {
+        const w = a + 0.0042 * (r - 40) + 0.05 * Math.sin(r / 13 + O.cheek[0] + sd);
+        patch(r / size + 16.3 * O.cheek[0] + 31 * sd, 40 * w / size + 51.2 * O.cheek[2] + 17 * sd);
+        const n = AT[1] * 40 / r, du = AT[0] * u - n * v; G[0] += hi * du * k.OUT[0] * side; G[1] += hi * (AT[0] * v + n * u); G[2] += hi * du * k.OUT[1];
+    }
+
+    if (low > 0) {
+        const f = (ax - 25) * 0.80 - (z - (L.ez - 6)) * 0.60, g = y - (L.lly + 2), q = Math.hypot(f, g) || 1, b = Math.atan2(g, f), m = all * low * S(12, 27, q) / q;
+        patch(36 * b / size + 16.3 * O.cheek[1] + 23 * sd, (q + 1.6 * Math.sin(3.1 * b + O.cheek[0] + sd)) / size + 51.2 * O.cheek[2] + 29 * sd);
+        const n = AT[0] * 36 / q, df = AT[1] * f - n * g; G[0] += m * df * 0.80 * side; G[1] += m * (AT[1] * g + n * f); G[2] -= m * df * 0.60;
+    }
+}
+
+function crepe(her, O, L, x, y, z, fore, G) {
+    if (!PATCH) return;
+    const side = x < 0 ? -1 : 1, sd = x < 0 ? 1.9 : 0, K = CREASE.skin, q = side * x - (L.ex + 1), v = y - (L.ey - 1.5), b = CREASE.bag, e = Math.hypot(q / b.AX, v / b.AY);
+    if (v < -5 && e > 0.70 && e < 1.75) {
+        const m = K.bag[0] * her * O.bag[1] * S(5, 9, -v) * S(0.70, 0.86, e) * (1 - S(1.25, 1.75, e)) * S(L.ez - 24, L.ez - 12, z), f = Math.atan2(v / b.AY, q / b.AX);
+        if (m > 0) {
+            patch(20 * f / K.bag[1] + 16.3 * O.bag[0] + 23 * sd, 19 * e / K.bag[1] + 8 * O.bag[2]);
+            const er = AT[1] * m, ea = AT[0] * m, gx = q / (b.AX * b.AX * e), gy = v / (b.AY * b.AY * e), c = q / b.AX / e, s = v / b.AY / e;
+            G[0] += side * (er * 19 * gx - ea * 20 * s / (b.AX * e)); G[1] += er * 19 * gy + ea * 20 * c / (b.AY * e);
+        }
+    }
+    if (fore > 0) { patch(x / K.forehead[1] + 11 * O.wave[1], (y - L.yb) / K.forehead[1] + 9 * O.wave[2]); const m = K.forehead[0] * her * fore * (0.4 + 0.6 * O.lines[2][1]); G[0] += m * AT[0]; G[1] += m * AT[1]; }
+    const c = y - L.lly;
+    if (c < -9 && c > -44 && x < 27 && x > -27) {
+        const m = K.chin[0] * her * O.bag[3] * S(9, 16, -c) * (1 - S(34, 44, -c)) * (1 - S(15, 27, Math.abs(x)));
+        if (m > 0) { patch(x / K.chin[1] + 7 * O.bag[2], c / K.chin[1] + 13 * O.bag[0]); G[0] += m * AT[0]; G[1] += m * AT[1]; }
+    }
 }
 
 function waveOf(O) {
@@ -182,7 +262,7 @@ function grooves(O, W, x, h, much, G) {
 }
 
 export const RELIEF = { SIZE: [1024, 1024], SLOPE: 0.9, WINDOW: { F: [0.100, 0.078, 0.856, 1.005], M: [0.096, 0.107, 0.941, 1.005] } };
-const FORE = 1, FAN = 2, BAG = 4, FROWN = 8, LIP = 16, CHEEK = 32, TABLES = new Map();
+const FORE = 1, FAN = 2, BAG = 4, FROWN = 8, LIP = 16, CHEEK = 32, CREPE = 64, TABLES = new Map();
 
 export function reliefTable(sex, geo, L) {
     if (TABLES.has(sex)) return TABLES.get(sex);
@@ -194,7 +274,8 @@ export function reliefTable(sex, geo, L) {
 
         B[i] = (h > 1 && h < 63 && ax < 69 && z > L.ez - 63 ? FORE : 0) | (ax > L.ex + 5 && Math.abs(e) < 38 && z > L.ez - 48 && z < L.ez + 16 ? FAN : 0)
             | (e < -2 && e > -29 && Math.abs(ax - L.ex) < 29 && z > L.ez - 25 ? BAG : 0) | (ax < 18 && h > -16 && h < 20 && z > L.ez - 9 ? FROWN : 0)
-            | (ax < 22 && y > L.luy - 5 && y < L.luy + 16 && z > L.ez - 5 ? LIP : 0) | (ax > 19 && e < -12 && e > -87 && z > L.ez - 62 ? CHEEK : 0);
+            | (ax < 22 && y > L.luy - 5 && y < L.luy + 16 && z > L.ez - 5 ? LIP : 0) | (ax > 17 && e < 12 && e > -126 && z > L.ez - 95 ? CHEEK : 0)
+            | (e < -3 && e > -36 && Math.abs(ax - L.ex) < 43 && z > L.ez - 27 || ax < 30 && y < L.lly - 6 && y > L.lly - 47 && z > L.ez - 30 ? CREPE : 0);
     }
     const best = new Float32Array(W * H).fill(-0.35), tri = new Int32Array(W * H).fill(-1);
     for (let t = 0; t < F.length; t += 3) {
@@ -239,7 +320,7 @@ export function reliefTable(sex, geo, L) {
 
 export function bakeRelief(T, O, out = new Uint8Array(2 * T.W * T.H)) {
     out.fill(128);
-    const k = 127 / RELIEF.SLOPE, G = new Float64Array(3), W = waveOf(O), L = T.L, A = T.axes, n = T.at.length;
+    const k = 127 / RELIEF.SLOPE, G = new Float64Array(3), W = waveOf(O), L = T.L, A = T.axes, n = T.at.length, her = T.sex === 'F' ? CREASE.skin.HER : 1;
     for (let j = 0; j < n; j++) {
         const x = T.p[3 * j], y = T.p[3 * j + 1], z = T.p[3 * j + 2], b = T.bits[j];
         G[0] = G[1] = G[2] = 0;
@@ -248,7 +329,8 @@ export function bakeRelief(T, O, out = new Uint8Array(2 * T.W * T.H)) {
         if (b & BAG) bag(O, L, x, y, z, G);
         if (b & FROWN) frown(O, L, x, y, z, G);
         if (b & LIP) lip(O, L, x, y, z, G);
-        if (b & CHEEK) cheek(O, L, x, y, z, G);
+        if (b & CHEEK) cheek(her, O, L, x, y, z, G);
+        if (b & (CREPE | FORE)) crepe(her, O, L, x, y, z, b & FORE ? T.fore[j] : 0, G);
         if (!G[0] && !G[1] && !G[2]) continue;
         const q = 6 * T.ax[j], i = 2 * T.at[j], s = (G[0] * A[q] + G[1] * A[q + 1] + G[2] * A[q + 2]) * k, t = (G[0] * A[q + 3] + G[1] * A[q + 4] + G[2] * A[q + 5]) * k;
         out[i] = 128 + Math.max(-127, Math.min(127, Math.round(s))); out[i + 1] = 128 + Math.max(-127, Math.min(127, Math.round(t)));
@@ -256,7 +338,198 @@ export function bakeRelief(T, O, out = new Uint8Array(2 * T.W * T.H)) {
     return out;
 }
 
-const PARTS =['fold', 'hollow', 'lids', 'lips'];
+export const STANCE = { AGE: { F: [[50, 0], [65, 0.25], [80, 0.55], [95, 0.80]], M: [[55, 0], [65, 0.18], [80, 0.45], [95, 0.70]] }, BACK: { spine_03: 5, spine_04: 8, spine_05: 10 }, NECK: 9, SHOULDER: 7 };
+export function stanceAt(age, sex = 'F', seed = null) {
+    const T = STANCE.AGE[sex] || STANCE.AGE.F, a = Number(age);
+    if (!(a > T[0][0])) return 0;
+    let h = Math.imul(((seed ?? 90210) | 0) + 41, 0x9E3779B1) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x85EBCA6B) >>> 0;
+    return Math.min(1, through(T.map((x) => x[0]), T.map((x) => x[1]), a) * (seed == null ? 0.85 : 0.3 + 1.1 * ((h ^ (h >>> 13)) >>> 0) / 4294967296));
+}
+
+export const GAIT = { CLIP: 1.5, SPEED: { M: [[55, 1.43], [65, 1.34], [75, 1.26], [87, 0.97]], F: [[55, 1.31], [65, 1.24], [75, 1.13], [87, 0.94]] }, FROM: [48, 62], BEAT: [[50, 1], [70, 0.96], [90, 0.90]],
+    KNEE: 0.55, FOOT: 0.7, ARM: 1.3, TRUNK: 1.0,
+
+    FINGERS: { Proximal: [24, 28, 32, 36], Intermediate: [30, 34, 36, 38], Distal: [12, 14, 15, 16] }, HAND: 0.3, OLD: 6,
+
+    STILL: 0.85 };
+const HAND_BONES = ['Index', 'Middle', 'Ring', 'Little'].flatMap((f) => ['Proximal', 'Intermediate', 'Distal'].map((j) => f + j));
+const YOUNG = new WeakMap();
+
+export function walkSpeedAt(age, sex = 'F') {
+    const pts = GAIT.SPEED[sex] || GAIT.SPEED.F, k = S(GAIT.FROM[0], GAIT.FROM[1], age);
+    return GAIT.CLIP + (Math.min(GAIT.CLIP, through(pts.map((p) => p[0]), pts.map((p) => p[1]), Math.min(age, 92))) - GAIT.CLIP) * k;
+}
+
+function shaper(clip, vrm, age) {
+    let was = YOUNG.get(clip);
+    if (!was) YOUNG.set(clip, was = new Map(clip.tracks.map((t) => [t, t.values.slice()])));
+    const node = (n) => vrm.humanoid?.getNormalizedBoneNode?.(n), track = (n) => { const o = node(n); return o ? clip.tracks.find((t) => t.name === `${o.name}.quaternion`) : null; };
+    const name = {}; for (const n of ['hips', 'spine', 'chest', 'upperChest', ...['left', 'right'].flatMap((s) => ['Shoulder', 'UpperArm', 'LowerArm', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes', ...HAND_BONES].map((b) => s + b))]) name[n] = track(n);
+
+    const swing = (n, k, to = null) => {
+        const t = name[n]; if (!t) return;
+        const a = was.get(t), o = t.values, m = [0, 0, 0, 0], N = a.length / 4;
+        for (let i = 0; i < N; i++) { const f = a[4 * i] * a[0] + a[4 * i + 1] * a[1] + a[4 * i + 2] * a[2] + a[4 * i + 3] * a[3] < 0 ? -1 : 1; for (let c = 0; c < 4; c++) m[c] += f * a[4 * i + c]; }
+        const l = Math.hypot(...m) || 1, [x, y, z, w] = m.map((q) => q / l);
+        for (let i = 0; i < N; i++) {
+            const [X, Y, Z, W] = [a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]];
+            let dx = w * X - x * W - y * Z + z * Y, dy = w * Y - y * W - z * X + x * Z, dz = w * Z - z * W - x * Y + y * X, dw = w * W + x * X + y * Y + z * Z;
+            if (dw < 0) { dx = -dx; dy = -dy; dz = -dz; dw = -dw; }
+            const s = Math.hypot(dx, dy, dz), h = Math.atan2(s, dw) * k, g = s > 1e-9 ? Math.sin(h) / s : 0; dx *= g; dy *= g; dz *= g; dw = Math.cos(h);
+            const [p, q, r, u] = to || [x, y, z, w];
+            o[4 * i] = u * dx + p * dw + q * dz - r * dy; o[4 * i + 1] = u * dy + q * dw + r * dx - p * dz; o[4 * i + 2] = u * dz + r * dw + p * dy - q * dx; o[4 * i + 3] = u * dw - p * dx - q * dy - r * dz;
+        }
+    };
+
+    const hands = (share = 1, own = GAIT.HAND) => { for (const s of ['left', 'right']) for (const [j, D] of Object.entries(GAIT.FINGERS)) ['Index', 'Middle', 'Ring', 'Little'].forEach((f, i) => {
+        const h = 0.5 * share * (D[i] + GAIT.OLD * S(60, 85, age)) * Math.PI / 180 * (s === 'left' ? -1 : 1); swing(s + f + j, own, [0, 0, Math.sin(h), Math.cos(h)]); }); };
+    return { was, node, name, swing, hands };
+}
+
+export function restAtAge(clip, vrm, age) { shaper(clip, vrm, age).hands(GAIT.STILL, 1); }
+
+export function walkAtAge(clip, vrm, age, sex = 'F', speed = null) {
+    const own = walkSpeedAt(age, sex), v = speed ?? own, beat0 = through(GAIT.BEAT.map((p) => p[0]), GAIT.BEAT.map((p) => p[1]), Math.min(90, Math.max(50, age)));
+    const slow = Math.sqrt(Math.min(1, Math.max(0.12, v / own))), step = own / (GAIT.CLIP * beat0) * slow;
+    const { was, node, name, swing, hands } = shaper(clip, vrm, age);
+    const turn = (q, i, p) => { const x = q[4 * i], y = q[4 * i + 1], z = q[4 * i + 2], w = q[4 * i + 3], tx = 2 * (y * p[2] - z * p[1]), ty = 2 * (z * p[0] - x * p[2]), tz = 2 * (x * p[1] - y * p[0]);
+        return [p[0] + w * tx + y * tz - z * ty, p[1] + w * ty + z * tx - x * tz, p[2] + w * tz + x * ty - y * tx]; };
+
+    const travel = (vals) => { let sum = 0; for (const s of ['left', 'right']) {
+        const [ul, ll, hp] = [name[`${s}UpperLeg`], name[`${s}LowerLeg`], name.hips]; if (!ul || !ll) return 0;
+        const [a, b, c] = ['UpperLeg', 'LowerLeg', 'Foot'].map((n) => node(s + n).position.toArray()); let lo = 1e9, hi = -1e9;
+        for (let i = 0; i < ul.values.length / 4; i++) { const f = turn(vals(ll), i, c), k = turn(vals(ul), i, [f[0] + b[0], f[1] + b[1], f[2] + b[2]]), q = [k[0] + a[0], k[1] + a[1], k[2] + a[2]], z = hp ? turn(vals(hp), i, q)[2] : q[2]; lo = Math.min(lo, z); hi = Math.max(hi, z); }
+        sum += hi - lo; } return sum; };
+    if (step > 0.995) { for (const [t, a] of was) t.values.set(a); hands(); return { speed: v, native: GAIT.CLIP, step: 1 }; }
+    for (const s of ['left', 'right']) { swing(`${s}LowerLeg`, 1 - GAIT.KNEE * (1 - step)); for (const n of ['Foot', 'Toes']) swing(s + n, 1 - GAIT.FOOT * (1 - step)); for (const n of ['Shoulder', 'UpperArm', 'LowerArm']) swing(s + n, step ** GAIT.ARM); }
+    for (const n of ['hips', 'spine', 'chest', 'upperChest']) swing(n, step ** GAIT.TRUNK);
+
+    const whole = travel((t) => was.get(t)); let lo = 0.05, hi = 1.1, k = step;
+    for (let i = 0; i < 14; i++) { k = 0.5 * (lo + hi); swing('leftUpperLeg', k); swing('rightUpperLeg', k); if (travel((t) => t.values) < step * whole) lo = k; else hi = k; }
+    hands();
+    return { speed: v, native: GAIT.CLIP * step, step, hip: k };
+}
+
+export function gaitOf(ctrl, vrm, sex, age, asked = null) {
+    const cc = ctrl?.charCtrl, clip = cc?._actions?.walk?.getClip?.(), set = ctrl?.setWalkSpeed?.bind(ctrl);
+    if (!clip || !set) return null;
+    let want = asked, at = null, key = '', stood = null;
+    ctrl.setWalkSpeed = (v) => { want = v; set(v); };
+    return { get speed() { return want ?? ctrl.walkSpeed; }, step(dt) {
+        const a = Number(age()) || 30, own = walkSpeedAt(a, sex), to = want ?? own;
+        if (a !== stood) { stood = a; const idle = cc._actions?.idle?.getClip?.(); if (idle && idle !== clip) restAtAge(idle, vrm, a); }
+        if (want == null && Math.abs(ctrl.walkSpeed - own) > 1e-3) set(own);
+        at = at == null ? to : at + Math.max(-1.2 * dt, Math.min(1.2 * dt, to - at));
+        const v = Math.round(at * 50) / 50, k = `${a}|${v}`;
+        if (k === key) return;
+        key = k; cc._nativeWalkSpeed = walkAtAge(clip, vrm, a, sex, Math.abs(at - own) < 0.011 ? null : v).native;
+    } };
+}
+
+export const NECK = {
+    SIZE: [1024, 512], SLOPE: 0.9, LO: -84, HI: 68, R0: 60, LEAN: 0.313, MAP: 0.25, AT: { F: { z: 28.9, c: 45.56, ny: 1358.7716, zf: 0.071 }, M: { z: 34.4, c: 49.97, ny: 1485.9156, zf: -17.0566 } },
+    ring: { MM: 0.62, WIDE_MM: 1.35, BANK: 0.26 }, front: [0.95, 1.0], side: [1.35, 1.15, 0.62], nape: { F: [0.55, 1.5], M: [1.35, 2.3] }, cord: { MM: { F: 1.6, M: 2.2 }, WIDE_MM: 4.6, HOLLOW: 0.5, END: { F: [-62, -14], M: [-78, -28] } }, CORDS_AGE: [55, 84], WIDE: [74, 104],
+
+    shape: { LOOSE: { F: 4.6, M: 6.2 }, SAG: 0.40, CORD: { F: 0.9, M: 1.4 }, HOLLOW: 2.2 },
+};
+
+export function neckMove(sex, face, body, info = null) {
+    const A = ageingOf(face, body, info), O = A && linesOf(face, body);
+    if (!O) return null;
+    const N = NECK, P = N.AT[sex], Q = N.shape, C = N.cord, loose = Q.LOOSE[sex] * A.fold, cord = Q.CORD[sex] * O.neck.cords * S(N.CORDS_AGE[0], N.CORDS_AGE[1], A.age), hollow = Q.HOLLOW * A.hollow;
+    return (x, y, z, out) => {
+        out[0] = out[1] = out[2] = 0;
+        const q = z - P.z, d = y - P.ny + N.LEAN * (z - P.zf) - P.c; if (d < -82 || d > 58) return false;
+        const r = Math.hypot(x, q), a = Math.abs(Math.atan2(x, q)) * N.R0; if (a > 78 || r < 10) return false;
+        const l = loose * Math.exp(-((a / 15) ** 2)) * S(-50, -4, d) * (1 - S(14, 56, d));
+        const c = cord * Math.exp(-(((a - 17 - 0.11 * d) / 9.5) ** 2)) * S(C.END[sex][0], C.END[sex][1], d) * (1 - S(4, 38, d)), h = hollow * Math.exp(-(((a - 37) / 10) ** 2)) * S(-70, -42, d) * (1 - S(-14, 10, d));
+        const m = (l + c - h) / r;
+        out[0] = x * m; out[1] = -Q.SAG * l; out[2] = q * m;
+        return true;
+    };
+}
+
+export const HAND_SHAPE = {
+    FINGERS: [[[83.4, 24.6, -4.5], [108.1, 31.4, -5.1], [130.2, 37.5, -5.6]], [[81.9, 0, 0], [115.5, -2.5, 1.4], [142.8, -4.5, 2.5]], [[76.2, -18, 0.2], [105.8, -19.3, 2.3], [130.2, -20.3, 4.1]], [[67.2, -35.9, -4.5], [86.7, -43.9, -4.7], [101.1, -49.7, -4.8]]],
+    WRIST: [6, 1.5, -3, -7.5], CORE: 5.5, HOLLOW: 1.5, WEB: 2.2, KNUCKLE: 0.9, THIN: 0.075, JOINT: 0.05,
+};
+export function handMove(sex, face, body, info = null) {
+    const A = ageingOf(face, body, info), O = A && linesOf(face, body);
+    if (!O) return null;
+    const H = HAND_SHAPE, [wx, wy, wz] = OLD_HAND.AT[sex], [sx, sz] = OLD_HAND.SCALE[sex], sy = Math.sqrt(sx * sz), much = Math.min(1, A.hollow), g = (x) => Math.exp(-x * x);
+    const F = H.FINGERS.map((p) => { const l1 = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), l2 = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]); return { p, l1, l2 }; });
+    return (x, y, z, out) => {
+        out[0] = out[1] = out[2] = 0;
+        const side = x < 0 ? -1 : 1, X = (x * side - wx) / sx; if (X < 4) return false;
+        const Z = (z - wz) / sz, Y = (y - wy) / sy; let hit = false;
+
+        const back = S(-3, 5, Y);
+        if (back > 0 && X < 96 && Z < 60) {
+            const at = (i) => H.WRIST[i] + (F[i].p[0][1] - H.WRIST[i]) * X / F[i].p[0][0], run = S(14, 40, X); let m = 0;
+            for (let i = 0; i < 3; i++) { const a = at(i), b = at(i + 1), u = (a - Z) / (a - b); if (u > 0 && u < 1) m -= H.HOLLOW * (1 - (2 * u - 1) ** 2) * run * (1 - S(60, 84, X + (i === 2 ? 8 : 0))); }
+            m -= H.WEB * g((X - 46) / 17) * g((Z - 37) / 10);
+            for (const f of F) m += H.KNUCKLE * g(Math.hypot(X - f.p[0][0] + 2, Z - f.p[0][1]) / 7.5);
+            if (m) { out[1] = m * back * much * sy; hit = true; }
+        }
+
+        if (X > 70) {
+            let best = null, near = 11;
+            for (const f of F) for (const [a, b, r0, l] of [[f.p[0], f.p[1], 0, f.l1], [f.p[1], f.p[2], f.l1, f.l2]]) {
+                const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, r = (X - a[0]) * ux + (Z - a[1]) * uz, d = Math.abs(-(X - a[0]) * uz + (Z - a[1]) * ux);
+                if (d < near && r > -2 && (r < l + (r0 ? 7 : 0.01))) { near = d; const t = Math.max(0, Math.min(1, r / l)); best = { f, r: r0 + r, c: [a[0] + ux * r, a[2] + (b[2] - a[2]) * t - H.CORE, a[1] + uz * r] }; }
+            }
+            if (best) {
+                const { f, r, c } = best, e = f.l1 + f.l2;
+                const thin = S(9, 15, r) * (1 - S(f.l1 - 11, f.l1 - 5, r)) + 0.8 * S(f.l1 + 5, f.l1 + 10, r) * (1 - S(e - 9, e - 4, r)), thick = g((r - f.l1) / 4.5) + 0.7 * g((r - e) / 3.4);
+                const k = (H.JOINT * thick - H.THIN * thin) * much;
+                if (k) { out[0] += side * (X - c[0]) * k * sx; out[1] += (Y - c[1]) * k * sy; out[2] += (Z - c[2]) * k * sz; hit = true; }
+            }
+        }
+        return hit;
+    };
+}
+
+export function bakeNeck(sex, O, out = new Uint8Array(4 * NECK.SIZE[0] * NECK.SIZE[1])) {
+    const N = NECK, [W, H] = N.SIZE, k = 127 / N.SLOPE, R = N.ring, C = N.cord, [much, size, tilt] = N.side, c = Math.cos(tilt), z = Math.sin(tilt), [nm, ns] = N.nape[sex], her = sex === 'F' ? CREASE.skin.HER : 1;
+    const byte = (x) => 128 + Math.max(-127, Math.min(127, Math.round(x * k))), full = Math.PI * N.R0;
+    for (let y = 0, i = 0; y < H; y++) {
+        const d = N.HI + (N.LO - N.HI) * (y + 0.5) / H, ends = S(N.LO, N.LO + 20, d) * (1 - S(N.HI - 24, N.HI - 2, d));
+        for (let x = 0; x < W; x++, i += 4) {
+            const s = ((x + 0.5) / W * 2 - 1) * full, a = Math.abs(s), side = s < 0 ? -1 : 1, sd = s < 0 ? 1.9 : 0;
+            let gs = 0, gd = 0;
+            for (const r of O.rings) {
+                const end = s < 0 ? r[4] : r[3]; if (a > end) continue;
+                const p = s / 19 + r[2], q = s / 7.3 + 1.7 * r[2], e = (d - r[0] + 0.055 * a - 1.9 * Math.sin(p) - 0.55 * Math.sin(q)) / R.WIDE_MM; if (Math.abs(e) > 5.6) continue;
+                const b = (Math.abs(e) - 2.3) / 1.4, m = R.MM * O.k * r[1] * (1 - S(end - 34, end, a)) * (0.68 + 0.32 * Math.sin(s / 13 + 2.3 * r[2])) * (-2 * e * Math.exp(-e * e) + R.BANK * 2 * b / 1.4 * Math.exp(-b * b) * Math.sign(e)) / R.WIDE_MM;
+                gd += m; gs += m * (0.055 * side - 1.9 / 19 * Math.cos(p) - 0.55 / 7.3 * Math.cos(q));
+            }
+            if (PATCH) {
+                const front = 1 - S(20, 62, a), back = S(120, 158, a), loose = Math.min(1 - front, 1 - back);
+                if (front > 0) { patch(s / N.front[1] + 16.3 * O.p[0], (d + 1.8 * Math.sin(s / 21 + O.p[1])) / N.front[1] + 51.2 * O.p[2]); const m = N.front[0] * her * O.k * front; gs += m * AT[0]; gd += m * AT[1]; }
+                if (loose > 0) {
+                    const u = a * c + d * z, v = -a * z + d * c + 2.4 * Math.sin(u / 26 + O.p[0] + sd), m = much * her * O.k * loose;
+                    patch(u / size + 37 * sd + 16.3 * O.p[1], v / size + 13 * sd + 51.2 * O.p[2]);
+                    gs += m * side * (AT[0] * c - AT[1] * z); gd += m * (AT[0] * z + AT[1] * c);
+                }
+                if (back > 0) {
+                    const g = s - side * full, m = nm * O.k * back;
+                    patch(g / ns + 16.3 * O.p[2] * 6, (d + 0.0009 * g * g) / ns + 21 * O.p[0]); gs += m * AT[0]; gd += m * AT[1];
+                }
+            }
+
+            const at = 17 + 0.11 * d + 1.3 * Math.sin(d / 12 + O.p[1] + 1.7 * sd), wide = C.WIDE_MM * (1 + 0.22 * Math.sin(d / 15 + O.p[0] + sd)), e = (a - at) / wide;
+            const run = C.MM[sex] * O.cords * S(C.END[sex][0], C.END[sex][1], d) * (1 - S(4, 38, d)) * (0.78 + 0.22 * Math.sin(d / 10 + O.p[0] + 2 * sd)), g = a / 10;
+            let cs = 0;
+            if (Math.abs(e) < 3.2) cs += run * 2 * e * Math.exp(-e * e) / wide;
+            if (g < 3.2) cs -= run * C.HOLLOW * 2 * g * Math.exp(-g * g) / 10;
+            const g2 = Math.hypot(gs, gd); if (g2 > 0.36) { const m = (0.36 + 0.22 * Math.tanh((g2 - 0.36) / 0.22)) / g2; gs *= m; gd *= m; }
+            out[i] = byte(gs * ends); out[i + 1] = byte(gd * ends); out[i + 2] = byte(cs * side * ends); out[i + 3] = byte(-(0.11 + 1.3 / 12 * Math.cos(d / 12 + O.p[1] + 1.7 * sd)) * cs * ends);
+        }
+    }
+    return out;
+}
+
+const PARTS =['fold', 'hollow', 'lids', 'lips', 'full', 'single', 'corner'];
 
 const LATE = new Set(['bag', 'tear']);
 export class AgeShape {
@@ -276,6 +549,7 @@ export class AgeShape {
         this.fromMouth = this.along([...inMouth], 30);
         this.fromLids = this.along(eyes, 30);
         const fromNostril = this.along(nos, 12), fromRing = this.along(ring, 40);
+        this.skin = H.lidSkin();
         this.hold = new Float64Array(n);
         for (let v = 0; v < n; v++) this.hold[v] = S(0.8, 4.2, this.fromMouth[v]) * S(2.5, 5.0, this.fromLids[v]) * S(0.6, 5.0, fromNostril[v]) * S(8.0, 28.0, fromRing[v]);
 
@@ -294,7 +568,8 @@ export class AgeShape {
             }
             for (let v = 0; v < n; v++) {
                 let any = false;
-                for (const k of PARTS) { const F = f[k], h = this.hold[v]; for (const a of ['n', 'x', 'y', 'z']) { F[a][v] *= h; if (Math.abs(F[a][v]) > 1e-5) any = true; } }
+                for (const k of PARTS) { const F = f[k], h = k === 'corner' || k === 'single' ? this.skin[v] * S(0.8, 4.2, this.fromMouth[v]) : this.hold[v];
+                    for (const a of ['n', 'x', 'y', 'z']) { F[a][v] *= h; if (Math.abs(F[a][v]) > 1e-5) any = true; } }
                 if (any) ids.push(v);
             }
         }
@@ -517,5 +792,34 @@ export class AgeShape {
         this.lobe(9775, [1, 0, 0], 22, 15, (v, w) => this.put('chin', 'lips', v, 0, 0, -1.6 * w, 0));
 
         this.lobe(3477, [1, 0, 0], 13, 13, (v, w) => this.put('turn', 'fold', v, -0.3 * w, 0, -1.1 * w * S(1.5, 7.0, this.fromMouth[v]), 0));
+
+        this.lobe(488, [1, -0.05, 0], 31, 14, (v, w) => this.put('browback', 'full', v, 0, 0, 0, -2.0 * w));
+        this.lobe(3891, [1, 0, 0], 22, 8.5, (v, w) => this.put('foldback', 'full', v, 0, 0, 0, -1.1 * w));
+        this.lobe(966, [1, -0.2, 0], 19, 13, (v, w) => this.put('browin', 'full', v, 0, 0, 0, -0.7 * w));
+        this.lobe(93, [0.25, 1, 0], 10, 8, (v, w) => this.put('triangle', 'full', v, 0, 0, 0, 1.3 * w));
+
+        const Q = this.H.block('head_quads'), of = new Map(); for (let q = 0; q < Q.length; q += 4) for (let k = 0; k < 4; k++) { const v = Q[q + k]; if (!of.has(v)) of.set(v, []); of.get(v).push(q); }
+        const nb = this.H.ringsOf(), on = (a, b) => of.get(a).some((q) => { for (let k = 0; k < 4; k++) if (Q[q + k] === b) return true; return false; });
+        const at3 = (v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]], sub = (a, b) => a.map((x, k) => x - b[k]), len = (a) => Math.hypot(...a);
+        const COLUMNS = [[807, 4113, 0.15], [806, 4112, 0.5], [805, 4114, 0.85], [803, 4115, 1], [804, 4116, 1], [690, 4095, 1], [691, 4096, 1], [687, 4097, 1], [688, 4098, 0.95], [696, 4099, 0.75], [695, 4100, 0.42], [692, 4101, 0.14]];
+        for (const [under0, first, w] of COLUMNS) {
+            const line = [first]; let a = under0, v = first;
+            for (let k = 0; k < 14 && Y(v) - Y(under0) < 15; k++) { const n = nb[v].find((u) => u !== a && !on(u, a)); if (n === undefined) break; line.push(n); a = v; v = n; }
+            let e = line.findIndex((u) => Y(u) - Y(under0) > 11.5); if (e < 0) e = line.length - 2;
+            const A0 = at3(line[0]), B0 = at3(line[e]), chord = len(sub(B0, A0)), unit = (x) => { const l = len(x) || 1; return x.map((y) => y / l); };
+            const ta = unit(sub(A0, at3(under0))), tb = unit(sub(at3(line[Math.min(e + 1, line.length - 1)]), at3(line[e - 1]))), way = [0]; for (let k = 1; k <= e; k++) way.push(way[k - 1] + len(sub(at3(line[k]), at3(line[k - 1]))));
+            for (let k = 1; k < e; k++) {
+                const s = way[k] / way[e], s2 = s * s, s3 = s2 * s, h0 = 2 * s3 - 3 * s2 + 1, h1 = s3 - 2 * s2 + s, h2 = 3 * s2 - 2 * s3, h3 = s3 - s2, m = 0.9 * chord;
+                const q = [0, 1, 2].map((c) => h0 * A0[c] + h1 * m * ta[c] + h2 * B0[c] + h3 * m * tb[c]), d = sub(q, at3(line[k]));
+                this.put('single', 'single', line[k], 0, w * d[0], w * d[1], w * d[2]);
+            }
+        }
+
+        const cx = X(174) - 0.4, cy = Y(174) - 4.6;
+        for (let v = 0; v < this.nw; v++) {
+            const x = X(v) - cx, y = Y(v) - cy; if (X(v) < 1e-3 || Z(v) < this.H.globesBase[2] - 4 || Math.abs(x) > 14 || Math.abs(y) > 14) continue;
+            const r = Math.hypot(x, y), a = Math.atan2(y, -x), side = S(-0.75, 0.15, a) * (1 - S(1.0, 1.9, a));
+            const w = side * S(0.6, 2.6, r) * (1 - S(3.4, 12.0, r)); if (w > 0) this.put('corner', 'corner', v, 0, 2.9 * w, -0.4 * w, 1.7 * w);
+        }
     }
 }

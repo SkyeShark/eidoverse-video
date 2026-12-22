@@ -1,4 +1,4 @@
-import { linesOf, reliefTable, bakeRelief, RELIEF, CREASE } from './human_age.js';
+import { linesOf, reliefTable, bakeRelief, bakeNeck, oldSkinBytes, oldHandBytes, RELIEF, CREASE, NECK, OLD_SKIN, OLD_HAND } from './human_age.js';
 const THREE = globalThis.THREE;
 
 export const K = {
@@ -218,7 +218,7 @@ export const K = {
 
             GAIN: 0.45, DRY: 0.07, TILE: 0.6, UNDER_BLOOD: 0.46, UNDER_MEL: 0.11, LIP_BLOOD: -0.55, VEIN: 1.5, MOTTLE: 1.2,
 
-            DEEP_LINES: { AGE: [40, 50, 65, 80, 95], AT: [0.0, 0.22, 0.62, 1.0, 1.15] },
+            DEEP_LINES: { AGE: [40, 50, 65, 80, 95], AT: [0.0, 0.34, 0.74, 1.0, 1.15] },
 
             DEEP: { KEY: [0.20, 0.62], LATE: 9, LINES: 0.35, SPOTS: 0.75, VESSELS: 0.85, TONE: 0.9, UNDER: -0.5 } },
 
@@ -291,12 +291,14 @@ export function skinAgeWeights(age, melanin = 0.1045, o = {}) {
     }
 
     const R = o.own?.region || [1, 1, 1, 1, 1, 1];
-    return { wrA: [L('forehead') * R[0], L('glabella') * R[1], L('crow') * R[2], L('eye') * R[3]], wrB: [L('cheek') * R[4], L('mouth') * R[5], L('neck'), 0],
-        bodyA: [L('hands'), L('forearms'), L('chest'), L('neck')], bodyB: [L('joints'), L('crepe'), 0, 0],
+    return { wrA: [L('forehead') * R[0], L('glabella') * R[1], L('crow') * R[2], L('eye') * R[3]], wrB: [L('cheek') * R[4], L('mouth') * R[5], L('neck') * (o.own?.neckMap ?? 1), 0],
+        bodyA: [L('hands'), L('forearms'), L('chest'), L('neck') * (o.own?.neckMap ?? 1)], bodyB: [L('joints'), L('crepe'), 0, 0],
         ageA: [at(A.TEXTURE, yrs), at(A.SPOTS, yrs) * (1 - A.DEEP.SPOTS * deep), at(A.VESSELS, yrs) * (1 - A.DEEP.VESSELS * deep),
             at(A.UNDER, yrs) * (1 + A.DEEP.UNDER * deep)],
 
-        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep), L('crow') * (o.own ? o.own.crowAll : 1)], age: yrs, own: old };
+        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep), L('crow') * (o.own ? o.own.crowAll : 1)], age: yrs, own: old,
+
+        cords: old * Math.min(1, Math.max(0, (yl - NECK.CORDS_AGE[0]) / (NECK.CORDS_AGE[1] - NECK.CORDS_AGE[0]))) };
 }
 
 export function skinOptions(skinO = {}, opts = {}) {
@@ -306,6 +308,8 @@ export function skinOptions(skinO = {}, opts = {}) {
     if (opts.face && typeof opts.face === 'object') id.skinFace = opts.face;
     if (skinO.lines != null) id.skinLines = skinO.lines;
     if (skinO.oil != null) id.skinOil = skinO.oil;
+    if (opts.teeth != null) id.teeth = opts.teeth;
+    if (opts.pupil != null) id.pupil = opts.pupil;
 
     if (skinO.zones != null) id.skinZones = skinO.zones;
     if (skinO.underEye != null) id.skinUnder = skinO.underEye;
@@ -313,7 +317,8 @@ export function skinOptions(skinO = {}, opts = {}) {
     return id;
 }
 
-function setOwnLines(U, own, old) {
+function setOwnLines(U, own, old, cords = 0) {
+    setOwnNeck(U, own, old, cords);
     const R = U.ownLines;
     if (!R) return;
     R.own = own; R.old = old;
@@ -331,6 +336,26 @@ function setOwnLines(U, own, old) {
     for (const m of R.materials) if (m.agedLines !== on) { m.agedLines = on; m.needsUpdate = true; }
 }
 
+function setOwnNeck(U, own, old, cords) {
+    const R = U.ownNeck;
+    if (!R) return;
+    R.own = own; R.old = old; R.out = cords;
+    const k = NECK.SLOPE * 255 / 127;
+    R.gain.value = own ? own.gain * old * k : 0.0;
+    R.cords.value = own ? own.gain * cords * k : 0.0;
+    R.body.value = own ? own.gain * old * OLD_SKIN.SLOPE * 255 / 127 * (R.sex === 'F' ? OLD_SKIN.BODY.HER : 1) : 0.0;
+    const on = R.gain.value > 0 && !!R.sex, key = own && `${R.sex} ${own.neckKey}`;
+    if (on && R.key !== key) {
+        if (!R.map) {
+            R.map = new THREE.DataTexture(bakeNeck(R.sex, own.neck), NECK.SIZE[0], NECK.SIZE[1], THREE.RGBAFormat, THREE.UnsignedByteType);
+            Object.assign(R.map, { name: 'ownNeck', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping });
+        } else bakeNeck(R.sex, own.neck, R.map.image.data);
+        R.map.needsUpdate = true;
+        R.key = key;
+    }
+    for (const m of R.materials) if (m.agedLines !== on) { m.agedLines = on; m.needsUpdate = true; }
+}
+
 const byAge = (m, plain, aged) => THREE.Fn(() => (m.agedLines ? aged() : plain))();
 
 function ownRelief(m, U, slopes, uv, crow, x) {
@@ -343,11 +368,95 @@ function ownRelief(m, U, slopes, uv, crow, x) {
     });
 }
 
+function neckRelief(m, U, slopes, st, p) {
+    const R = U.ownNeck, A = NECK.AT[R.sex], L = R.L, { vec2, vec3, float, texture, atan, dFdx, dFdy, dot, smoothstep } = THREE;
+    return byAge(m, slopes, () => {
+        const q = p.z.sub(A.z), r2 = p.x.mul(p.x).add(q.mul(q)).max(100.0), d = p.y.sub(L.ny).add(p.z.sub(L.zf).mul(NECK.LEAN)).sub(A.c), tall = NECK.HI - NECK.LO;
+        const px = dFdx(p).toVar(), py = dFdy(p).toVar(), ux = dFdx(st), uy = dFdy(st);
+
+        const by = (f) => vec2(f.x.mul(q).sub(f.z.mul(p.x)).div(r2.mul(2 * Math.PI)), f.y.add(f.z.mul(NECK.LEAN)).div(-tall));
+        const t = texture(R.map, vec2(atan(p.x, q).div(2 * Math.PI).add(0.5), float(NECK.HI).sub(d).div(tall))).grad(by(px), by(py)).sub(128 / 255);
+        const both = t.xy.mul(R.gain).add(t.zw.mul(R.cords)).toVar(), steep = both.length();
+
+        const g = both.mul(float(0.50).div(steep.max(0.50))).mul(smoothstep(NECK.WIDE[0], NECK.WIDE[1], r2.sqrt()).mul(smoothstep(-14.0, 8.0, d).oneMinus()).oneMinus()), G = vec3(q, 0.0, p.x.negate()).mul(g.x.mul(NECK.R0).div(r2)).add(vec3(0.0, 1.0, NECK.LEAN).mul(g.y));
+        const ways = skinWays(px, py, ux, uy);
+        return slopes.add(vec2(dot(G, ways.T), dot(G, ways.B)));
+    });
+}
+
+function skinWays(px, py, ux, uy) {
+    const { dot, sign } = THREE, hand = sign(ux.x.mul(uy.y).sub(ux.y.mul(uy.x)));
+    const T0 = px.mul(uy.y).sub(py.mul(ux.y)).mul(hand), T = T0.div(T0.length().max(1e-12)).toVar(), B0 = px.mul(uy.x).sub(py.mul(ux.x)).mul(hand), B1 = B0.sub(T.mul(dot(B0, T)));
+    return { T, B: B1.div(B1.length().max(1e-12)) };
+}
+
+let CREPE = null, HANDS = null;
+function bodyCrepe(m, U, slopes, st, p) {
+    const R = U.ownNeck, L = R.L, A = OLD_SKIN.ARM[R.sex], K = OLD_SKIN.BODY, [mu, mv] = OLD_SKIN.MM, N = NECK.AT[R.sex], { vec2, vec3, float, texture, atan, dFdx, dFdy, dot, sign, smoothstep, mix, step } = THREE;
+    return byAge(m, slopes, () => {
+        if (!CREPE) {
+            CREPE = new THREE.DataTexture(oldSkinBytes(), OLD_SKIN.W, OLD_SKIN.H, THREE.RGFormat, THREE.UnsignedByteType);
+            Object.assign(CREPE, { name: 'oldSkin', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, needsUpdate: true });
+        }
+        const px = dFdx(p).toVar(), py = dFdy(p).toVar(), ways = skinWays(px, py, dFdx(st), dFdy(st)), side = sign(p.x).add(0.5).sign(), ax = p.x.mul(side);
+        const arm = smoothstep(L.sh - 8.0, L.sh + 46.0, ax).mul(smoothstep(L.ny - 330.0, L.ny - 270.0, p.y)), onArm = step(0.5, arm);
+
+        const a1 = p.y.sub(A[0]), a2 = p.z.sub(A[1]), ar = a1.mul(a1).add(a2.mul(a2)).max(64.0);
+        const legs = smoothstep(L.ny - 610.0, L.ny - 470.0, p.y).oneMinus().mul(OLD_SKIN.LEG[0]), b1 = p.z.sub(8.0), b2 = p.x.sub(side.mul(legs)), br = b1.mul(b1).add(b2.mul(b2)).max(400.0);
+        const round = mix(atan(b2, b1).mul(100.0), atan(a2, a1).mul(38.0), onArm), along = mix(p.y, ax, onArm);
+        const gRound = mix(vec3(b1, 0.0, b2.negate()).mul(float(100.0).div(br)), vec3(0.0, a2.negate(), a1).mul(float(38.0).div(ar)), onArm).toVar(), gAlong = mix(vec3(0.0, 1.0, 0.0), vec3(side, 0.0, 0.0), onArm).toVar();
+        const by = (f) => vec2(dot(f, gRound).div(mu), dot(f, gAlong).div(mv));
+        const t = texture(CREPE, vec2(round.div(mu), along.div(mv))).grad(by(px), by(py)).rg.sub(128 / 255);
+        const fore = smoothstep(L.el - 20.0, L.el + 60.0, ax), palm = smoothstep(L.wr - 25.0, L.wr + 5.0, ax).mul(smoothstep(-0.05, 0.35, a1.div(ar.sqrt())).oneMinus()), sole = smoothstep(4.0, 16.0, p.y).oneMinus();
+        const q = p.z.sub(N.z), d = p.y.sub(L.ny).add(p.z.sub(L.zf).mul(NECK.LEAN)).sub(N.c), r = p.x.mul(p.x).add(q.mul(q)).sqrt();
+        const neck = smoothstep(NECK.LO, NECK.LO + 20.0, d).mul(smoothstep(NECK.WIDE[0], NECK.WIDE[1], r).mul(smoothstep(-14.0, 8.0, d).oneMinus()).oneMinus());
+        const chest = smoothstep(L.ny - 190.0, L.ny - 90.0, p.y).mul(smoothstep(-10.0, 40.0, p.z));
+        const much = mix(mix(float(K.rest), float(K.chest), chest), mix(float(K.upper), float(K.fore), fore), onArm).mul(arm.sub(0.5).abs().mul(2.0)).mul(palm.oneMinus()).mul(sole.oneMinus()).mul(neck.oneMinus()).mul(R.body);
+        const G = gRound.mul(t.x).add(gAlong.mul(t.y)).mul(much).toVar();
+
+        if (oldHandBytes()) {
+            const O = OLD_HAND, [wx, wy, wz] = O.AT[R.sex], [sx, sz] = O.SCALE[R.sex], [x0, x1, z0, z1] = O.WIN, lx = sx * (x1 - x0), lz = sz * (z1 - z0);
+            if (!HANDS) {
+                HANDS = new THREE.DataTexture(oldHandBytes(), O.W, O.H, THREE.RGBAFormat, THREE.UnsignedByteType);
+                Object.assign(HANDS, { name: 'oldHand', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true });
+            }
+            const from = (f) => vec2(f.x.mul(side).div(lx), f.z.div(lz)), X = ax.sub(wx).div(sx);
+            const h = texture(HANDS, vec2(ax.sub(wx + sx * x0).div(lx), p.z.sub(wz + sz * z0).div(lz))).grad(from(px), from(py));
+            const top = h.a.mul(255.0).sub(128.0).mul(Math.sqrt(sx * sz)), on = smoothstep(O.FROM[0], O.FROM[1], X), back = smoothstep(-7.0, -3.5, p.y.sub(wy).sub(top));
+            G.assign(G.mul(on.oneMinus()).add(vec3(h.r.sub(128 / 255).mul(side), 0.0, h.g.sub(128 / 255)).mul(on.mul(back).mul(R.body).mul(O.MUCH * O.SLOPE / OLD_SKIN.SLOPE))));
+        }
+        return slopes.add(vec2(dot(G, ways.T), dot(G, ways.B)));
+    });
+}
+
+export const NAILS = {
+    AT: { F: [670.9, 1274.9, 24.4], M: [749.1, 1391.7, 21.0] },
+    F: [[[150.1, -7.3, 42.2], [0.965, -0.021, 0.262], -5.4, 4.5, 4.9], [[162.1, 3.3, -7.1], [0.997, 0.035, -0.074], -5.4, 4.3, 4.8], [[152.2, 5.6, -23.9], [0.997, 0.065, -0.045], -5.6, 3.8, 4.6],
+        [[116.2, -4.5, -57.6], [0.930, -0.006, -0.368], -3.1, 2.3, 3.2], [[54.7, -68.4, 74.2], [0.404, -0.701, 0.587], -4.8, 4.1, 4.7]],
+    M: [[[162.0, -9.9, 49.3], [0.965, -0.021, 0.262], -6.0, 4.5, 5.3], [[175.7, 2.3, -6.4], [0.997, 0.035, -0.074], -5.6, 4.5, 5.3], [[164.3, 4.7, -26.0], [0.997, 0.065, -0.045], -5.9, 4.2, 5.0],
+        [[123.9, -7.1, -64.1], [0.930, -0.006, -0.368], -3.2, 2.6, 3.3], [[58.9, -73.8, 82.4], [0.404, -0.701, 0.587], -5.4, 4.2, 5.0]],
+    CODE: [0.680, 0.712], BLOOD: 0.38, MOON: [0.62, 0.42, 0.36], EDGE: [0.62, 0.54, 0.45], ROUGH: 0.26,
+};
+function nailsAt(pigG, p, sex) {
+    const N = NAILS, [wx, wy, wz] = N.AT[sex], { vec3, float, select, smoothstep, step, dot } = THREE;
+    const q = vec3(p.x.abs().sub(wx), p.y.sub(wy), p.z.sub(wz)).toVar(), hand = step(40.0, q.x), foot = step(p.y, float(45.0));
+    let best = float(1e6), t = float(0.5), s2 = float(0.0);
+    for (const [c, a, r0, r1, half] of N[sex]) {
+        const d = q.sub(vec3(...c)), r = dot(d, vec3(...a)), dd = dot(d, d), near = dd.lessThan(best);
+        t = select(near, r.sub(r0).div(r1 - r0), t); s2 = select(near, dd.sub(r.mul(r)).div(half * half), s2); best = best.min(dd);
+    }
+    const on = smoothstep(N.CODE[0], N.CODE[1], pigG).mul(hand.max(foot)).toVar(), at = on.mul(hand);
+
+    return { on, moon: at.mul(smoothstep(0.17, 0.27, t.add(s2.mul(0.16))).oneMinus()).mul(0.50), edge: at.mul(smoothstep(0.90, 0.95, t.add(s2.mul(0.05)))).mul(0.70) };
+}
+
 export function applySkinOptions(U, skinO = {}) {
 
     if (skinO.zones != null && U.skinZones) U.skinZones.value = skinO.zones;
     if (skinO.underEye != null && U.skinUnder) U.skinUnder.value = skinO.underEye;
     if (skinO.beardShade != null && U.skinBeard) U.skinBeard.value = skinO.beardShade;
+    if (skinO.age != null && U.teethTint) setTeeth(U, U.teeth.asked, skinO.age);
+    if (skinO.age != null && U.pupilAsked) setPupil(U, U.pupilAsked.mm, skinO.age);
     if (!U.skinWrA) return;
     if (skinO.oil != null) U.skinOil.value = skinO.oil;
     if (skinO.lines != null) U.skinWrA.lines = skinO.lines;
@@ -355,7 +464,7 @@ export function applySkinOptions(U, skinO = {}) {
     if ('face' in skinO) U.skinWrA.face = skinO.face;
     const own = linesOf({ ...(U.skinWrA.face || {}), age: U.skinWrA.age });
     const w = skinAgeWeights(U.skinWrA.age, U.melanin.value, { lines: U.skinWrA.lines, own });
-    setOwnLines(U, own, w.own);
+    setOwnLines(U, own, w.own, w.cords);
     U.skinWrA.restBrow = w.wrA[1];
     if(U.browRest712)U.browRest712.value=w.wrA[1];
     U.skinWrA.value.set(...w.wrA); U.skinWrB.value.set(...w.wrB); U.skinAgeA.value.set(...w.ageA); U.skinAgeB.value.set(...w.ageB);
@@ -412,12 +521,14 @@ export function humanUniforms(opts = {}) {
         lipstick: U(new THREE.Color(...(opts.lipstick ?? [0.35, 0.02, 0.04]))),
         lipstickAmount: U(opts.lipstickAmount ?? 0.0),
         lipGloss: U(opts.lipGloss ?? 0.0),
+        makeup: { on: false, worn: null, map: null, materials: [], shadow: [U(new THREE.Color()), U(new THREE.Vector4())], liner: [U(new THREE.Color()), U(new THREE.Vector4())], blush: [U(new THREE.Color()), U(new THREE.Vector4())] },
         scleraTint: U(new THREE.Color(...(opts.scleraTint ?? [1.0, 1.0, 1.0]))),
         shellTint: U(new THREE.Color(...(opts.shellTint ?? K.SHELL_TINT))),
+        teeth: { asked: opts.teeth ?? null, age: opts.skinAge ?? null }, teethTint: U(new THREE.Color(...teethTint(opts.teeth, opts.skinAge))),
         irisLimbal: U(new THREE.Vector2(...(opts.irisLimbal ?? (K.IRIS ? K.IRIS.LIMBAL : [0.80, 0.45])))),
         freckles: U(opts.freckles ?? 0.0),
         moles: U(opts.moles ?? 0.0),
-        seedOffset: U(new THREE.Vector3(seed * 97.13, seed * 53.71, seed * 211.37)),
+        seedOffset: U(new THREE.Vector3(...seedShift(seed))),
         pores: U(opts.pores ?? 1.0),
 
         ...(() => {
@@ -427,6 +538,7 @@ export function humanUniforms(opts = {}) {
             return { skinWrA: Object.assign(U(new THREE.Vector4(...w.wrA)), { age: w.age, lines: opts.skinLines ?? 1, restBrow: w.wrA[1], face: opts.skinFace || null }),
 
                 ownLines: { gain: U(0.0), own, old: w.own, map: null, key: null, geo: null, sex: null, L: null, materials: [] },
+                ownNeck: { gain: U(0.0), cords: U(0.0), body: U(0.0), own, old: w.own, out: w.cords, map: null, key: null, sex: null, L: null, materials: [] },
                 browRest712: U(w.wrA[1]),
                 skinWrB: U(new THREE.Vector4(...w.wrB)), skinAgeA: U(new THREE.Vector4(...w.ageA)),
                 skinAgeB: U(new THREE.Vector4(...w.ageB)), skinWrBodyA: U(new THREE.Vector4(...w.bodyA)),
@@ -446,7 +558,7 @@ export function humanUniforms(opts = {}) {
 
         irisInnerL: U(new THREE.Color(...(opts.irisInnerL ?? opts.irisInner ?? [1.0, 1.0, 1.0]))),
         irisInnerR: U(new THREE.Color(...(opts.irisInnerR ?? opts.irisInner ?? [1.0, 1.0, 1.0]))),
-        pupil: U(opts.pupil ?? 3.6),
+        pupil: U(pupilAt(opts.pupil, opts.skinAge)), pupilAsked: { mm: opts.pupil ?? null },
         spiral: U(opts.spiral ?? 0.0),
         eyeGlow: U(opts.eyeGlow ?? 0.0),
         t: U(0.0),
@@ -1546,6 +1658,11 @@ function rotated(p, i) {
     return THREE.mat3(m).mul(p);
 }
 
+export function seedShift(seed) {
+    const s = Math.trunc(Number(seed)) || 0, k = Math.abs(s) <= 400 ? Number(seed) || 0 : 1 + ((Math.imul(s | 0, 0x9E3779B1) >>> 0) % 39900) / 100;
+    return [k * 97.13, k * 53.71, k * 211.37];
+}
+
 function volNoise(pmm, seedOffset, layer, mmPerTexel, size = 64) {
     const { texture3D } = THREE;
     const q = rotated(pmm.add(seedOffset), layer).div(mmPerTexel * size);
@@ -1733,6 +1850,32 @@ export async function skinMapSet(gltf, key = null) {
     return out;
 }
 
+export function setMakeup(U, mk, read) {
+    const M = U.makeup;
+    if (!M) return;
+    if (mk && !M.map) {
+        M.map = new THREE.DataTexture(read(), 1024, 512, THREE.RGBAFormat, THREE.UnsignedByteType);
+        Object.assign(M.map, { name: 'eyeMakeup', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+    }
+    const put = (to, p, ...more) => { if (p) to[0].value.setRGB(...p.colour); to[1].value.set(p ? p.amount ?? 0 : 0, ...more.map((x) => (p ? x : 0)), ...[0, 0, 0].slice(more.length)); };
+    put(M.shadow, mk?.shadow, mk?.shadow?.shimmer ?? 0);
+    put(M.liner, mk?.liner, mk?.liner?.wing ?? 0, mk?.liner?.lower ?? 0);
+    put(M.blush, mk?.blush);
+    M.on = !!mk; M.worn = mk || null;
+    for (const m of M.materials) if (m.madeUp !== M.on) { m.madeUp = M.on; m.needsUpdate = true; }
+}
+const byMakeup = (m, plain, made) => THREE.Fn(() => (m.madeUp ? made() : plain))();
+
+function makeupAt(U, st, p, L) {
+    const M = U.makeup, { map, origins } = { map: M.map, origins: U.lidChart.origins }, { vec2, vec4, float, texture, select, smoothstep, dFdx, dFdy } = THREE;
+    const q = st.mul(4096.0), a = q.sub(vec2(...origins[0])), b = q.sub(vec2(...origins[1])), far = (v) => v.x.sub(256.0).abs().max(v.y.sub(256.0).abs());
+    const da = far(a), db = far(b), right = db.lessThan(da), inside = smoothstep(250.0, 255.0, da.min(db)).oneMinus();
+    const to = vec2(4.0, 8.0), t = texture(map, select(right, b.add(vec2(512.0, 0.0)), a).div(vec2(1024.0, 512.0))).grad(dFdx(st).mul(to), dFdy(st).mul(to)).mul(inside);
+
+    const dx = p.x.abs().sub(L.ex + 8.0), dy = p.y.sub(L.ey - 33.0), u = dx.mul(0.82).add(dy.mul(0.57)), v = dy.mul(0.82).sub(dx.mul(0.57));
+    const cheek = u.div(select(u.greaterThan(0.0), float(27.0), float(16.0))).pow2().add(v.div(12.5).pow2()).negate().exp().mul(smoothstep(L.ez - 62.0, L.ez - 34.0, p.z));
+    return vec4(t.x.mul(M.shadow[1].x), t.y.max(t.z.mul(M.liner[1].y)).mul(M.liner[1].x), t.w.mul(M.liner[1].z).mul(M.liner[1].x), cheek.mul(M.blush[1].x)).toVar();
+}
 export function skinMapPack(bytes, key = null) {
     if (key && _skinMapSets.has(key)) return _skinMapSets.get(key);
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -1975,7 +2118,15 @@ export function skinMaterial(src, U, lut, opts = {}) {
         Object.assign(own, { sex: U.skinMaps.meta.sex, L: U.skinMaps.meta.landmarks.HEAD, geo: { position: g._restbase || g.position.clone(), uv: g.uv, index: opts.geometry.index } });
         m.agedLines = false;
         own.materials.push(m);
-        setOwnLines(U, own.own, own.old);
+        setOwnLines(U, own.own, own.old, U.ownNeck?.out);
+    }
+
+    const ownN = PK && S1.AGE?.DEEP_LINES && U.ownNeck && NECK.AT[U.skinMaps.meta?.sex] && U.skinMaps.meta.landmarks?.BODY ? U.ownNeck : null;
+    if (ownN) {
+        Object.assign(ownN, { sex: U.skinMaps.meta.sex, L: U.skinMaps.meta.landmarks.BODY });
+        m.agedLines ??= false;
+        ownN.materials.push(m);
+        setOwnNeck(U, ownN.own, ownN.old, ownN.out);
     }
     let maskA = null, maskB = null, wrLine = null, underSoft = null;
     {
@@ -2281,6 +2432,11 @@ export function skinMaterial(src, U, lut, opts = {}) {
             }
 
             if (own) wxy = ownRelief(m, U, wxy, st, maskA.z, (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).x.mul(1000.0));
+            if (ownN) {
+                const rest = (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).mul(1000.0);
+                wxy = neckRelief(m, U, wxy, st, rest);
+                if (body) wxy = bodyCrepe(m, U, wxy, st, rest);
+            }
             xy = xy.add(wxy);
             ntB = vec3(xy, 1.0).normalize().mul(0.5).add(0.5);
             wrLine = wrD.mul(amt).clamp(0.0, 1.0);
@@ -2753,6 +2909,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
     let fBlood = U.blood.mul(dec(pig.g)).mul(U.flush.add(1.0)).mul(exp2(lBlood))
         .mul(mix(float(1.0), float(K.MOUTH ? K.MOUTH.MUCOSA_BLOOD : 1.0), mucosaPig));
     if (lipCorner) fBlood = fBlood.mul(mix(float(1.0), float(K.MOUTH.CORNER.blood), lipCorner));
+    const nail = PK && src?.userData?.set === 'BODY' && NAILS[U.skinMaps.meta?.sex] ? nailsAt(pig.g, pmm, U.skinMaps.meta.sex) : null;
+    if (nail) fBlood = fBlood.mul(mix(float(1.0), float(NAILS.BLOOD), nail.on));
 
     const LL = K.LOOK && K.LOOK.LIP && lut.lip && src?.userData?.set !== 'BODY' ? K.LOOK.LIP : null;
     let lipCover = null, lipT = null;
@@ -2796,6 +2954,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
     const uMel = sqrt(fMel.div(K.MEL_MAX).clamp(0.0, 1.0));
     const vBlood = sqrt(fBlood.div(K.BLOOD_MAX).clamp(0.0, 1.0));
     let alb = texture(lut.albedo, vec2(uMel, vBlood)).rgb;
+    if (nail) alb = mix(mix(alb, vec3(...NAILS.MOON), nail.moon), vec3(...NAILS.EDGE), nail.edge);
 
     if (lipT && lut.lip) alb = mix(alb, texture(lut.lip, vec2(uMel, vBlood)).rgb, lipT);
 
@@ -2900,6 +3059,18 @@ export function skinMaterial(src, U, lut, opts = {}) {
     if (S2 && S2.DEBUG && Z2) {
         const cols = [vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.3, 1.0)];
         String(S2.DEBUG).split(',').slice(0, 3).forEach((n, i) => { if (Z2[n]) alb = mix(alb, cols[i], Z2[n].mul(0.8)); });
+    }
+
+    const made = PK && src.userData.set === 'HEAD' && U.makeup && U.lidChart && U.skinMaps.meta?.landmarks?.HEAD ? U.makeup : null;
+    const madeP = made ? (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).mul(1000.0) : null;
+    if (made) {
+        made.materials.push(m);
+        m.madeUp = made.on;
+        const bare = alb;
+        alb = byMakeup(m, bare, () => {
+            const k = makeupAt(U, THREE.uv(), madeP, U.skinMaps.meta.landmarks.HEAD), warm = mix(bare, made.blush[0], k.w);
+            return mix(mix(mix(warm, made.shadow[0], k.x), made.liner[0], k.z), made.liner[0], k.y);
+        });
     }
     m.colorNode = alb.mul(U.tint);
     if(foldContact)m.colorNode=m.colorNode.mul(foldContact.mul(.285).oneMinus());
@@ -3075,7 +3246,12 @@ export function skinMaterial(src, U, lut, opts = {}) {
     if (lipCorner) rz = mix(rz, float(K.MOUTH.CORNER.rough), lipCorner);
     if (lipWet) rz=mix(rz,rz.min(.32),lipWet);
     if (lipFilm) rz=mix(rz,rz.min(.198),lipFilm);
+    if (nail) rz = mix(rz, float(NAILS.ROUGH), nail.on.mul(0.9));
     if (lipCover && U.lipGloss) rz = mix(rz, float(LL.GLOSS_ROUGH), lipCover.mul(U.lipGloss));
+    if (made) {
+        const skinR = rz;
+        rz = byMakeup(m, skinR, () => { const k = makeupAt(U, THREE.uv(), madeP, U.skinMaps.meta.landmarks.HEAD); return mix(mix(skinR, float(0.30), k.x.mul(made.shadow[1].y)), float(0.62), k.y.max(k.z).mul(0.8)); });
+    }
     m.roughnessNode = rz.mul(rz).mul(rz).mul(rz).add(varN).pow(0.25).clamp(0.05, 1.0);
     m.metalnessNode = float(0.0);
     m.aoNode = aux.r.max(surf.a.mul(K.WET_AO_FLOOR));
@@ -3214,7 +3390,7 @@ export function eyeMaterial(src, U, side, eyeK) {
     const q = p.add(rd.mul(tt));
     const rho = length(q.xy);
     const ang = atan(q.y, q.x);
-    const rp = U.pupil.mul(0.5);
+    const rp = U.pupil.mul(0.5).mul(U.t ? pupilUnrest(U) : 1.0);
     const RI = float(RL - 0.12);
     const tI = rho.sub(rp).div(RI.sub(rp)).clamp(0.0, 1.0);
     const irisCol = side === 'L' ? U.irisL : U.irisR;
@@ -3636,10 +3812,35 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
     m.blendSrcAlpha = THREE.OneFactor;
     m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
     m.side = THREE.DoubleSide;
+    m.forceSinglePass = true;
     m.name = 'human_eye_' + kind;
     return m;
 }
 
+export const TEETH_LAB = { bleached: [81.0, -0.8, 9.0], A1: [76.5, -0.3, 14.1], A2: [73.8, 1.1, 18.2], A3: [71.7, 1.8, 20.5], 'A3.5': [68.9, 2.4, 23.0], A4: [65.4, 3.2, 23.0], B1: [75.7, -0.9, 12.8], B2: [74.2, 0.2, 18.3],
+    B3: [71.0, 1.6, 23.5], B4: [69.7, 2.1, 24.6], C1: [70.8, 0.0, 13.8], C2: [69.0, 1.1, 18.3], C3: [66.4, 1.2, 18.9], C4: [61.2, 2.5, 19.3], D2: [69.7, 0.7, 13.3], D3: [68.9, 1.4, 17.2], D4: [66.9, 1.0, 19.4] };
+const TEETH_AGE = [[18, 'A1', 0.2], [32, 'A2', 0], [52, 'A3', 0], [70, 'A3.5', 0], [88, 'A4', 0]];
+function linOfLab([L, a, b]) {
+    const y = (L + 16) / 116, f = (t) => (t > 6 / 29 ? t ** 3 : 3 * (6 / 29) ** 2 * (t - 4 / 29)), X = 0.95047 * f(y + a / 500), Y = f(y), Z = 1.08883 * f(y - b / 200);
+    return [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.204 * Y + 1.057 * Z].map((v) => Math.max(0.01, v));
+}
+export function teethTint(asked, age) {
+    const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t); let lab = null;
+    if (typeof asked === 'string') { const k = Object.keys(TEETH_LAB).find((n) => n.toLowerCase() === asked.trim().toLowerCase()); if (!k) throw new Error(`[Bestiary] human teeth '${asked}' (have: ${Object.keys(TEETH_LAB).join(', ')}; or a number of years)`); lab = TEETH_LAB[k]; }
+    else {
+        const y = Number.isFinite(asked) ? asked : age; if (y == null || !Number.isFinite(+y)) return [1, 1, 1];
+        const at = TEETH_AGE.map(([a, n, on], i) => [a, on ? mix(TEETH_LAB[n], TEETH_LAB[TEETH_AGE[i + 1][1]], on) : TEETH_LAB[n]]), k = at.findIndex(([a]) => a >= y);
+        lab = k < 0 ? at.at(-1)[1] : k === 0 ? at[0][1] : mix(at[k - 1][1], at[k][1], (y - at[k - 1][0]) / (at[k][0] - at[k - 1][0]));
+    }
+    const c = linOfLab(lab), r = linOfLab(TEETH_LAB.A2); return c.map((v, i) => v / r[i]);
+}
+
+const PUPIL_LIFE = 0.05;
+export function pupilAt(asked, age) { if (asked != null) return Math.min(8, Math.max(2, +asked)); const d = 3.6, y = Math.min(90, Math.max(20, Number(age) || 28.58)); return Math.max(2, d + (y - 28.58) * (0.02132 - 0.009562 * d)); }
+export function setPupil(U, asked, age) { if (!U.pupilAsked) return; U.pupilAsked.mm = asked ?? null; U.pupil.value = pupilAt(asked, age ?? U.skinWrA?.age ?? null); }
+function pupilUnrest(U) { const s = (w, p) => U.t.mul(w).add(p).sin(); return s(0.7, 0.3).mul(0.5).add(s(1.45, 1.9).mul(0.35)).add(s(2.6, 4.1).mul(0.15)).mul(PUPIL_LIFE).add(1.0); }
+
+export function setTeeth(U, asked, age) { if (!U.teethTint) return; U.teeth.asked = asked ?? null; U.teethTint.value.setRGB(...teethTint(U.teeth.asked, age ?? U.skinWrA?.age ?? U.teeth.age)); }
 export function mouthMaterial(src, U, lut, kind, geom = null, jaw = -1) {
     const { vec2, float, texture, sqrt } = THREE;
     const m = new HumanPhysicalNodeMaterial();
@@ -3650,6 +3851,7 @@ export function mouthMaterial(src, U, lut, kind, geom = null, jaw = -1) {
     const tex = MS ? texture(src.map, THREE.uv()).rgb : null;
     if (kind === 'teeth') {
         m.colorNode = MS ? tex : THREE.vec3(0.62, 0.56, 0.43);
+        if (U.teethTint) m.colorNode = m.colorNode.mul(U.teethTint);
         m.roughnessNode = float(K.MOUTH.TEETH_ROUGH ?? 0.22);
         m.ior = 1.62;
     } else {

@@ -97,6 +97,7 @@ export function bindHumanPreview({ createHuman, HUMAN_SLOTS, IDENTITY_SLOTS, eye
         const fallback = h.report.find(line => /^(identity: .*left out|skin maps: none)/.test(line));
         if (fallback) throw new Error(`Candidate failed to load: ${fallback}`);
         applyBrowWeights(h, sex);
+        h.refitExpressions?.();
 
         h.setPerformance = (sample = {}) => {
             record(sample, 'performance', channels);

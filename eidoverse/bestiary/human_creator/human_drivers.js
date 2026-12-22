@@ -1,4 +1,5 @@
 import { installArmDrivers } from './arm_drivers.js';
+import { STANCE } from './human_age.js';
 import { installBodyLimits } from './body_limits.js';
 import { installKneePads } from './knee_pads.js';
 
@@ -65,6 +66,28 @@ export function installSpineSplit(vrm, split) {
   };
   hum.__hb1SpineSplit = true;
   return pairs.length;
+}
+
+export function installStance(vrm, amount) {
+  const hum = vrm?.humanoid, at = (n) => vrm.scene.getObjectByName(n);
+  if (!hum || hum.__stance || typeof amount !== 'function') return false;
+  const back = Object.entries(STANCE.BACK).map(([n, d]) => ({ node: at(n), d })), neck = at('neck_01'), head = at('head'), side = [['L', -1], ['R', 1]].map(([s, k]) => ({ k, clav: at('clavicle_' + s), arm: at('upperarm_' + s) }));
+  if (back.some((b) => !b.node) || !neck || !head || side.some((s) => !s.clav || !s.arm)) return false;
+  const q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+  const turn = (node, axis, deg) => node.quaternion.premultiply(q.setFromAxisAngle(axis, deg * Math.PI / 180));
+  const orig = hum.update.bind(hum);
+  hum.update = (...args) => {
+    orig(...args);
+    const s = amount();
+    if (!(s > 0)) return;
+    let sum = 0;
+    for (const b of back) { turn(b.node, X, b.d * s); sum += b.d * s; }
+    turn(neck, X, STANCE.NECK * s);
+    turn(head, X, -(sum + STANCE.NECK * s));
+    for (const p of side) { turn(p.clav, Y, p.k * STANCE.SHOULDER * s); turn(p.arm, Y, -p.k * STANCE.SHOULDER * s); turn(p.arm, X, -sum); }
+  };
+  hum.__stance = true;
+  return true;
 }
 
 const _q1 = () => new (globalThis.THREE.Quaternion)();
@@ -937,12 +960,13 @@ export function cleanLegTubes(vrm) {
 }
 
 export function installHumanDrivers(vrm, ctrl, human, { face = null, arms = true, twists = true, contacts = null,
-  handRest = true, spineSplit = true, stancePlant = {}, limits = {}, kneePads = {} } = {}) {
+  handRest = true, spineSplit = true, stancePlant = {}, limits = {}, kneePads = {}, stance = null } = {}) {
   if (handRest) applyHandRest(vrm, human?.gait?.hand_rest);
 
   const hb1 = !!human?.spine_split;
   if (hb1) vrm.scene.userData.rig1 = { neck: RIG1.neck, tubes: RIG1.tubes ? cleanLegTubes(vrm) : null };
   if (spineSplit) installSpineSplit(vrm, human?.spine_split);
+  if (spineSplit && hb1 && stance) installStance(vrm, stance);
   if (spineSplit && hb1 && RIG1.neck) installNeckLaw(vrm, RIG1.neck);
 
   if (hb1 && limits !== false) installBodyLimits(vrm, ctrl, { sex: human.sex || human.arms?.sex, ...limits });

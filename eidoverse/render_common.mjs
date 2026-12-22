@@ -175,7 +175,11 @@ export async function setupRenderer(width, height) {
         const v = adapter.limits?.[k];
         if (v != null) requiredLimits[k] = v;
     }
+    // Block-compressed textures (BC1 to BC7, a quarter of raw memory; every desktop card has them): three can upload a
+    // CompressedTexture only on a device that was asked for the feature. A creator reads EIDO_BC before it picks its packs.
+    if (adapter.features.has('texture-compression-bc')) requiredFeatures.push('texture-compression-bc');
     const device = await adapter.requestDevice({ requiredFeatures, requiredLimits });
+    globalThis.EIDO_BC = device.features.has('texture-compression-bc');
     console.log(`[render_common] device buffer limits: storageBinding=${device.limits.maxStorageBufferBindingSize}, maxBuffer=${device.limits.maxBufferSize}`);
 
     // PATCH: deno 2.8.x's wgpu stopped ADVERTISING 'core-features-and-limits'

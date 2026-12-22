@@ -23,8 +23,13 @@ export const COAT_LOOK = {
 
     pigment: 0.0, eumelanin: 0.30, pheomelanin: 0.12, pigmentPath: 4.0, dye: [0.5, 0.5, 0.5], dyeAmount: 0.0, grey: 0.0,
 
+    tipTint: [0.5, 0.5, 0.5], tipAmount: 0.0, tipFrom: 0.35, tipTo: 0.85, streakTint: [0.5, 0.5, 0.5], streakAmount: 0.0, streakShare: 0.0,
+
+    calm: 1.0,
     greyOwn: 0.0, greyTemple: 0.0, greyLock: 0.0, greyZones: null, greyStreak: 0.5, greyStreakLow: 1.0, greyHair: 0.4, greyDeep: 2.2,
     greyCoil: 0.0,
+
+    thin: 0.0,
 
     roughness: 0.4, specular: 0.5, shift: 0.05, backlit: 0.55, scatter: 0.22,
     trt: 1.0,
@@ -219,7 +224,7 @@ export const COAT_LOOK = {
 
 };
 
-const VEC3_KEYS = ['color', 'tint', 'windDir', 'layerTone', 'cardTone', 'dye'];
+const VEC3_KEYS = ['color', 'tint', 'windDir', 'layerTone', 'cardTone', 'dye', 'tipTint', 'streakTint'];
 
 const BUILD_KEYS = ['cut', 'hairTransLen', 'hairTransMax', 'hairTransGate', 'attrBias', 'covSamples', 'depthScatter',
     'shadowNear', 'layerFrom', 'layerTo', 'glintLo', 'glintHi', 'darkTerms', 'shadowWide', 'greyOwn', 'greyZones', 'greyCoil'];
@@ -370,6 +375,17 @@ function liftNormal(N, V, floor) {
     return THREE.select(nv.lessThan(floor), lifted, N);
 }
 
+const SKULL = { at: [0, 0.1106, 0.012], r: [0.0806, 0.0876, 0.105] };
+function skullUnder(man) {
+    if (man.form?.cap === undefined || !String(man.style ?? '').startsWith('human_')) return null;
+    const { attribute, vec3, vec4 } = THREE;
+    const r = vec3(...SKULL.r), p = THREE.positionGeometry.sub(vec3(...SKULL.at)).div(r), out = p.div(r).normalize();
+    const n = attribute('normal', 'vec3').normalize(), t0 = attribute('tangent', 'vec4').xyz, t = t0.sub(n.mul(n.dot(t0))).normalize();
+    const way = vec4(out.dot(n), out.dot(t), out.dot(n.cross(t)), THREE.smoothstep(1.10, 1.35, p.length()).oneMinus()).toVarying('v_coatSkull');
+    const nv = THREE.normalViewGeometry.normalize(), tv0 = THREE.tangentView, tv = tv0.sub(nv.mul(nv.dot(tv0))).normalize();
+    return { n: nv.mul(way.x).add(tv.mul(way.y)).add(nv.cross(tv).mul(way.z)).normalize(), lies: way.w.clamp(0, 1) };
+}
+
 const coatLightingModelClass = () => class CoatLightingModel extends THREE.PhysicalLightingModel {
     constructor(material) {
         super(false, false, false, false, false, false);
@@ -415,8 +431,15 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
         const ue = c.ue ?? null;
         const vis0 = mix(smoothstep(-0.25, 0.30, nl), float(1), free);
         const visTT0 = mix(smoothstep(-0.65, 0.05, nl), float(1), free);
-        const vis = ue ? mix(vis0, float(1), ue) : vis0;
-        const visTT = ue ? mix(visTT0, float(1), ue) : visTT0;
+        let vis = ue ? mix(vis0, float(1), ue) : vis0;
+        let visTT = ue ? mix(visTT0, float(1), ue) : visTT0;
+
+        if (c.skull) {
+            const sl = c.skull.n.dot(L), sv = c.skull.n.dot(V).max(0), in_ = sl.max(0);
+            const soft = mix(float(1), smoothstep(-0.15, 0.75, sl), c.skull.lies);
+            visTT = visTT.mul(mix(float(1), in_.div(in_.add(sv).add(0.03)), c.skull.lies)).mul(soft);
+            vis = vis.mul(soft);
+        }
         let body = albedo.mul(Dfur).mul(1 / Math.PI).mul(c.shadowH).mul(c.ndComp ?? float(1.0));
         if (ue) body = body.mul(float(1).sub(ue));
 
@@ -824,6 +847,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const atlas = man.atlas && coatSrc?.map ? man.atlas : null;
     let alpha, frac, strandId = r2, depth = float(0.0), depthC = float(0.0), sideways = float(0.0), hStrand = null, lockDensity = null;
     let idWide = null, idLevel = null;
+    let idSeen = null, seenOne = null;
     let rowV5 = null;
     let flow = null;
     let fracS = null;
@@ -978,15 +1002,21 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                         const fine = float(F.fine ?? 0.4), foot = max(gx.mul(vec2(sz[0], sz[1])).length(), gy.mul(vec2(sz[0], sz[1])).length());
                         const puv = vec2(R[0], R[1]).add(q.fract().mul(S));
                         const hairs = texture(covTex, puv).grad(gx.mul(fine), gy.mul(fine)).r, one = texture(attrTex, puv).grad(gx.mul(fine), gy.mul(fine));
-                        const share = smoothstep(F.share[0], F.share[1], cov).mul(1.06);
+                        let share = smoothstep(F.share[0], F.share[1], cov).mul(1.06);
+
+                        if (CU.look.greyZones?.isTexture && !man.form.turn) share = share.mul(float(1).sub(thinShare(CU, rd.xy).mul(1.42).min(0.97)));
                         const there = hairs.mul(mix(smoothstep(one.g.sub(0.04), one.g.add(0.04), share), share.min(1.0), smoothstep(5.0, 11.0, foot)));
                         cap = { on, alpha: there, frac: there.mul(F.gain ?? 1.15).clamp(0, 1), fracS: there };
                         h = mix(h, one.b, on);
                         hStrand = mix(hStrand, one.b, on);
+
+                        const hairsSeen = max(gx.x.abs(), gy.x.abs()).mul(sz[0]).mul((F.mm?.[0] ?? 75.6) / (R[2] * sz[0]) / 0.088).max(1.0), calm = mix(float(1), hairsSeen.inverseSqrt(), CU.calm.clamp(0, 1));
+                        idSeen = mix(strandId, one.g.sub(0.5).mul(calm).add(0.5), on);
+                        seenOne = { on, var: calm.mul(calm).mul(0.0833) };
                         strandId = mix(strandId, one.g, on);
                         const low = float(1).sub(one.r).mul(F.deep ?? 0.9).add(float(1).sub(at.r).mul(F.lock ?? 0.35)).mul(dGain).clamp(0, 1);
                         depth = mix(depth, low, on);
-                        if (idWide) idWide = mix(idWide, one.g, on);
+                        if (idWide) idWide = mix(idWide, idSeen, on);
 
                         if (F.wave) flow = vec2(one.a.mul(2.0).sub(1.0).mul(F.wave).mul(on), float(0));
                     }
@@ -1014,6 +1044,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     const fade = (f) => { alpha = alpha.mul(f); frac = frac.mul(f); fracS = fracS.mul(f); };
 
+    if (CU.look.greyZones?.isTexture && !man.form?.turn) fade(THREE.step(thinShare(CU, rd.xy).mul(1.10), rnd.mul(7.77).add(0.13).fract()));
+
     if (man.form?.cap !== undefined && rowV5 !== null) {
         const own = strandId.mul(0.34);
         fade(mix(float(1), smoothstep(own, own.add(0.07), h), THREE.step(2.5, rowV5)));
@@ -1021,10 +1053,12 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
     let strandEnds = null;
     if (man.form?.ends !== undefined && rowV5 !== null) {
-        const E = man.form.ends, lock = THREE.step(man.form.from - 0.5, tile), soft = float(E.soft);
-        const start = strandId.mul(mix(float(E.root[0]), float(E.root[1]), lock));
-        const stop = float(1).sub(strandId.mul(7.13).fract().mul(mix(float(E.tip[0]), float(E.tip[1]), lock)));
+        const E = man.form.ends, lock = man.form.from === undefined ? null : THREE.step(man.form.from - 0.5, tile), soft = float(E.soft);
+        const of = (q) => (lock ? mix(float(q[0]), float(q[1]), lock) : float(q[0]));
+        const start = strandId.mul(of(E.root));
+        const stop = float(1).sub(strandId.mul(7.13).fract().mul(of(E.tip)));
         strandEnds = mix(float(1), smoothstep(start, start.add(soft), h), THREE.step(1e-4, start)).mul(float(1).sub(smoothstep(stop.sub(soft), stop, h)));
+        if (E.cardsOnly && cap) strandEnds = mix(strandEnds, float(1), cap.on);
         fade(strandEnds);
     }
 
@@ -1309,9 +1343,27 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     col = col.mul(CU.tint);
 
+    if (Number(CU.look.greyOwn) > 0) {
+        const own = idWide ?? strandId, ragged = own.sub(0.5), card = man.form?.turn ? rnd.mul(61.0) : signedSide.mul(2.3).add(2.3).add(rnd.mul(61.0));
+        const across = onCap ? mix(card, fd.x.mul((man.form.flow.mm?.[0] ?? 75.6) / 3.0), onCap) : card, slot = across.add(ragged.mul(man.form?.turn ? 0.0 : 1.3)), cell = slot.floor();
+        const roll = (c, a, b) => THREE.fract(THREE.sin(c.mul(a).add(4.1)).mul(b)), on = (c) => THREE.step(roll(c, 12.9898, 43758.5453), CU.streakShare).mul(roll(c, 78.233, 24634.6345).mul(0.6).add(0.4));
+        const streak = mix(on(cell), on(cell.add(1.0)), smoothstep(0.25, 0.75, slot.sub(cell))).mul(smoothstep(0.08, 0.36, own)), far = smoothstep(0.35, 1.1, THREE.fwidth(across));
+        col = mix(col, CU.streakTint, mix(streak, CU.streakShare.mul(0.62), far).mul(smoothstep(0.02, 0.18, h)).mul(CU.streakAmount));
+        const box = geometry.boundingBox || (geometry.computeBoundingBox(), geometry.boundingBox), hangs = box.max.y - box.min.y > 0.27 && !(man.atlas?.hair_type === 'coily' && !man.form?.turn);
+        let down = h;
+        if (hangs) {
+            let seen = -1; const span = THREE.uniform(new THREE.Vector2(box.max.y, box.max.y - box.min.y)).onObjectUpdate(({ object }) => {
+                const g = object?.geometry, P = g?.attributes?.position; if (!P || P.version === seen) return; seen = P.version;
+                let lo = 1e9, hi = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; } span.value.set(hi, Math.max(0.05, hi - lo));
+            });
+            down = span.x.sub(THREE.positionGeometry.y).div(span.y);
+        }
+        col = mix(col, CU.tipTint, smoothstep(CU.tipFrom, CU.tipTo.max(CU.tipFrom.add(0.01)), down.add(ragged.mul(0.16)).add(rnd.sub(0.5).mul(0.12))).mul(CU.tipAmount));
+    }
+
     let greyQ = null, greySalt = null, greyWeight = null;
 
-    let silverValue = strandId;
+    let silverValue = idSeen ?? strandId;
     const longSilver = opts.longForehead && man.style==='human_long_side_part'
         && man.scalp_pack?.partTaper && geometry.hasAttribute('longFront')
         && v5 && attrTex && idWide && !opts.uvAtlas;
@@ -1339,7 +1391,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const amp0 = CU.greyStreak.mul(8.0);
             const amp = float(1).add(CU.greyStreakLow.mul(float(1).sub(smoothstep(0.25, 0.6, g0)))).mul(amp0);
             const idVar = THREE.exp2((idLevel ?? float(2.5)).max(man.style === 'human_crop_side_part' && man.scalp_pack?.opts?.rootPaintBA ? 1.35 : 2.5).mul(-0.5353)).mul(0.0718);
-            const zBias = amp.mul(amp).sub(amp0.mul(amp0)).mul(idVar).mul(CU.greyDeep).mul(0.25)
+            const zBias = amp.mul(amp).sub(amp0.mul(amp0)).mul(seenOne ? mix(idVar, seenOne.var, seenOne.on) : idVar).mul(CU.greyDeep).mul(0.25)
                 .mul(float(1).sub(g0.mul(1.33)).clamp(-0.1, 1.0));
             let field=idWide ?? strandId, offset=zBias;
             if (longSilver) {
@@ -1356,7 +1408,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             }
             const z = r2L.sub(0.5).mul(3.46).add(r1.sub(0.5).mul(1.73)).mul(CU.greyLock)
                 .add(field.sub(0.5).mul(amp))
-                .add(strandId.sub(0.5).mul(2.0).mul(THREE.step(0.5, r3).mul(2.0).sub(1.0)).mul(CU.greyHair))
+                .add((idSeen ?? strandId).sub(0.5).mul(2.0).mul(THREE.step(0.5, r3).mul(2.0).sub(1.0)).mul(CU.greyHair))
                 .sub(offset);
             const odds = g0.div(float(1.0001).sub(g0)).mul(THREE.exp(z));
             q = odds.div(odds.add(1.0));
@@ -1377,7 +1429,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         .mul(float(1).add(silverValue.sub(0.5).mul(2.0).mul(CU.strandJitter)));
     if (greySalt) vj = mix(vj, greySalt, greyWeight);
 
-    const hj = r2L.sub(0.5).mul(2.0).mul(CU.hueJitter).add(strandId.sub(0.5).mul(2.0).mul(CU.strandHue));
+    const hj = r2L.sub(0.5).mul(2.0).mul(CU.hueJitter).add((idSeen ?? strandId).sub(0.5).mul(2.0).mul(CU.strandHue));
     const temp = vec3(float(1).add(hj), float(1), float(1).sub(hj));
 
     let tipW = null, tipCol = null;
@@ -1574,6 +1626,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
         shadowNear: Number(CU.look.shadowNear) > 0 ? float(Number(CU.look.shadowNear)) : null,
         ttMask: smoothstep(0.15, 0.90, hR),
+        skull: skullUnder(man),
 
         free: CU.tipFree.mul(smoothstep(0.30, 0.95, hR)), kkGain: CU.kkGain,
 
@@ -1863,7 +1916,8 @@ export const HAIR_PIGMENTS = {
 const HAIR_COLOUR_KEYS = { pigment: 1.0, eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dye: [0.5, 0.5, 0.5], dyeAmount: 0.0,
     grey: 0.0, tint: [0.283, 0.177, 0.088], rootDark: 0.7, rootDarkEnd: 0.3, tipLift: 0.12, outerLift: 0.1, specular: 0.9,
     rTint: 0.8, trt: 1.0, scatter: 0.45, msFill: 0.7, strandJitter: 0.8, backlit: 0.6,
-    darkTerms: 1.0, darkEnv: 1.0, darkR: 1.0, darkRWidth: 1.0, darkRCool: 0.0, rootSpec: 1.0, rootSpecEnd: 0.2 };
+    darkTerms: 1.0, darkEnv: 1.0, darkR: 1.0, darkRWidth: 1.0, darkRCool: 0.0, rootSpec: 1.0, rootSpecEnd: 0.2,
+    tipAmount: 0.0, streakAmount: 0.0, streakShare: 0.0 };
 
 export const HAIR_COLOURS = {
     black: { tint: [0.010, 0.007, 0.005], rootDark: 0.9, tipLift: 0.04, outerLift: 0.04, specular: 0.7, rTint: 0.3, trt: 0.6,
@@ -1876,8 +1930,9 @@ export const HAIR_COLOURS = {
 
     darkblonde: { tint: [0.283, 0.177, 0.088], rootDark: 0.55, tipLift: 0.22, outerLift: 0.18, specular: 1.1, rTint: 0.85 },
     blonde: { tint: [0.56, 0.37, 0.19], rootDark: 0.5, tipLift: 0.2, outerLift: 0.18, specular: 1.5, rTint: 0.85, scatter: 0.5, msFill: 1.0 },
-    red: { tint: [0.38, 0.110, 0.030], rootDark: 0.7, tipLift: 0.16, outerLift: 0.12, specular: 0.9, rTint: 0.8 },
-    auburn: { tint: [0.085, 0.022, 0.010], rootDark: 0.75, tipLift: 0.12, outerLift: 0.1, specular: 0.75, rTint: 0.75, darkEnv: 0.6 },
+
+    red: { tint: [0.38, 0.110, 0.030], rootDark: 0.7, tipLift: 0.16, outerLift: 0.12, specular: 0.9, rTint: 0.35 },
+    auburn: { tint: [0.085, 0.022, 0.010], rootDark: 0.75, tipLift: 0.12, outerLift: 0.1, specular: 0.75, rTint: 0.25, darkEnv: 0.6 },
     grey: { tint: [0.30, 0.29, 0.29], rootDark: 0.9, tipLift: 0.05, outerLift: 0.08, specular: 1.1, rTint: 0.2, strandJitter: 1.0 },
     white: { tint: [0.78, 0.76, 0.72], rootDark: 0.95, tipLift: 0.03, outerLift: 0.05, specular: 1.2, rTint: 0.2, scatter: 0.55, msFill: 1.0 },
 };
@@ -1914,6 +1969,14 @@ function greyLead(CU, at) {
     return lead.mul(CU.greyTemple).clamp(0, 1);
 }
 
+export function hairSecondColours(o = {}) {
+    const read = (v) => (v == null || v === false || v === 'none' ? null : typeof v === 'object' && !v.isColor && !Array.isArray(v) ? { ...v, colour: v.colour ?? v.color } : { colour: v }), num = (v, d, lo = 0, hi = 1) => (Number.isFinite(+v) && v != null ? Math.min(hi, Math.max(lo, +v)) : d);
+    const out = { tipAmount: 0.0, streakAmount: 0.0, streakShare: 0.0 }, t = read(o.tips), s = read(o.highlights), tc = t && hairColourLook(t.colour), sc = s && hairColourLook(s.colour);
+    if (tc) Object.assign(out, { tipTint: tc.tint, tipAmount: num(t.amount, 1), tipFrom: num(t.from, 0.35), tipTo: num(t.to, 0.85) });
+    if (sc) Object.assign(out, { streakTint: sc.tint, streakAmount: num(s.amount, 0.85), streakShare: num(s.share, 0.3) });
+    return out;
+}
+
 export function hairColourIsNatural(colour) {
     if (typeof colour !== 'string') return false;
     const k = HAIR_COLOUR_ALIAS[colour.toLowerCase()] || colour.toLowerCase();
@@ -1933,6 +1996,10 @@ function greyShare(CU, at) {
     return odds.div(odds.add(1.0)).mul(THREE.step(1e-4, CU.grey));
 }
 
+function thinShare(CU, at) {
+    return THREE.texture(CU.look.greyZones, at).g.mul(CU.thin).clamp(0, 1);
+}
+
 export function greyZoneMap(geometry, n = 96) {
     const P = geometry?.attributes?.position, UV = geometry?.attributes?.uv;
     if (!P || !UV) return null;
@@ -1945,7 +2012,7 @@ export function greyZoneMap(geometry, n = 96) {
     }
     const cx = 0.5 * (x0 + x1), cy = top - 0.074, cz = 0.5 * (z0 + z1);
     const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    let g = new Float32Array(n * n).fill(-1);
+    let g = new Float32Array(n * n).fill(-1), thin = new Float32Array(n * n).fill(-1);
     for (let i = 0; i < P.count; i++) {
         const dx = P.getX(i) - cx, dy = P.getY(i) - cy, dz = P.getZ(i) - cz;
         const f = dz / Math.max(Math.hypot(dx, dz), 1e-6), up = dy / Math.max(Math.hypot(dx, dy, dz), 1e-6);
@@ -1954,21 +2021,27 @@ export function greyZoneMap(geometry, n = 96) {
         const front = 0.35 * sm(0.5, 0.85, f) * (1 - sm(0.55, 0.8, up));
         const u = Math.min(n - 1, Math.max(0, Math.floor(UV.getX(i) * n))), v = Math.min(n - 1, Math.max(0, Math.floor(UV.getY(i) * n)));
         g[v * n + u] = Math.max(g[v * n + u], temple, side, front);
+
+        thin[v * n + u] = Math.max(thin[v * n + u], sm(0.42, 0.80, up) * (0.62 + 0.38 * sm(0.55, -0.35, f * Math.sqrt(1 - up * up) * 1.6)) * (1 - 0.6 * sm(0.45, 0.75, f * Math.sqrt(1 - up * up) * 1.6)));
     }
-    for (let pass = 0; pass < 9; pass++) {
-        const h = g.slice();
-        for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
-            if (pass < 8 && g[v * n + u] >= 0) continue;
-            let s = 0, w = 0;
-            for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-                const q = g[Math.min(n - 1, Math.max(0, v + b)) * n + Math.min(n - 1, Math.max(0, u + a))];
-                if (q >= 0) { s += q; w++; }
+    const fill = (g) => {
+        for (let pass = 0; pass < 9; pass++) {
+            const h = g.slice();
+            for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+                if (pass < 8 && g[v * n + u] >= 0) continue;
+                let s = 0, w = 0;
+                for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+                    const q = g[Math.min(n - 1, Math.max(0, v + b)) * n + Math.min(n - 1, Math.max(0, u + a))];
+                    if (q >= 0) { s += q; w++; }
+                }
+                if (w) h[v * n + u] = s / w;
             }
-            if (w) h[v * n + u] = s / w;
+            g = h;
         }
-        g = h;
-    }
-    const tex = new THREE.DataTexture(Uint8Array.from(g, (x) => Math.round(255 * Math.min(1, Math.max(0, x)))), n, n, THREE.RedFormat);
+        return g;
+    };
+    g = fill(g); thin = fill(thin);
+    const tex = new THREE.DataTexture(Uint8Array.from({ length: 2 * n * n }, (_, i) => Math.round(255 * Math.min(1, Math.max(0, (i & 1 ? thin : g)[i >> 1])))), n, n, THREE.RGFormat);
     tex.colorSpace = THREE.NoColorSpace;
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     tex.needsUpdate = true;
@@ -1981,10 +2054,12 @@ export function hairGreyLook(look, white, share, opts = {}) {
     const out = { ...look, greyOwn: 1, greyZones: opts.zones || null, grey: g };
     if (!keep.has('greyTemple')) out.greyTemple = (opts.temple ?? 1) * (opts.coily ? 0.4 : 1);
     if (!keep.has('greyLock')) out.greyLock = opts.lock ?? 0.2;
+    out.thin = Math.min(1, Math.max(0, +opts.thin || 0));
     if (!white || g <= 0) return out;
     const w = Math.pow(g, Number(out.greyDeep ?? COAT_LOOK.greyDeep));
     const skip = new Set(['tint', 'rootDark', 'rootDarkEnd', 'darkEnv', 'darkR', 'darkRWidth', 'darkRCool', 'rootSpec', 'rootSpecEnd',
-        'grey', 'greyOwn', 'greyTemple', 'greyLock', 'greyStreak', 'greyStreakLow', 'greyHair', 'greyDeep', 'greyCoil', ...keep]);
+        'grey', 'greyOwn', 'greyTemple', 'greyLock', 'greyStreak', 'greyStreakLow', 'greyHair', 'greyDeep', 'greyCoil',
+        'tipAmount', 'tipFrom', 'tipTo', 'streakAmount', 'streakShare', ...keep]);
     for (const [k, v] of Object.entries(white)) {
         if (skip.has(k) || typeof v !== 'number' || typeof look[k] !== 'number' || BUILD_KEYS.includes(k)) continue;
         out[k] = look[k] + (v - look[k]) * w;
@@ -2180,7 +2255,9 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         const toBind = (q) => N.mul(q.dot(Ns)).add(T.mul(q.dot(Ts))).add(B.mul(q.dot(Bs)));
         const toPosed = (q) => Ns.mul(q.dot(N)).add(Ts.mul(q.dot(T))).add(Bs.mul(q.dot(B)));
         const d0 = THREE.mix(toPosed(rest), W, turn);
-        let d = d0.div(d0.length().max(1e-6)).mul(half).mul(sgn);
+
+        const endOn = W0.length().div(eye.length().mul(Ts.length()).max(1e-6)), slim = THREE.mix(THREE.float(0.45), THREE.float(1.0), THREE.smoothstep(0.08, 0.55, endOn));
+        let d = d0.div(d0.length().max(1e-6)).mul(half.mul(slim)).mul(sgn);
 
         if (m.userData.coatPuffs) {
             const E = eye.div(eye.length().max(1e-6));
@@ -2480,6 +2557,8 @@ export function coatLOD(meshes, man, CU, opts = {}) {
             CU.dither.value = (CU.look.dither ?? 1) * (1 - ctl.whip);
         }
         let L = lodAt(man.lod, ctl.screen);
+
+        if (man.form && !(L.cut >= 1) && man.lod?.length) L = man.lod[man.lod.length - 1];
         if (ctl.force != null) L = typeof ctl.force === 'number' ? { cut: ctl.force, width: lodAt(man.lod, 1e6).width } : ctl.force;
         ctl.cut = Math.min(ranks, Math.max(0, L.cut));
         ctl.width = L.width ?? 1.0;
@@ -2853,6 +2932,9 @@ export function scalpLayer(m, pack, CU, opts = {}) {
 
     let cover = p.r.mul(opts.strength ?? 1.0).mul(mix(float(0.92), float(1.0), p.g));
     if (coverK) cover = cover.mul(coverK);
+
+    if (opts.rows && coverK) cover = cover.mul(coverK.mul(1.2).sub(0.2).clamp(0.5, 1.0));
+    if (CU.look.greyZones?.isTexture) cover = cover.mul(float(1).sub(thinShare(CU, uv()).mul(1.30).min(0.95)));
     if (opts.cropCoverage && opts.rootPaintBA) {
 
         const retired = float(1).sub(THREE.smoothstep(.2, 6.8, CU.rankCut));
@@ -2959,7 +3041,10 @@ export function scalpLayer(m, pack, CU, opts = {}) {
     if (m.skin) m.skin.diffuse = m.colorNode;
 
     if ((opts.rough ?? 0) > 0) {
-        const cv = p.r.mul(opts.strength ?? 1.0).clamp(0, 1);
+        let cv = p.r.mul(opts.strength ?? 1.0).clamp(0, 1);
+
+        if (opts.rows) cv = cover.clamp(0, 1);
+        else if (CU.look.greyZones?.isTexture) cv = cv.mul(float(1).sub(thinShare(CU, uv()).mul(1.30).min(0.95)));
         const rH = float(opts.rough).sub(p.g.sub(0.5).mul(opts.roughVar ?? 0.15)).clamp(0.05, 1.0);
         if (m.roughnessNode) m.roughnessNode = mix(m.roughnessNode, rH, cv);
         else m.roughnessNode = mix(float(m.roughness ?? 0.5), rH, cv);

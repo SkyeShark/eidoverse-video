@@ -26,7 +26,7 @@ on shipped commercial games for calibration: numbers only, no game data is in th
 ## Human Creator (WIP)
 
 [Make your own people](human_creator/README.md): a woman and a man with adjustable faces, bodies, ages, skin, eyes,
-brows, beards and 17 hair styles light enough for real time, or a stranger from a seed with `randomPerson`. It has its
+brows, beards and 20 hair styles light enough for real time, or a stranger from a seed with `randomPerson`. It has its
 own entry point: the existing `Bestiary.create` characters and outfit API below are unchanged.
 
 ## Animals in progress

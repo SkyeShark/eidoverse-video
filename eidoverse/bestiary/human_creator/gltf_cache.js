@@ -24,8 +24,20 @@ export async function parseShared(bytes, key = null, { vrm = false, skip = null 
             },
         }));
     }
-    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+
+    const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
+    const buf = whole ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     return await new Promise((res, rej) => loader.parse(buf, '', res, rej));
+}
+
+export function letGo(gltf, bytes) {
+    const p = gltf?.parser, b = p?.extensions?.KHR_binary_glTF;
+    if (!b?.body || !bytes) return false;
+    const size = b.body.byteLength, at = bytes.byteOffset + 20 + new DataView(bytes.buffer, bytes.byteOffset, 20).getUint32(12, true) + 8;
+    if (at + size > bytes.byteOffset + bytes.byteLength) return false;
+    p.cache?.removeAll?.();
+    Object.defineProperty(b, 'body', { configurable: true, get: () => bytes.buffer.slice(at, at + size) });
+    return true;
 }
 
 const files = new Map();

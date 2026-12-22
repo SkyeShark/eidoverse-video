@@ -121,6 +121,43 @@ function parseSkinString(s) {
     }
     return out;
 }
+
+export const EYE_SHADOWS = {
+    nude: { colour: 0xa87d66, amount: 0.45, shimmer: 0.15 }, brown: { colour: 0x4a2c1d, amount: 0.72, shimmer: 0.10 }, smoky: { colour: 0x141113, amount: 0.92, shimmer: 0.12 },
+    rose: { colour: 0x9a5558, amount: 0.55, shimmer: 0.25 }, plum: { colour: 0x45203a, amount: 0.62, shimmer: 0.25 }, bronze: { colour: 0x74482a, amount: 0.65, shimmer: 0.60 },
+    gold: { colour: 0x9a7440, amount: 0.62, shimmer: 0.75 }, green: { colour: 0x2b4a36, amount: 0.62, shimmer: 0.35 }, blue: { colour: 0x284163, amount: 0.62, shimmer: 0.35 },
+};
+export const EYE_LINERS = { black: { colour: 0x070606, amount: 0.95 }, brown: { colour: 0x2a1810, amount: 0.88 }, navy: { colour: 0x0d1530, amount: 0.92 }, white: { colour: 0xd9d4cf, amount: 0.85 } };
+export const BLUSHES = { rose: { colour: 0xb05058, amount: 0.22 }, peach: { colour: 0xc07050, amount: 0.22 }, berry: { colour: 0x842a44, amount: 0.22 }, terracotta: { colour: 0x9c4a2c, amount: 0.24 } };
+export const MAKEUPS = {
+    none: null,
+    natural: { shadow: { colour: 'nude', amount: 0.35 }, liner: { colour: 'brown', amount: 0.45, wing: 0, lower: 0 }, blush: { colour: 'peach', amount: 0.13 } },
+    everyday: { shadow: { colour: 'brown', amount: 0.50 }, liner: { colour: 'black', amount: 0.80, wing: 0.35, lower: 0 }, blush: { colour: 'rose', amount: 0.15 } },
+    evening: { shadow: 'smoky', liner: { colour: 'black', wing: 1, lower: 0.65 }, blush: { colour: 'rose', amount: 0.17 } },
+    gold: { shadow: 'gold', liner: { colour: 'black', wing: 0.8, lower: 0.25 }, blush: { colour: 'terracotta', amount: 0.18 } },
+};
+function paintOf(what, v, table) {
+    if (v == null || v === 'none' || v === false) return null;
+    if (typeof v === 'number') return { colour: linOfHex(v), amount: 0.6 };
+    if (typeof v === 'string') {
+        const p = table[slug(v)];
+        if (!p) throw new Error(`[Bestiary] human makeup ${what} '${v}' (have: ${Object.keys(table).join(', ')}; or a colour)`);
+        return { ...p, colour: linOfHex(p.colour) };
+    }
+    const { colour, color, ...rest } = v, base = paintOf(what, colour ?? color ?? Object.keys(table)[0], table);
+    return { ...base, ...rest };
+}
+export function makeupOf(m) {
+    if (m == null || m === false) return null;
+    if (typeof m === 'string') {
+        const k = slug(m);
+        if (!(k in MAKEUPS)) throw new Error(`[Bestiary] human makeup '${m}' (have: ${Object.keys(MAKEUPS).join(', ')}; or { shadow, liner, blush })`);
+        m = MAKEUPS[k];
+        if (!m) return null;
+    }
+    const out = { shadow: paintOf('shadow', m.shadow, EYE_SHADOWS), liner: paintOf('liner', m.liner, EYE_LINERS), blush: paintOf('blush', m.blush, BLUSHES) };
+    return out.shadow || out.liner || out.blush ? out : null;
+}
 function lipsOf(l) {
     if (l == null) return {};
     if (typeof l === 'number') return { lipstick: linOfHex(l), lipstickAmount: 0.95, lipGloss: 0.3 };
@@ -146,6 +183,8 @@ function eyesOf(e) {
         if (!p) throw new Error(`[Bestiary] human eyes '${e}' (have: ${Object.keys(EYE_COLOURS).join(', ')}; or a colour)`);
         return { iris: p.iris, irisInner: p.irisInner, irisLimbal: p.limbal };
     }
+
+    if (e.left != null || e.right != null) { const L = eyesOf(e.left ?? e.right), Q = eyesOf(e.right ?? e.left); return { ...L, irisR: Q.iris, irisInnerR: Q.irisInner }; }
     const base = e.colour != null || e.color != null ? eyesOf(e.colour ?? e.color)
         : (typeof e.iris === 'string' ? eyesOf(e.iris) : (e.iris != null ? { iris: e.iris, irisInner: [1.0, 1.0, 1.0] } : {}));
     const out = { ...base };
@@ -186,7 +225,7 @@ export function lookIdentity(opts, ctx) {
 
     if (so.tint != null) id.tint = id.tint ? id.tint.clone().multiply(new THREE.Color(so.tint)) : so.tint;
 
-    const eo = opts.eyes, noColour = eo == null || (typeof eo === 'object' && ['colour', 'color', 'iris', 'irisInner', 'limbal'].every((k) => eo[k] == null));
+    const eo = opts.eyes, noColour = eo == null || (typeof eo === 'object' && ['colour', 'color', 'iris', 'irisInner', 'limbal', 'left', 'right'].every((k) => eo[k] == null));
     const eyes = noColour && ctx.created && id.melanin != null ? nearestTone(id.melanin)[4] : opts.eyes;
     Object.assign(id, lipsOf(so.lips), lipsOf(opts.lips), eyesOf(eyes));
     return id;
@@ -212,8 +251,8 @@ export function applyLook(U, id) {
     }
     if (id.tint != null && U.tint) U.tint.value.set(id.tint);
     if (id.lipstick != null && U.lipstick) U.lipstick.value.setRGB(...id.lipstick);
-    if (id.iris != null) { U.irisL.value.set(id.iris); U.irisR.value.set(id.iris); }
-    if (id.irisInner != null) { U.irisInnerL.value.setRGB(...id.irisInner); U.irisInnerR.value.setRGB(...id.irisInner); }
+    if (id.iris != null) { U.irisL.value.set(id.iris); U.irisR.value.set(id.irisR ?? id.iris); }
+    if (id.irisInner != null) { U.irisInnerL.value.setRGB(...id.irisInner); U.irisInnerR.value.setRGB(...(id.irisInnerR ?? id.irisInner)); }
     if (id.irisLimbal != null && U.irisLimbal) U.irisLimbal.value.set(...id.irisLimbal);
     if (id.scleraTint != null && U.scleraTint) U.scleraTint.value.setRGB(...id.scleraTint);
     if (id.shellTint != null && U.shellTint) U.shellTint.value.setRGB(...id.shellTint);

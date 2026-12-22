@@ -1,4 +1,4 @@
-import { AgeShape, ageingOf } from './human_age.js';
+import { AgeShape, ageingOf, neckMove, handMove, NECK } from './human_age.js';
 export { ageingOf };
 const W = 'work/bestiary';
 
@@ -187,6 +187,7 @@ function hats(P) {
     for (const k of LEVEL3) H[k] = three(P[k] ?? 0.5);
     return H;
 }
+import { buildOf } from './human_build.js';
 export class BodyBasis {
     constructor(json, bytes) {
         const J = this.J = json;
@@ -301,6 +302,7 @@ export class BodyBasis {
         }
         const g = this.ground(c);
         for (let i = 1; i < n3; i += 3) mov[i] -= g;
+        if (this.sex === 'M') this.straightThigh(mov);
         const nj = this.nj, joints = out?.joints || new Float64Array(3 * nj), jd = this.jointDelta;
         joints.fill(0);
         const head = [0, 0, 0];
@@ -314,6 +316,26 @@ export class BodyBasis {
         for (let j = 0; j < nj; j++) if (!this.exempt[j]) joints[3 * j + 1] -= g;
         head[1] -= g;
         return { moving: mov, joints, head, ground: g, coeffs: c, active, stature: this.statureBase + head[1] };
+    }
+
+    straightThigh(mov) {
+        const B = this.volBase;
+        if (!this._thigh) {
+            const yc = this.probeBase[3 * this.named.measures.crotch.p + 1], j = (n) => { const i = this.names.indexOf(n); return [0, 1, 2].map((k) => this.baseJoints[3 * i + k]); }, hip = j('thigh_L'), knee = j('calf_L');
+            const st = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); }, ids = [], w = [], over = [], out = [], lean = (Math.abs(knee[0]) - Math.abs(hip[0])) / (hip[1] - knee[1]);
+            for (let v = 0, n = Math.min(this.nMov, this.J.meshes[0].count); v < n; v++) {
+                const x = Math.abs(B[3 * v]), y = B[3 * v + 1], z = B[3 * v + 2], h = y - yc; if (h > 0.10 || h < -0.26 || x > 0.30) continue;
+                const s = (hip[1] - y) / (hip[1] - knee[1]), ax = Math.abs(hip[0]) + s * (Math.abs(knee[0]) - Math.abs(hip[0])), az = hip[2] + s * (knee[2] - hip[2]), c = (x - ax) / Math.max(1e-6, Math.hypot(x - ax, z - az));
+                if (c > 0.9 && h > 0.045 && h < 0.09) over.push(v);
+                if (c > 0.9 && h > -0.105 && h < -0.06) out.push(v);
+                const k = Math.max(0, c) ** 1.4 * (1 - st(-0.045, 0.045, h)) * st(-0.25, -0.12, h); if (k > 1e-4) { ids.push(v); w.push(k); }
+            }
+            this._thigh = { ids, w, over, out, reach: 0.15 * lean };
+        }
+        const T = this._thigh, far = (set, side) => { let m = 0; for (const v of set) { const x = side * (B[3 * v] + mov[3 * v]); if (x > m) m = x; } return m; };
+        const back = [1, -1].map((s) => Math.min(0.024, Math.max(0, far(T.out, s) - far(T.over, s) - T.reach - 0.002)));
+        for (let i = 0; i < T.ids.length; i++) { const v = T.ids[i], left = B[3 * v] > 0; mov[3 * v] -= (left ? back[0] : -back[1]) * T.w[i]; }
+        this.lastThigh = back;
     }
 
     solveHeight(P, statureM, regional = null, tol = 1e-10) {
@@ -433,12 +455,17 @@ export class BodyBasis {
     }
     paramsFromSliders(sl = {}) {
         const N = this.named, base = {}, named = {}, dask = {}, dset = {}, drep = {};
-        for (const [k, v] of Object.entries(sl)) {
+        const { seed: buildSeed = null, ...asked } = sl;
+        const build = N && buildSeed != null && Number.isFinite(+buildSeed) ? buildOf(+buildSeed, this.sex) : null;
+        if (build && this.sex === 'F' && asked.cup == null && this.J.params.cup) { const r = this.J.params.cup.range; asked.cup = Math.min(r[1], Math.max(r[0], build.cup)); }
+        for (const [k, v] of Object.entries(asked)) {
             if (N && k in N.sliders) { if (v != null) named[k] = +v; }
             else if (N && N.direct && k in N.direct) { if (v != null) dask[k] = +v; }
             else base[k] = v;
         }
         let { P, regional, info } = this.mapFromSliders(base);
+
+        if (build) for (const [k, z] of Object.entries(build)) if (!(k in named) && N.sliders[k]) { const sv = N.sliders[k].survey; named[k] = (sv.a + sv.b * info.stature_mm + sv.c * info.bmi + z * sv.sd) / 10; }
         if (!Object.keys(named).length && !Object.keys(dask).length) return { P, regional, info };
         const so = N.solver, S = +info.stature_mm, bmi = +info.bmi, bl0 = +info.bmi_lookup;
         let bl = bl0;
@@ -747,7 +774,8 @@ function relieveLowerLid(head, eye, original, triples) {
         head[o+2] = eye.G[2] + Math.sqrt(z2);
     }
 }
-function lidSlide(head, G, F, share, N = null) {
+
+function lidSlide(head, G, F, share, N = null, skin = null) {
     const [u0, u1] = LID_SLIDE.UP, reach = LID_SLIDE.REACH_MM, deep = LID_SLIDE.DEEP_MM, along = LID_SLIDE.ALONG_MM, sstep = lidStep;
     const S = LID_SLIDE.SOFT_MM[LID_SLIDE.SOFT_MM.length - 1], [r0, r1] = LID_SLIDE.SOFT_BY_DEPTH;
     for (const v of F.near) {
@@ -756,7 +784,8 @@ function lidSlide(head, G, F, share, N = null) {
         const thm = lineAt(F.low, dx), gap = dx > F.xA && dx < F.xB ? Math.max(0, lineAt(F.up, dx) - thm) : 0;
         const dy = head[o + 1] - G[1], dz = head[o + 2] - G[2], th = Math.atan2(dy, dz);
         const sh = share * F.fade(dx);
-        if (th >= thm) {
+        const proud = skin && skin[v] && dy < lineAt(F.low, dx, 2) * Math.sin(thm);
+        if (th >= thm && !proud) {
 
             if (!(gap > 1e-6)) continue;
             const de = sh * gap * (1 - sstep(u0, u1, (th - thm) / gap));
@@ -982,6 +1011,36 @@ export class HeadBasis {
         return rg;
     }
 
+    lidSkin() {
+        if (this._lidSkin) return this._lidSkin;
+        const nb = this.ringsOf(), s = this._lidSkin = new Uint8Array(this.nw).fill(1), ln = this.lining(), mw = this.meta.eye_pass.margin_welded;
+        let edge = new Set([...mw.L, ...mw.R]);
+        for (const v of [...ln.L, ...ln.R]) s[v] = 0;
+        for (let k = 0; k < 2; k++) { const next = new Set(edge); for (const v of edge) for (const u of nb[v]) next.add(u); edge = next; }
+        for (const v of edge) s[v] = 0;
+        return s;
+    }
+    ringsOf() {
+        if (this._rings) return this._rings;
+        const Q = this.block('head_quads'), nb = Array.from({ length: this.nw }, () => []);
+        for (let q = 0; q < Q.length; q += 4) for (let k = 0; k < 4; k++) { const a = Q[q + k], b = Q[q + (k + 1) % 4]; if (a !== b) { if (!nb[a].includes(b)) nb[a].push(b); if (!nb[b].includes(a)) nb[b].push(a); } }
+        return (this._rings = nb);
+    }
+
+    oneSheet(head, eye, keep, skin, times = 10) {
+        const near = eye.F.near, at = new Map(near.map((v, i) => [v, i])), nb = this.ringsOf(), n = near.length, D = new Float64Array(3 * n), free = [];
+        for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) D[3 * i + a] = head[3 * near[i] + a] - keep[3 * i + a];
+        for (let i = 0; i < n; i++) {
+            const v = near[i], dx = keep[3 * i] - eye.G[0], thm = lineAt(eye.F.low, dx);
+            if (skin[v] && keep[3 * i + 1] - eye.G[1] < lineAt(eye.F.low, dx, 2) * Math.sin(thm) && nb[v].every((u) => at.has(u))) free.push(i);
+        }
+        const E = new Float64Array(3 * n);
+        for (let k = 0; k < times; k++) {
+            for (const i of free) { let x = 0, y = 0, z = 0; const r = nb[near[i]]; for (const u of r) { const j = 3 * at.get(u); x += D[j]; y += D[j + 1]; z += D[j + 2]; } E[3 * i] = 0.4 * D[3 * i] + 0.6 * x / r.length; E[3 * i + 1] = 0.4 * D[3 * i + 1] + 0.6 * y / r.length; E[3 * i + 2] = 0.4 * D[3 * i + 2] + 0.6 * z / r.length; }
+            for (const i of free) { D[3 * i] = E[3 * i]; D[3 * i + 1] = E[3 * i + 1]; D[3 * i + 2] = E[3 * i + 2]; }
+        }
+        for (const i of free) for (let a = 0; a < 3; a++) head[3 * near[i] + a] = keep[3 * i + a] + D[3 * i + a];
+    }
     vertexNormals(head) {
         const Q = this.block('head_quads'), nq = Q.length / 4, n = head.length / 3, N = new Float64Array(3 * n);
         for (let q = 0; q < nq; q++) {
@@ -1147,7 +1206,8 @@ export class HeadBasis {
                 const back = () => L.F.near.forEach((v, i) => { r.h[3 * v] = keep[3 * i]; r.h[3 * v + 1] = keep[3 * i + 1]; r.h[3 * v + 2] = keep[3 * i + 2]; });
                 const gap0 = lineAt(L.F.up, L.F.x0) - lineAt(L.F.low, L.F.x0);
                 const NRM = this.vertexNormals(r.h);
-                const trial = (s) => { back(); lidSlide(r.h, L.G, L.F, s, NRM); return lidEdges(r.h, L.G, lidFrame(r.h, L.G, mw.L, bl.L[0], L.F.near), lift, ball).low; };
+                const SKIN = this.lidSkin();
+                const trial = (s) => { back(); lidSlide(r.h, L.G, L.F, s, NRM, SKIN); return lidEdges(r.h, L.G, lidFrame(r.h, L.G, mw.L, bl.L[0], L.F.near), lift, ball).low; };
                 let s0 = 0.0, l0 = ed.low, s1 = (ed.low - tl) / Math.max(1e-6, e.tb.R * Math.cos(lineAt(L.F.low, L.F.x0)) * gap0), l1 = trial(s1), tries = 1;
                 while (tries < 5 && Math.abs(l1 - tl) > TOL && Math.abs(l1 - l0) > 1e-5) {
                     const s2 = Math.min(0.9, Math.max(-0.9, s1 + (tl - l1) * (s1 - s0) / (l1 - l0)));
@@ -1156,7 +1216,8 @@ export class HeadBasis {
                 }
                 const R2 = frame(r.h, r.g, 'R');
                 const keepR = Float64Array.from(R2.F.near.flatMap((v) => [r.h[3 * v], r.h[3 * v + 1], r.h[3 * v + 2]]));
-                lidSlide(r.h, R2.G, R2.F, s1, NRM);
+                lidSlide(r.h, R2.G, R2.F, s1, NRM, SKIN);
+                this.oneSheet(r.h, L, keep, SKIN); this.oneSheet(r.h, R2, keepR, SKIN);
                 relieveLowerLid(r.h, L, keep, [[571,578,579],[705,706,827]]);
                 relieveLowerLid(r.h, R2, keepR, [[5457,5464,5465],[5591,5592,5713]]);
                 if (ageing) this._age.late(r.h, ageing);
@@ -1945,7 +2006,7 @@ function mergeIdentity(cur, id) {
 
 const NAMED_KEYS = ['neck_cm', 'neck_girth_cm', 'shoulders_cm', 'inseam_cm', 'upper_arm_cm', 'forearm_cm', 'hip_breadth_cm',
     'chest_cm', 'waist_cm', 'hips_cm', 'thigh_cm', 'calf_cm', 'hand_cm', 'foot_cm', 'trapezius'];
-const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', ...NAMED_KEYS];
+const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', ...NAMED_KEYS];
 
 function evalBody(st, sliders) {
     const keys = Object.keys(sliders);
@@ -1998,8 +2059,15 @@ function evalBody(st, sliders) {
     return { B, sliders: s, P, regional, info: { ...info, stature_mm_body: r.stature * 1000, ground_mm: r.ground * 1000, active: r.active }, mov: r.moving, head: r.head, dJ };
 }
 
+function mouthAtRest(face, sex) {
+    if (!face || face.seed == null || face.coeffs || face.sliders?.corner_drop !== undefined || !FACE_SOLVER?.coeffs) return face;
+    const z = Math.max(-2, Math.min(2, gaussians(Math.imul((face.seed | 0) + 1, 0x9E3779B1) ^ 0x51ED270B, 1)[0]));
+    const drop = Math.max(-1.4, Math.min(3, (sex === 'F' ? 0.3 : 0.8) + 0.015 * Math.max(0, (+face.age || 30) - 30) + 0.9 * z));
+    return { ...face, sliders: { ...(face.sliders || {}), corner_drop: Math.round(100 * drop) / 100 } };
+}
+
 function resolveFace(st, want, bev) {
-    const face = want.face, sex = st.sex;
+    const face = mouthAtRest(want.face, st.sex), sex = st.sex;
     const needs = !!face || (FACE_SOLVER?.coupling && Object.keys(want.body).length > 0);
     if (!needs) return { c: null, key: 'c0' };
     const H = headBasis(sex), ctx = { sex, basis: H, c0: H.c0 };
@@ -2025,7 +2093,7 @@ function resolveFace(st, want, bev) {
     const eye = face ? eyeRest(sex, face, want.body) : null;
     if (eye) rolled = null;
 
-    const ageing = face ? ageingOf(face, want.body, bev?.info || null) : null;
+    const ageing = face ? ageingOf(face, want.body, bev?.info || null, sex) : null;
     if (ageing) rolled = null;
     let same = true;
     for (let i = 0; i < H.K && same; i++) same = c[i] === H.c0[i];
@@ -2039,6 +2107,8 @@ export const EYE_REST = {
     upper: { F: 4.0, M: 4.0 }, lower: { F: 5.5, M: 5.6 },
     age: { from: 25, to: 85, upper: { F: -0.3, M: -0.1 }, lower: { F: 0.5, M: 1.0 } },
     range: { upper: [2.0, 5.5], lower: [3.5, 7.5] },
+
+    own: { upper: 0.50, lower: 0.42 },
 
     cal: { F: { upper: -0.05, lower: 0.27 }, M: { upper: -0.10, lower: 0.30 } },
 };
@@ -2061,7 +2131,11 @@ export function eyeRestOf(sex, eye = null, age = null) {
 function eyeRest(sex, face, body) {
     if (face && face.eye === false) return null;
     const cal = EYE_REST.cal[sex === 'M' ? 'M' : 'F'];
-    const r = eyeRestOf(sex, face && typeof face.eye === 'object' ? face.eye : null, face?.age ?? body?.age ?? null);
+    const given = face && typeof face.eye === 'object' ? face.eye : null, r = eyeRestOf(sex, given, face?.age ?? body?.age ?? null);
+    if (face?.seed != null && !given) {
+        const [a, b] = gaussians((face.seed ^ 0x1B873593) | 0, 2).map((x) => clampN(x, -1.6, 1.6)), E = EYE_REST;
+        r.upper_lid_mm = clampN(r.upper_lid_mm + E.own.upper * a, E.range.upper[0], E.range.upper[1]); r.lower_lid_mm = clampN(r.lower_lid_mm + E.own.lower * b, E.range.lower[0], E.range.lower[1]);
+    }
     const q = (x) => Math.round(x * 1e4) / 1e4;
     return { upper_lid_mm: q(r.upper_lid_mm + cal.upper), lower_lid_mm: q(r.lower_lid_mm + cal.lower), want: { upper_lid_mm: q(r.upper_lid_mm), lower_lid_mm: q(r.lower_lid_mm) } };
 }
@@ -2161,6 +2235,20 @@ function fitCheek369(st,want,bev,fev) {
     }
 }
 
+function napeTable(st, head) {
+    const A = NECK.AT[st.sex], P0 = head.pos0, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, ring = [], out = [], D = 180 / Math.PI;
+    const at = (i) => { const x = P0[i] * 1e3, y = P0[i + 1] * 1e3, z = P0[i + 2] * 1e3; return [Math.atan2(x, -(z - A.z)) * D, y - A.ny + NECK.LEAN * (z - A.zf) - A.c]; };
+    for (let v = 0; v < head.n; v++) { const [az, d] = at(3 * v); if (Math.abs(d) < 0.4 && st.band[v] >= 0) ring.push([az, v]); }
+    ring.sort((a, b) => a[0] - b[0]);
+    if (ring.length < 40) return [];
+    for (let v = 0; v < head.n; v++) {
+        const [az, d] = at(3 * v), a = Math.abs(az), long = 62 - 22 * S(40, 92, a); if (a > 98 || d < 0.4 || d > long) continue;
+        let k = 1; while (k < ring.length - 1 && ring[k][0] < az) k++;
+        const [a0, i0] = ring[k - 1], [a1, i1] = ring[k], t = d / long;
+        out.push({ v, i0, i1, f: Math.min(1, Math.max(0, (az - a0) / Math.max(1e-6, a1 - a0))), left: (1 - t) * (1 - t) * (1 + 0.6 * t), share: (1 - S(66, 98, a)) * (1 - S(0.5, 1, t)) });
+    }
+    return out;
+}
 function writePositions(st, bev, fev) {
     const mov = bev?.mov || null, hm = bev?.head || [0, 0, 0];
     const body = st.recOf('skin_BODY'), head = st.recOf('skin_HEAD');
@@ -2189,9 +2277,30 @@ function writePositions(st, bev, fev) {
                 if (dH) { const w = 3 * split[v]; x += dH[w]; y += dH[w + 1]; z += dH[w + 2]; }
                 P[3 * v] = x; P[3 * v + 1] = y; P[3 * v + 2] = z;
             }
+            if (mov && st.neckEase > 0) {
+                st.nape ||= napeTable(st, head);
+                for (const q of st.nape) {
+                    const a = 3 * (first + band[q.i0]), b = 3 * (first + band[q.i1]), k = band[q.v], c = 3 * (first + k), m = q.share * st.neckEase;
+                    for (let i = 0; i < 3; i++) P[3 * q.v + i] += (hm[i] + (mov[a + i] * (1 - q.f) + mov[b + i] * q.f - hm[i]) * q.left - (k >= 0 ? mov[c + i] : hm[i])) * m;
+                }
+            }
             head.moved = true;
         } else if (head.moved) { P.set(P0); head.moved = false; }
         head.pos.needsUpdate = true;
+    }
+
+    if (st.neck) {
+        const o = [0, 0, 0];
+        for (const r of [body, head]) {
+            const P = r.pos.array, P0 = r.pos0;
+            for (let i = 0, n = 3 * r.n; i < n; i += 3) if (st.neck(P0[i] * 1e3, P0[i + 1] * 1e3, P0[i + 2] * 1e3, o)) { P[i] += o[0] * 1e-3; P[i + 1] += o[1] * 1e-3; P[i + 2] += o[2] * 1e-3; }
+            r.moved = true;
+        }
+    }
+    if (st.hand) {
+        const o = [0, 0, 0], P = body.pos.array, P0 = body.pos0;
+        for (let i = 0, n = 3 * body.n; i < n; i += 3) if (st.hand(P0[i] * 1e3, P0[i + 1] * 1e3, P0[i + 2] * 1e3, o)) { P[i] += o[0] * 1e-3; P[i + 1] += o[1] * 1e-3; P[i + 2] += o[2] * 1e-3; }
+        body.moved = true;
     }
 
     for (const nm of [...EYE_PARTS, ...MOUTH_PARTS]) {
@@ -2791,7 +2900,7 @@ function blinkTargets(st, fev) {
                 g.morphAttributes.color || !Array.isArray(mesh.morphTargetInfluences) ||
                 mesh.morphTargetInfluences.length!==mp.length) throw Error('Unexpected morph layout for temporal arc');
         st.rimMorph=[];
-        for(const key of ['arcLeft','arcRight','smileLift','smileJaw','smileJaw2','smileLiftWide','smileJawWide','smileJaw2Wide','cheekRiseLeft','cheekRiseRight','medialLeft','medialRight','sealLeft','sealRight','lipRelease','smileArch','rollLeft','rollRight','supportLeft','supportRight','liningLeft','liningRight','tuckLeft','tuckRight','drapeLeft','drapeRight','lidFacingLeft','lidFacingRight','unfoldLeft','unfoldRight','temporalLeft','temporalRight','innerFoldLeft','innerFoldRight','edgeSealLeft','edgeSealRight','foldReserveLeft','foldReserveRight','innerSlideLeft','innerSlideRight','cornerGlideLeft','cornerGlideRight','cornerCloseLeft','cornerCloseRight']){
+        for(const key of ['arcLeft','arcRight','smileLift','smileJaw','smileJaw2','smileLiftWide','smileJawWide','smileJaw2Wide','cheekRiseLeft','cheekRiseRight','medialLeft','medialRight','sealLeft','sealRight','lipRelease','smileArch','rollLeft','rollRight','supportLeft','supportRight','liningLeft','liningRight','tuckLeft','tuckRight','drapeLeft','drapeRight','lidFacingLeft','lidFacingRight','unfoldLeft','unfoldRight','temporalLeft','temporalRight','innerFoldLeft','innerFoldRight','edgeSealLeft','edgeSealRight','foldReserveLeft','foldReserveRight','innerSlideLeft','innerSlideRight','cornerGlideLeft','cornerGlideRight','cornerCloseLeft','cornerCloseRight','cheekPuff']){
             if(key in dict)throw Error('Arc already bound');
             const i=dict[key]=mp.length;
             for(const targets of [mp,mn]){
@@ -2809,7 +2918,7 @@ function blinkTargets(st, fev) {
             if(!Array.isArray(w) || (w.length!==mp.length && w.length!==mp.length-st.rimMorph.length))
                 throw Error('Mismatched influence count on head pass');
             while(w.length<mp.length) w.push(0);
-            Object.assign(o.morphTargetDictionary,{arcLeft:dict.arcLeft,arcRight:dict.arcRight,smileLift:dict.smileLift,smileJaw:dict.smileJaw,smileJaw2:dict.smileJaw2,smileLiftWide:dict.smileLiftWide,smileJawWide:dict.smileJawWide,smileJaw2Wide:dict.smileJaw2Wide,cheekRiseLeft:dict.cheekRiseLeft,cheekRiseRight:dict.cheekRiseRight,medialLeft:dict.medialLeft,medialRight:dict.medialRight,sealLeft:dict.sealLeft,sealRight:dict.sealRight,lipRelease:dict.lipRelease,smileArch:dict.smileArch,rollLeft:dict.rollLeft,rollRight:dict.rollRight,supportLeft:dict.supportLeft,supportRight:dict.supportRight,liningLeft:dict.liningLeft,liningRight:dict.liningRight,tuckLeft:dict.tuckLeft,tuckRight:dict.tuckRight,drapeLeft:dict.drapeLeft,drapeRight:dict.drapeRight,lidFacingLeft:dict.lidFacingLeft,lidFacingRight:dict.lidFacingRight,unfoldLeft:dict.unfoldLeft,unfoldRight:dict.unfoldRight,temporalLeft:dict.temporalLeft,temporalRight:dict.temporalRight,innerFoldLeft:dict.innerFoldLeft,innerFoldRight:dict.innerFoldRight,edgeSealLeft:dict.edgeSealLeft,edgeSealRight:dict.edgeSealRight,foldReserveLeft:dict.foldReserveLeft,foldReserveRight:dict.foldReserveRight,innerSlideLeft:dict.innerSlideLeft,innerSlideRight:dict.innerSlideRight,cornerGlideLeft:dict.cornerGlideLeft,cornerGlideRight:dict.cornerGlideRight,cornerCloseLeft:dict.cornerCloseLeft,cornerCloseRight:dict.cornerCloseRight});
+            Object.assign(o.morphTargetDictionary,{arcLeft:dict.arcLeft,arcRight:dict.arcRight,smileLift:dict.smileLift,smileJaw:dict.smileJaw,smileJaw2:dict.smileJaw2,smileLiftWide:dict.smileLiftWide,smileJawWide:dict.smileJawWide,smileJaw2Wide:dict.smileJaw2Wide,cheekRiseLeft:dict.cheekRiseLeft,cheekRiseRight:dict.cheekRiseRight,medialLeft:dict.medialLeft,medialRight:dict.medialRight,sealLeft:dict.sealLeft,sealRight:dict.sealRight,lipRelease:dict.lipRelease,smileArch:dict.smileArch,rollLeft:dict.rollLeft,rollRight:dict.rollRight,supportLeft:dict.supportLeft,supportRight:dict.supportRight,liningLeft:dict.liningLeft,liningRight:dict.liningRight,tuckLeft:dict.tuckLeft,tuckRight:dict.tuckRight,drapeLeft:dict.drapeLeft,drapeRight:dict.drapeRight,lidFacingLeft:dict.lidFacingLeft,lidFacingRight:dict.lidFacingRight,unfoldLeft:dict.unfoldLeft,unfoldRight:dict.unfoldRight,temporalLeft:dict.temporalLeft,temporalRight:dict.temporalRight,innerFoldLeft:dict.innerFoldLeft,innerFoldRight:dict.innerFoldRight,edgeSealLeft:dict.edgeSealLeft,edgeSealRight:dict.edgeSealRight,foldReserveLeft:dict.foldReserveLeft,foldReserveRight:dict.foldReserveRight,innerSlideLeft:dict.innerSlideLeft,innerSlideRight:dict.innerSlideRight,cornerGlideLeft:dict.cornerGlideLeft,cornerGlideRight:dict.cornerGlideRight,cornerCloseLeft:dict.cornerCloseLeft,cornerCloseRight:dict.cornerCloseRight,cheekPuff:dict.cheekPuff});
             draws++;
         });
         console.log('[arc] registered arc on head draws',draws);
@@ -2864,6 +2973,7 @@ function blinkTargets(st, fev) {
         const [left,right]=st.rimMorph.map(i=>mp[i].array);
         fitSmile178(st,head);
         fitCheek188(st,head);
+        fitPuff(st, head); fitTongue(st, head); keepInside(st, head);
         lipRelease239(st,head);
         fitLining178(st);
         left.fill(0); right.fill(0);
@@ -2880,6 +2990,7 @@ function blinkTargets(st, fev) {
     if(st.rimMorph && fev && st.ctx.vrm.scene.userData.downClosure){
         for(const sd of ['L','R']) fitLidSupport(st,fev,head,sd,mp,mn,dict);
         if(!st.lidSkin) bindLidSkin(st,head);
+        meetLids(st, fev, head, mp, mn, dict);
         settleHood(st, fev, head, mp, mn, dict);
     }
 
@@ -2911,6 +3022,110 @@ function lidWeights(b, deg, level, gap) {
     return { eyeBlink: b, arc: early + (1 - s((b - 0.465) / 0.315)) * (s((b - 0.20) / 0.72) - early), medial: b * (0.91 + 0.39 * b), seal: s((b - 0.57) / 0.40),
         lining: shut, innerFold: s((b - 0.07) / 0.85), tuck: fold, foldReserve: fold, drape: Math.min(1.5, deg / 30) * s(deg / 6),
         temporal: s(b / 0.80) * level + gap * shut, edgeSeal: s((b - 0.12) / 0.86), innerSlide: b, cornerClose: s((b - 0.58) / 0.40) };
+}
+
+const MEET = { STEP: 0.25, OVER_MM: 0.1, CAP_MM: 2.8, UP_CAP_MM: 0.8, BELOW_DEG: 20, FALL_MM: [1.0, 7.5], UP_FALL_MM: [0.8, 5.0], WIDE_MM: [0.6, 4.0], WIDE: 22, CORNER_MM: 1.2, OPEN_MM2: 0.3, TIMES: 4, BEHIND_MM: 0.3, BELOW_IN_MM: 0.9, EVEN_MM: [1.5, 4.5], EVEN: 8 };
+function meetLids(st, fev, head, mp, mn, dict) {
+    const n = head.n, F = head.geo.index.array, L = st.lids.L, { position: P, normal: N } = head.geo.attributes, state = st.ctx.vrm.scene.userData, rad = Math.PI / 180, met = st.meet = {};
+    for (const [q, key] of [[0, 'Left'], [1, 'Right']]) {
+        const sd = key[0], j = 3 * st.jointAt.get('eye_' + sd), o = [st.J[j], st.J[j + 1], st.J[j + 2]], U = L.jointWeight('lid_upper_' + sd), B = L.jointWeight('lid_lower_' + sd), E = L.jointWeight('eye_' + sd), ball = (st.ctx.vrm.scene.getObjectByName(`eye_${sd}_mesh`)?.userData?.globe_mm ?? 24) / 2;
+        const ring = new Set(fev.H.meta.eye_pass.margin_welded[sd]), split = fev.H.split, ids = [], at = new Int32Array(n).fill(-1);
+
+        let a = null, b = null;
+        for (let i = 0; i < n; i++) {
+            const x = 1e3 * (P.getX(i) - o[0]), y = 1e3 * (P.getY(i) - o[1]), z = 1e3 * (P.getZ(i) - o[2]);
+            if (Math.abs(x) < 20 && Math.abs(y) < 16 && z > -4) { at[i] = ids.length; ids.push(i); }
+            if (ring.has(split[i])) { if (!a || x < a[0]) a = [x, y]; if (!b || x > b[0]) b = [x, y]; }
+        }
+        if (!a || b[0] - a[0] < 12) continue;
+        const room = state.levelClearance?.[key] || [0, 0], m = ids.length, low = new Uint8Array(m), list = [], up = BLINK_SHARE * fev.blink[q], lo = (BLINK_SHARE - 1) * fev.blink[q], cu = Math.cos(up * rad) - 1, su = Math.sin(up * rad), cl = Math.cos(lo * rad) - 1, sl = Math.sin(lo * rad);
+        const T = Object.entries(lidWeights(1, up, state.temporalRest?.[key] ?? 0, state.levelClearance?.[key]?.[2] || 0)).filter(([t, w]) => w && dict[t + key] != null).map(([t, w]) => [w, mp[dict[t + key]].array, mn[dict[t + key]].array]);
+        for (let t = 0; t < F.length; t += 3) if (at[F[t]] >= 0 && at[F[t + 1]] >= 0 && at[F[t + 2]] >= 0) list.push(at[F[t]], at[F[t + 1]], at[F[t + 2]]);
+        const tris = Int32Array.from(list);
+
+        const p = new Float64Array(3 * m), C = new Float64Array(m), S = new Float64Array(m), nn = new Float64Array(3 * m);
+        ids.forEach((i, v) => {
+            const k = 3 * i, w = 3 * v, u = U[i], l = B[i]; let x = P.getX(i) - o[0], y = P.getY(i) - o[1], z = P.getZ(i) - o[2], e = N.getX(i), f = N.getY(i), g = N.getZ(i);
+            low[v] = 1e3 * y < a[1] + (b[1] - a[1]) * (1e3 * x - a[0]) / (b[0] - a[0]) ? 1 : 0;
+            for (const [s, dp, dn] of T) { x += s * dp[k]; y += s * dp[k + 1]; z += s * dp[k + 2]; e += s * dn[k]; f += s * dn[k + 1]; g += s * dn[k + 2]; }
+            const c = C[v] = 1 + u * cu + l * cl, s = S[v] = u * su + l * sl;
+            p[w] = 1e3 * x; p[w + 1] = 1e3 * (c * y - s * z + u * room[0]); p[w + 2] = 1e3 * (s * y + c * z + u * room[1]) + u * BLINK_PUSH[0] + l * BLINK_PUSH[1]; nn[w] = e; nn[w + 1] = c * f - s * g; nn[w + 2] = s * f + c * g;
+        });
+        const H = MEET.STEP, X0 = -15, NX = Math.round(30 / H), Y0 = -9, NY = Math.round(16 / H), Z = new Float32Array(2 * NX * NY), v2 = new Float64Array(3 * m), first = p.slice();
+
+        const look = (deg) => {
+            const ce = Math.cos(deg * rad), se = Math.sin(deg * rad), hx = 1 / H; Z.fill(-1e9);
+            for (let v = 0, w = 0; v < m; v++, w += 3) { v2[w] = (p[w] - X0) * hx; v2[w + 1] = (p[w + 1] * ce + p[w + 2] * se - Y0) * hx; v2[w + 2] = p[w + 2] * ce - p[w + 1] * se; }
+            for (let t = 0; t < tris.length; t += 3) {
+                const A = 3 * tris[t], D = 3 * tris[t + 1], G = 3 * tris[t + 2], az = v2[A + 2], dz = v2[D + 2], gz = v2[G + 2]; if (az < -2 && dz < -2 && gz < -2) continue;
+                const ax = v2[A], ay = v2[A + 1], dx = v2[D] - ax, dy = v2[D + 1] - ay, gx = v2[G] - ax, gy = v2[G + 1] - ay, ar = dx * gy - dy * gx; if (ar < 1e-9 && ar > -1e-9) continue;
+                const x0 = Math.max(0, Math.ceil(ax + Math.min(0, dx, gx))), x1 = Math.min(NX - 1, Math.floor(ax + Math.max(0, dx, gx))), y0 = Math.max(0, Math.ceil(ay + Math.min(0, dy, gy))), y1 = Math.min(NY - 1, Math.floor(ay + Math.max(0, dy, gy)));
+                const o2 = low[tris[t]] + low[tris[t + 1]] + low[tris[t + 2]] > 1 ? NX * NY : 0;
+                for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+                    const w1 = ((x - ax) * gy - (y - ay) * gx) / ar, w2 = (dx * (y - ay) - dy * (x - ax)) / ar; if (w1 < 0 || w2 < 0 || w1 + w2 > 1) continue;
+                    const z = az + (dz - az) * w1 + (gz - az) * w2, k = o2 + y * NX + x; if (z > Z[k]) Z[k] = z;
+                }
+            }
+            const r = { bare: new Float64Array(NX), up: new Float64Array(NX).fill(NaN), upZ: new Float64Array(NX).fill(NaN), lo: new Float64Array(NX).fill(NaN), loZ: new Float64Array(NX).fill(NaN), front: new Float64Array(NX).fill(NaN) };
+            for (let x = 0; x < NX; x++) for (let y = 0, gx = x * H + X0; y < NY; y++) {
+                const gy = y * H + Y0, d = ball * ball - gx * gx - gy * gy, b = d > 0 ? Math.sqrt(d) : -1, k = y * NX + x, u = Z[k], l = Z[k + NX * NY];
+                if (u > b && Number.isNaN(r.up[x])) { r.up[x] = gy; r.upZ[x] = u; } if (l > b) { r.lo[x] = gy; r.loZ[x] = l; if (l > u) r.front[x] = gy; } if (d > 0 && u <= b && l <= b) r.bare[x] += H;
+            }
+            return r;
+        };
+        const blur = (r, reach) => { const o2 = new Float64Array(NX); for (let x = 0; x < NX; x++) { let s = 0, w = 0; for (let k = -reach; k <= reach; k++) { const g = Math.exp(-2 * (k / reach) ** 2), y = Math.min(NX - 1, Math.max(0, x + k)); s += g * r[y]; w += g; } o2[x] = s / w; } return o2; };
+        const whole = (y) => { const r = y.slice(); let k = r.findIndex(Number.isFinite); if (k < 0) return r.fill(0); r.fill(r[k], 0, k); for (; k < NX; k++) if (!Number.isFinite(r[k])) r[k] = r[k - 1]; return r; };
+        const take = (r, x) => { const f = Math.min(NX - 1.001, Math.max(0, (x - X0) / H)), k = Math.floor(f); return r[k] * (1 - f + k) + r[k + 1] * (f - k); };
+
+        const end = b[0] + 0.3, start = a[0] - 0.3, inside = Float64Array.from({ length: NX }, (_, x) => { const dx = x * H + X0; return dx <= start || dx >= end ? 0 : lidStep(0, MEET.CORNER_MM, end - dx) * lidStep(0, MEET.CORNER_MM, dx - start); });
+        const total = (r) => r.reduce((s, v, x) => s + (inside[x] > 0 ? v * H : 0), 0), l0 = look(0), u0 = look(MEET.BELOW_DEG), before = total(l0.bare); let after = before; const sum = new Float64Array(NX);
+        if (before > MEET.OPEN_MM2 || total(u0.bare) > 2 * MEET.OPEN_MM2) {
+
+            const nb = Array.from({ length: m }, () => new Set()), wid = new Map(), one = ids.map((i, v) => { const w = L.wid[i]; if (!wid.has(w)) wid.set(w, v); return wid.get(w); }), lining = ids.map((i) => E[i] > 0.01);
+            for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) { const x = one[tris[t + k]], y = one[tris[t + (k + 1) % 3]]; if (x !== y && !lining[x] && !lining[y]) { nb[x].add(y); nb[y].add(x); } }
+            const tip = ids.findIndex((i) => ring.has(split[i]) && Math.abs(1e3 * (P.getX(i) - o[0]) - (q ? a[0] : b[0])) < 1e-6), T3 = [p[3 * tip], p[3 * tip + 1], p[3 * tip + 2]], soft = [];
+            for (let v = 0; v < m; v++) if (one[v] === v && !lining[v] && nb[v].size > 2) { const w = 1 - lidStep(MEET.EVEN_MM[0], MEET.EVEN_MM[1], Math.hypot(p[3 * v] - T3[0], p[3 * v + 1] - T3[1], 0.6 * (p[3 * v + 2] - T3[2]))); if (w > 0) soft.push([v, 0.6 * w]); }
+            for (let time = 0; time < MEET.EVEN; time++) {
+                const next = soft.map(([v, w]) => { let x = 0, y = 0, z = 0; for (const u of nb[v]) { x += p[3 * u]; y += p[3 * u + 1]; z += p[3 * u + 2]; } const n = nb[v].size; return [p[3 * v] + w * (x / n - p[3 * v]), p[3 * v + 1] + w * (y / n - p[3 * v + 1]), p[3 * v + 2] + w * (z / n - p[3 * v + 2])]; });
+                soft.forEach(([v], k) => { p[3 * v] = next[k][0]; p[3 * v + 1] = next[k][1]; p[3 * v + 2] = next[k][2]; });
+            }
+            for (let v = 0; v < m; v++) if (one[v] !== v) for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * one[v] + k];
+
+            const S0 = look(0), edge = whole(S0.up), even = blur(blur(edge, 8), 8), line = edge.map((y, x) => y + inside[x] * Math.min(MEET.UP_CAP_MM, Math.max(-MEET.UP_CAP_MM, even[x] - y)));
+            const slide = (v, s) => { const w = 3 * v, t = s / Math.max(5, p[w + 2]), c = Math.cos(t), e = Math.sin(t), y = p[w + 1], z = p[w + 2]; p[w + 1] = c * y + e * z; p[w + 2] = c * z - e * y; };
+            for (let v = 0; v < m; v++) if (!low[v] && U[ids[v]] > 0.02) { const x = p[3 * v], s = (take(line, x) - take(edge, x)) * (1 - lidStep(MEET.UP_FALL_MM[0], MEET.UP_FALL_MM[1], p[3 * v + 1] - take(edge, x))); if (Math.abs(s) > 1e-3) slide(v, s); }
+
+            const hi = whole(S0.upZ), dl = whole(S0.loZ); let at0 = whole(S0.lo);
+            let step = blur(line.map((y, x) => Math.min(MEET.CAP_MM, Math.max(0, y + MEET.OVER_MM - at0[x])) * inside[x]), 3).map((r, x) => r * inside[x]), fore = blur(step.map((r, x) => Math.min(1.2 * r, Math.max(-1.2 * r, hi[x] - MEET.BEHIND_MM - dl[x]))), 3);
+            for (let time = 0; time < MEET.TIMES; time++) {
+                const wide = blur(step, MEET.WIDE), wideZ = fore && blur(fore, MEET.WIDE);
+                for (let v = 0; v < m; v++) {
+                    if (!low[v]) continue; const x = p[3 * v], d = take(at0, x) - p[3 * v + 1], g = lidStep(MEET.WIDE_MM[0], MEET.WIDE_MM[1], d), f = 1 - lidStep(MEET.FALL_MM[0], MEET.FALL_MM[1], d), s = (take(step, x) * (1 - g) + take(wide, x) * g) * f;
+                    if (!(Math.abs(s) > 1e-3)) continue;
+                    if (fore) { p[3 * v + 1] += s; p[3 * v + 2] += (take(fore, x) * (1 - g) + take(wideZ, x) * g) * f; } else slide(v, s);
+                }
+                fore = null; for (let x = 0; x < NX; x++) sum[x] += step[x];
+                const now = look(0), under = look(MEET.BELOW_DEG); after = total(now.bare); at0 = whole(now.lo);
+
+                const more = now.bare.map((r, x) => { let k = 0; for (let y = Math.max(0, x - 2); y <= Math.min(NX - 1, x + 2); y++) k = Math.max(k, now.bare[y], (y * H + X0 > start + MEET.BELOW_IN_MM && y * H + X0 < end - MEET.BELOW_IN_MM) ? under.bare[y] : 0); const over = now.front[x] - line[x] - 2.5 * MEET.OVER_MM; return k > 0.05 ? k : over > 0 ? -over : 0; });
+                step = blur(more, 3).map((r, x) => Math.min(r, Math.max(0, MEET.CAP_MM - sum[x])) * inside[x]);
+                if (!step.some((s) => Math.abs(s) > 0.05)) break;
+            }
+        }
+        met[key] = { before, after, most: Math.max(...sum) };
+        if (!p.some((v, k) => v !== first[k])) continue;
+
+        const X = mp[dict['edgeSeal' + key]].array, Y = mn[dict['edgeSeal' + key]].array, f3 = tris, wid = new Int32Array(m), seen = new Map(); ids.forEach((i, v) => { const w = L.wid[i]; if (!seen.has(w)) seen.set(w, seen.size); wid[v] = seen.get(w); });
+        const acc = new Float64Array(3 * seen.size), n0 = surfaceNormals(first, f3, wid, seen.size, new Float64Array(3 * m), acc), n1 = surfaceNormals(p, f3, wid, seen.size, new Float64Array(3 * m), acc), r = [0, 0, 0];
+        ids.forEach((i, v) => {
+            const k = 3 * i, w = 3 * v, c = C[v], s = S[v], d = c * c + s * s, dy = 1e-3 * (p[w + 1] - first[w + 1]), dz = 1e-3 * (p[w + 2] - first[w + 2]);
+            X[k] += 1e-3 * (p[w] - first[w]);
+            if (dy || dz) { X[k + 1] += (c * dy + s * dz) / d; X[k + 2] += (c * dz - s * dy) / d; }
+            const l = Math.hypot(nn[w], nn[w + 1], nn[w + 2]); if (l < 1e-6 || Math.abs(p[w]) > 16 || Math.abs(p[w + 1]) > 13 || n0[w] * n1[w] + n0[w + 1] * n1[w + 1] + n0[w + 2] * n1[w + 2] > 0.99999) return;
+            turnInto(r, 0, n0[w], n0[w + 1], n0[w + 2], n1[w], n1[w + 1], n1[w + 2], nn[w] / l, nn[w + 1] / l, nn[w + 2] / l);
+            const ex = r[0] * l - nn[w], ey = r[1] * l - nn[w + 1], ez = r[2] * l - nn[w + 2]; Y[k] += ex; Y[k + 1] += (c * ey + s * ez) / d; Y[k + 2] += (c * ez - s * ey) / d;
+        });
+    }
 }
 function settleHood(st, fev, head, mp, mn, dict) {
     const sides = ['Left', 'Right'];
@@ -4303,6 +4518,9 @@ export async function setIdentity(api, ctx, id = {}, o = {}) {
     ms.bind = now() - t; t = now();
 
     resetNasalRim(st);
+    st.neck = st.bodyOk ? neckMove(st.sex, want.face, want.body, bev?.info || null) : null;
+    st.hand = st.bodyOk ? handMove(st.sex, want.face, want.body, bev?.info || null) : null;
+    st.neckEase = st.bodyOk ? Math.min(1, Math.max(0, ((want.face?.age ?? want.body?.age ?? 0) - 40) / 10)) : 0;
     writePositions(st, bev, fev);
     fitCheek369(st,want,bev,fev);
     if (st.garments) writeGarments(st, bev);
@@ -4616,6 +4834,85 @@ function fitCrowns184(r) {
     dropBounds(geo);
 }
 
+const PUFF = { OUT_MM: 8.5, REACH_MM: 33, BESIDE_MM: [21, 2, -21], LIPS_MM: 1.4 };
+function fitPuff(st, head) {
+    const g = head.geo, i = head.mesh.morphTargetDictionary.cheekPuff; if (i == null || !st.lids) return;
+    const P = g.attributes.position, N = g.attributes.normal, dp = g.morphAttributes.position[i].array, dn = g.morphAttributes.normal[i].array, n = head.n, F = g.index.array, { wid, nw } = st.lids.L, base = new Float64Array(3 * n), full = new Float64Array(3 * n);
+    dp.fill(0); dn.fill(0);
+    const c = [1, -1].map((s) => { const j = 3 * st.jointAt.get(s > 0 ? 'lip_corner_L' : 'lip_corner_R'), k = [1e3 * st.J[j], 1e3 * st.J[j + 1], 1e3 * st.J[j + 2]]; return { s, k, b: [k[0] + s * PUFF.BESIDE_MM[0], k[1] + PUFF.BESIDE_MM[1], k[2] + PUFF.BESIDE_MM[2]] }; });
+    const wide = c[0].k[0] - c[1].k[0], my = 0.5 * (c[0].k[1] + c[1].k[1]);
+    for (let v = 0; v < n; v++) {
+        const x = 1e3 * P.getX(v), y = 1e3 * P.getY(v), z = 1e3 * P.getZ(v), k = 3 * v, q = x >= 0 ? c[0] : c[1]; base[k] = full[k] = x; base[k + 1] = full[k + 1] = y; base[k + 2] = full[k + 2] = z;
+        if (z < q.k[2] - 62) continue;
+        const r = Math.hypot(x - q.b[0], 1.12 * (y - q.b[1]), z - q.b[2]) / PUFF.REACH_MM, near = lidStep(2, 15, Math.hypot(x - q.k[0], y - q.k[1], z - q.k[2]));
+        let out = r < 1 ? PUFF.OUT_MM * (1 - r * r) ** 2 * near : 0;
+        const up = Math.abs(y - my), mid = Math.max(0, 1 - (2 * x / (1.5 * wide)) ** 2);
+        if (z > q.k[2] - 6) out += PUFF.LIPS_MM * mid * lidStep(6, 11, up) * (1 - lidStep(13, 21, up));
+        if (!(out > 1e-3)) continue;
+        let a = N.getX(v) + 0.25 * q.s, b = N.getY(v), d = N.getZ(v) + 0.1; const l = Math.hypot(a, b, d) || 1; a /= l; b /= l; d /= l;
+        full[k] += out * a; full[k + 1] += out * b; full[k + 2] += out * d; dp[k] = 1e-3 * out * a; dp[k + 1] = 1e-3 * out * b; dp[k + 2] = 1e-3 * out * d;
+    }
+    const acc = new Float64Array(3 * nw), n0 = surfaceNormals(base, F, wid, nw, new Float64Array(3 * n), acc), n1 = surfaceNormals(full, F, wid, nw, new Float64Array(3 * n), acc), t = [0, 0, 0];
+    for (let v = 0; v < n; v++) {
+        const k = 3 * v; if (n0[k] * n1[k] + n0[k + 1] * n1[k + 1] + n0[k + 2] * n1[k + 2] > 0.999995) continue;
+        const a = N.getX(v), b = N.getY(v), d = N.getZ(v), l = Math.hypot(a, b, d) || 1; turnInto(t, 0, n0[k], n0[k + 1], n0[k + 2], n1[k], n1[k + 1], n1[k + 2], a / l, b / l, d / l);
+        dn[k] = t[0] - a / l; dn[k + 1] = t[1] - b / l; dn[k + 2] = t[2] - d / l;
+    }
+}
+
+const INSIDE = { ROOM_MM: 3.4, CELL: 0.6, HALF: 32, DOWN: 34, UP: 24, UNDER_MM: [2.5, 6], OVER_MM: [4, 8], NEAR: 2 };
+function keepInside(st, head) {
+    const r = st.recOf('mouth_lining'), g = r?.geo; if (!g) return;
+    const P = head.geo.attributes.position, F = head.geo.index.array, Q = g.attributes.position, j = 3 * st.jointAt.get('lip_lower_C'), cx = 1e3 * st.J[j], cy = 1e3 * st.J[j + 1], cz = 1e3 * st.J[j + 2], C = INSIDE.CELL, NX = Math.round(2 * INSIDE.HALF / C), NY = Math.round((INSIDE.DOWN + INSIDE.UP) / C);
+
+    let lip = cy; for (let v = 0; v < head.n; v++) { const x = 1e3 * P.getX(v) - cx, y = 1e3 * P.getY(v), z = 1e3 * P.getZ(v) - cz; if (Math.abs(x) < 5 && y > lip && y < cy + 5.5 && z > -3) lip = y; }
+    const Z = new Float32Array(NX * NY).fill(-1e9), X = (i) => (1e3 * P.getX(i) - cx + INSIDE.HALF) / C, Y = (i) => (1e3 * P.getY(i) - lip + INSIDE.DOWN) / C;
+    for (let t = 0; t < F.length; t += 3) {
+        const a = F[t], b = F[t + 1], d = F[t + 2], za = 1e3 * P.getZ(a) - cz; if (za < -45) continue;
+        const ax = X(a), ay = Y(a), bx = X(b), by = Y(b), dx = X(d), dy = Y(d), x0 = Math.max(0, Math.ceil(Math.min(ax, bx, dx))), x1 = Math.min(NX - 1, Math.floor(Math.max(ax, bx, dx))), y0 = Math.max(0, Math.ceil(Math.min(ay, by, dy))), y1 = Math.min(NY - 1, Math.floor(Math.max(ay, by, dy))); if (x0 > x1 || y0 > y1) continue;
+        const ar = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax); if (Math.abs(ar) < 1e-9) continue; const zb = 1e3 * P.getZ(b) - cz, zd = 1e3 * P.getZ(d) - cz;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const w1 = ((x - ax) * (dy - ay) - (y - ay) * (dx - ax)) / ar, w2 = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / ar; if (w1 < 0 || w2 < 0 || w1 + w2 > 1) continue; const z = za * (1 - w1 - w2) + zb * w1 + zd * w2, k = y * NX + x; if (z > Z[k]) Z[k] = z; }
+    }
+    let moved = 0;
+    for (let v = 0; v < Q.count; v++) {
+        const up = 1e3 * Q.getY(v) - lip, x = Math.round((1e3 * Q.getX(v) - cx + INSIDE.HALF) / C), y = Math.round((up + INSIDE.DOWN) / C), room = INSIDE.ROOM_MM * (up < 0 ? lidStep(INSIDE.UNDER_MM[0], INSIDE.UNDER_MM[1], -up) : lidStep(INSIDE.OVER_MM[0], INSIDE.OVER_MM[1], up)); if (!room) continue;
+        let front = 1e9; for (let q = Math.max(0, y - INSIDE.NEAR); q <= Math.min(NY - 1, y + INSIDE.NEAR); q++) for (let p = Math.max(0, x - INSIDE.NEAR); p <= Math.min(NX - 1, x + INSIDE.NEAR); p++) { const z = Z[q * NX + p]; if (z > -1e8 && z < front) front = z; }
+        const z = 1e3 * Q.getZ(v) - cz; if (front < 1e8 && z > front - room) { Q.setZ(v, 1e-3 * (front - room + cz)); moved++; }
+    }
+    if (moved) Q.needsUpdate = true;
+}
+
+const TONGUE = { FROM_MM: 88, TIP_MM: 12, PAST_MM: 18, OVER_MM: 0.6, THICK_MM: 8, BEND_MM: 6, NARROW: 0.06, FLOOR_MM: [2, 5.5], BODY_MM: 4.5 };
+function fitTongue(st, head) {
+    const r = st.recOf('tongue'), g = r?.geo, THREE = globalThis.THREE; if (!g || !g.index) return;
+    if (!g.morphAttributes.position) {
+        for (const k of ['position', 'normal']) { const a = new THREE.BufferAttribute(new Float32Array(3 * g.attributes.position.count), 3); a.name = 'tongueOut'; g.morphAttributes[k] = [a]; }
+        g.morphTargetsRelative = true; st.ctx.vrm.scene.traverse((o) => { if (o.isMesh && o.geometry === g) o.updateMorphTargets(); });
+    }
+    if (g.morphAttributes.position[0]?.name !== 'tongueOut') return;
+    const P = g.attributes.position, N = g.attributes.normal, n = P.count, dp = g.morphAttributes.position[0].array, dn = g.morphAttributes.normal[0].array, j = 3 * st.jointAt.get('lip_lower_C'), HP = head.geo.attributes.position;
+
+    let lip = -1e9, front = -1e9; for (let v = 0; v < head.n; v++) { const x = 1e3 * (HP.getX(v) - st.J[j]), y = 1e3 * (HP.getY(v) - st.J[j + 1]), z = 1e3 * (HP.getZ(v) - st.J[j + 2]); if (Math.abs(x) < 5 && y > -4 && y < 5.5 && z > -3 && z < 9) { lip = Math.max(lip, 1e3 * HP.getY(v)); front = Math.max(front, 1e3 * HP.getZ(v)); } }
+    let tip = -1e9; const root = TONGUE.FROM_MM, S = 24; for (let v = 0; v < n; v++) tip = Math.max(tip, 1e3 * P.getZ(v)); if (!(tip > root + 15 && front > tip - 5 && lip > -1e8)) return;
+
+    const zs = (v) => 1e3 * P.getZ(v), ys = (v) => 1e3 * P.getY(v), at = (z) => Math.min(S, Math.max(0, (z - root) / (tip - root) * S)), fl = new Float64Array(S + 1).fill(1e9), lo = new Float64Array(S + 1).fill(1e9), hi = new Float64Array(S + 1).fill(-1e9);
+    const each = (f) => { for (let v = 0; v < n; v++) { const z = zs(v); if (z < root - 4) continue; const k = Math.round(at(z)); for (let q = Math.max(0, k - 1); q <= Math.min(S, k + 1); q++) f(q, ys(v)); } };
+    each((q, y) => { fl[q] = Math.min(fl[q], y); }); each((q, y) => { hi[q] = Math.max(hi[q], y); if (y > fl[q] + TONGUE.BODY_MM) lo[q] = Math.min(lo[q], y); });
+    const read = (a, f) => { const k = Math.min(S - 1, Math.floor(f)); return a[k] * (1 - f + k) + a[k + 1] * (f - k); }, base = new Float64Array(3 * n), out = new Float64Array(3 * n), go = front + TONGUE.PAST_MM - tip;
+    for (let v = 0; v < n; v++) {
+        const x = 1e3 * P.getX(v), y = ys(v), z = zs(v), k = 3 * v; base[k] = out[k] = x; base[k + 1] = out[k + 1] = y; base[k + 2] = out[k + 2] = z; if (z <= root) continue;
+        const f = at(z), m = lidStep(TONGUE.FLOOR_MM[0], TONGUE.FLOOR_MM[1], y - read(fl, f)); if (!m) continue;
+        const a = read(lo, f), b = Math.max(a + 1, read(hi, f)), t = (y - a) / (b - a), zz = z + go * Math.min(1, (z - root) / (tip - TONGUE.TIP_MM - root)), q = lidStep(root + 14, front - 16, zz), past = Math.max(0, zz - front) / TONGUE.PAST_MM;
+        const thick = Math.min(TONGUE.THICK_MM, b - a), mid = lip + TONGUE.OVER_MM + 0.5 * TONGUE.THICK_MM - TONGUE.BEND_MM * past * past;
+        out[k] += m * (x * (1 - TONGUE.NARROW * q) - x); out[k + 1] += m * q * (mid + (t - 0.5) * thick - y); out[k + 2] += m * (zz - z);
+    }
+    const w = weldIds(base, n, 1e3), F = g.index.array, acc = new Float64Array(3 * w.nw), n0 = surfaceNormals(base, F, w.wid, w.nw, new Float64Array(3 * n), acc), n1 = surfaceNormals(out, F, w.wid, w.nw, new Float64Array(3 * n), acc), t3 = [0, 0, 0];
+    for (let v = 0; v < n; v++) {
+        const k = 3 * v; for (let c = 0; c < 3; c++) dp[k + c] = 1e-3 * (out[k + c] - base[k + c]);
+        const a = N.getX(v), b = N.getY(v), d = N.getZ(v), l = Math.hypot(a, b, d) || 1; turnInto(t3, 0, n0[k], n0[k + 1], n0[k + 2], n1[k], n1[k + 1], n1[k + 2], a / l, b / l, d / l); dn[k] = t3[0] - a / l; dn[k + 1] = t3[1] - b / l; dn[k + 2] = t3[2] - d / l;
+    }
+    for (const k of ['position', 'normal']) g.morphAttributes[k][0].needsUpdate = true;
+}
 function fitCheek188(st,head) {
     const g=head.geo, dict=head.mesh.morphTargetDictionary;
     const P=g.attributes.position,N=g.attributes.normal;
