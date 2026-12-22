@@ -52,6 +52,12 @@ export const SPECIES = {
             neck_share: 0.5,
             adpress: { fore: [[0.65, -0.18, -1.0], [0.08, -0.50, -1.0], [0.10, -0.30, -1.0]],
                 hind: [[0.42, -0.10, -1.0], [0.10, -0.45, -1.0], [0.30, -0.25, -1.0]] } } },
+    // THE FURRED ARTHROPODS: each glb says what it is, its chains and its gait (extras.bestiary); the row says where it lies and
+    // which COAT it is born with (bestiary.js: opts.coat replaces it, opts.coat false leaves it bare)
+    tarantula: { path: 'work/bestiary/tarantula/mexican_redknee_rig.glb', asset: 'tarantula',
+        coat: { path: 'work/bestiary/tarantula/coat_mexican_redknee.glb', asset: 'tarantula_coat', shadows: true } },
+    honey_bee: { path: 'work/bestiary/bee/honey_bee_rig.glb', asset: 'honey_bee',
+        coat: { path: 'work/bestiary/bee/coat_honey_bee_pile.glb', asset: 'honey_bee_coat', shadows: true } },
     // (A1) the human's glb (H4d, the canonical base) for the runtime's non-VRM path (the limbed biped case; B1 builds the VRM path)
     human: { path: 'work/bestiary/human/h4d/build/glb/human_F.glb', asset: 'human_F',
         variants: { M: { path: 'work/bestiary/human/h4d/build/glb/human_M.glb', asset: 'human_M' } } },

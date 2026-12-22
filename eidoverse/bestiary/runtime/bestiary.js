@@ -64,6 +64,8 @@ import { hexapodMotion, limbedMotion, armSeeds, armCoilMul, armCurvature, eyeSac
 // (A1) THE ONE CONTRACT on every creature (runtime/spine.js): speed / turn / walkTo / setHeading / fly / land / anchor / parts /
 // say / talking / setTalkEnvelope / idles, the node-constraint pass; nothing runs until its call is made
 import { attachSpine } from './spine.js';
+// an insect's WING on any creature, by its material's extras wing: { kind } (runtime/insect_wing.js)
+import { dressWing, wingUniforms } from './insect_wing.js';
 // a body whose short coat is PAINTED into its maps, by its material's extras bestiary 'velvet' (runtime/velvet_cuticle.js)
 import { dressVelvet, velvetUniforms } from './velvet_cuticle.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
@@ -2280,6 +2282,9 @@ export async function create(opts = {}) {
         // (B11) the beetle's own kinds, by the material's extras key (BEETLE_PLAN §5.5: a name regex would hand beetle_eye_p0
         // the octopus's iris); its growths and cyborg parts fall through to their own builders below
         const bk = o.isMesh ? o.material?.userData?.bestiary : null;
+        // a WING, whatever family the creature's other materials belong to (a bee's wings are worn by other species too): before
+        // every family's own route, or the name routing below would hand it the skin's shader
+        if (o.isMesh && o.material?.userData?.wing?.kind) { dressWing(o, (U.wing ??= wingUniforms(opts))); return; }
         // a painted coat, whatever family the creature's other materials belong to: before the name routing below, which would
         // hand it the octopus's skin
         if (bk === 'velvet') { dressVelvet(o, (U.velvet ??= velvetUniforms(opts, U))); return; }
@@ -2527,8 +2532,12 @@ export async function create(opts = {}) {
     // skinLayer, shadows } (a style's coat glb, e.g. work/bestiary/coat/out/octopus_shaggy/coat_octopus_shaggy.glb), on
     // the creature's own bones; the skin's display families reach the fur at its roots. api.coat({ ...look, force })
     // drives it live; api.coatCtl is the controller (meshes, uniforms, lod, rebuild for a remix)
-    const coatBytes = opts.coat ? (opts.coat.bytes || globalThis.ASSETS?.[opts.coat.asset]
-        || (opts.coat.path ? Deno.readFileSync(opts.coat.path) : null)) : null;
+    // A FURRED SPECIES COMES IN ITS OWN COAT (its row's `coat` in species.js: { path, asset, shadows }): opts.coat with a file of its
+    // own takes its place, opts.coat with a look alone is laid over it, opts.coat false leaves the bare body
+    const fileOf = (c) => c && (c.bytes || c.asset || c.path);
+    const coatOpts = opts.coat === false ? null : (!fileOf(opts.coat) && !opts.variant && row.coat) ? { ...row.coat, ...(opts.coat || {}) } : opts.coat || null;
+    const coatBytes = coatOpts ? (coatOpts.bytes || globalThis.ASSETS?.[coatOpts.asset]
+        || (coatOpts.path ? Deno.readFileSync(coatOpts.path) : null)) : null;
     let coatGltf = coatBytes ? await loadCoat(coatBytes) : null;
     if (!coatGltf) group.traverse((o) => { if (o.isMesh && o.material?.userData?.bestiary === 'coat') coatGltf = gltf; });
     if (coatGltf) {
@@ -2538,8 +2547,8 @@ export async function create(opts = {}) {
         // never takes: axolotl.js axolotlCoatColour); every other host exactly as before
         const hostCoat = api.axolotl?.coat || null;
         const { interior: _hostInterior, ...hostTerms } = hostCoat || {};
-        api.coatCtl = await attachCoat(api, coatGltf, hostCoat ? { ...hostTerms, ...(opts.coat || {}), auto: false }
-            : { groundOcclusion, ...(opts.coat || {}), auto: false, display: { masks: displayMasks, clouds: displayClouds } });
+        api.coatCtl = await attachCoat(api, coatGltf, hostCoat ? { ...hostTerms, ...(coatOpts || {}), auto: false }
+            : { groundOcclusion, ...(coatOpts || {}), auto: false, display: { masks: displayMasks, clouds: displayClouds } });
         api.coat = (c = {}) => {
             if (c.force !== undefined) api.coatCtl.force(c.force);
             api.coatCtl.look(c);
@@ -2547,7 +2556,7 @@ export async function create(opts = {}) {
         // (CROSS r1c, the same hunk) the share of the style's interior shade this host's fur keeps (hostCoat.interior(): a pale
         // skin's pelt is not dark inside), on the style's own resolved value; a caller's own look.layerDeep is left as given.
         // api.coatInterior() sets it again (the axolotl calls it when its morph changes)
-        if (hostCoat?.interior && opts.coat?.look?.layerDeep == null) {
+        if (hostCoat?.interior && coatOpts?.look?.layerDeep == null) {
             const deep0 = api.coatCtl.uniforms.look.layerDeep;
             api.coatInterior = () => api.coatCtl.look({ layerDeep: deep0 * hostCoat.interior() });
             api.coatInterior();

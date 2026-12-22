@@ -999,6 +999,7 @@ export async function apply(api, block, opts = {}) {
         // the membranes): the remix's palette and element layers read the skin's packs as an octopus's, and remixPartMaterial
         // would draw the cuticle as a plain part. Its display.iridophores reach the cuticle's own film below (beetle_b58_runtime
         // .md's rule: never a second film over the one the builder carries)
+        if (s.def?.extras?.wing?.kind) continue;         // a wing keeps the material bestiary.js built (insect_wing.js)
         if (kind === 'velvet') continue;                 // a painted coat keeps the material bestiary.js built (velvet_cuticle.js)
         if (kind === 'cuticle' || kind === 'compound_eye' || kind === 'membrane') { beetleKinds++; continue; }
         const old = o.material;

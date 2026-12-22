@@ -310,21 +310,33 @@ export function cuticleMaterial(src, U) {
 }
 
 export function compoundEyeMaterial(src, U) {
-    // the compound eye: dark, glossy (its facets ~25 um are the runtime's micro-normal: BEETLE_PLAN §4.8 tier R, not
-    // built this round); the coat at its baked roughness
-    const { texture, uv, float, normalMap } = THREE;
+    // the compound eye: dark, glossy, its facets the baked normal's (a hexagon of lenses ~21-25 um across). THE FACETS
+    // BREAK THE HIGHLIGHT AT EVERY DISTANCE: each lens mirrors its own small highlight, so an eye seen from afar carries one soft broad gleam,
+    // near it a field of points. Without a term for what the mips average, the far eye fell back to one hard spot on a smooth ball (a
+    // button). So both lobes take the cuticle's Toksvig and shading-normal variance (above), and the base its flat F0 (flatBaseFresnel)
+    const { texture, uv, float, normalMap, positionViewDirection } = THREE;
     dataMaps(src);
     const st = uv();
     const m = new THREE.MeshPhysicalNodeMaterial();
     m.colorNode = texture(src.map, st).rgb;
-    const nrm = normalMap(texture(src.normalMap, st));
+    const nt = texture(src.normalMap, st);
+    const nrm0 = normalMap(nt);
+    const nrm = nrm0.add(positionViewDirection.mul(float(SHEEN_NV_MIN).sub(nrm0.dot(positionViewDirection)).max(0.0))).normalize();
     m.normalNode = nrm;
-    m.roughnessNode = float(0.35);
+    const rl = nt.rgb.mul(2.0).sub(1.0).length().add(TOKSVIG_DEAD).min(1.0);
+    const r2 = rl.mul(rl);
+    const dx = THREE.dFdx(nrm), dy = THREE.dFdy(nrm);
+    const varN = r2.oneMinus().mul(2.0).div(rl.mul(3.0).sub(r2.mul(rl)).max(1.0e-4)).min(0.5)
+        .add(dx.dot(dx).add(dy.dot(dy)).mul(2.0 * SAA_SIGMA2).min(SAA_KAPPA));
+    const wide = (r) => r.mul(r).mul(r).mul(r).add(varN).pow(0.25).min(1.0);
+    const orm = texture(src.roughnessMap, st);
+    m.roughnessNode = wide(orm.g);
     m.metalnessNode = float(0.0);
+    m.aoNode = orm.r;
     m.ior = 1.55;
     m.specularIntensity = 0.3;
     m.clearcoatNode = float(1.0);
-    m.clearcoatRoughnessNode = texture(src.roughnessMap, st).b;
+    m.clearcoatRoughnessNode = wide(orm.b);
     m.clearcoatNormalNode = nrm;
     m.name = 'compound_eye_beetle';
     return m;
