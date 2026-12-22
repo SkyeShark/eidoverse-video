@@ -29,6 +29,13 @@ on shipped commercial games for calibration: numbers only, no game data is in th
 facial animation, age controls, fitted hair cards and revised shoulder motion. This is an
 opt-in runtime. The existing `Bestiary.create` characters and outfit API below are unchanged.
 
+## Animals in progress
+
+[Pictures and first models of the next animals](../../work/bestiary/animals_in_progress/README.md): a Mexican redknee
+tarantula with its bristles, a honey bee with its fur, the wings of a monarch butterfly and of a luna moth, and pictures
+of a grey wolf, a red deer stag, a horse and new cyborg limbs. They are work in progress and not loadable through
+`Bestiary.create` yet.
+
 ## What works today
 
 | Kind | What loads | How |
@@ -49,7 +56,7 @@ opt-in runtime. The existing `Bestiary.create` characters and outfit API below a
   tool yet turns a recipe into a new creature (another creature's limbs, heads or skins on a base, crossbreeds,
   mutants) on its own. `Bestiary.random(seed)` picks from a fixed pool of 48 recipes resolved offline for the octopus.
 - **Only these bases are shipped.** Other creatures named in the code (wolf, deer, hawk, lobster, tarantula and more) are
-  in progress and their files are not in this drop; `makeCreature` stances without a realistic base fall back to the
+  in progress; the first of their files are listed under "Animals in progress" above; `makeCreature` stances without a realistic base fall back to the
   old creator (`Bestiary.fromMakeCreature` says so in its key report).
 - **The forge cannot rebuild the assets from a fresh clone.** Its inputs (downloaded datasets such as GNM and MakeHuman,
   reference photographs, cached intermediate stages) are not in the repository. The code is shipped to read and to
