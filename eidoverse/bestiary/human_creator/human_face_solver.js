@@ -470,9 +470,9 @@ export class FaceSolver {
         return { c: a.c, dir, lo: va, hi: vb };
     }
 
-    coupling(body) {
+    coupling(body, share = 1.0) {
         const out = this.bodyMove(body);
-        if (body && body.age != null) { const a = this.ageMove(body.age); for (let k = 0; k < this.K; k++) out[k] = out[k] + a[k]; }
+        if (body && body.age != null) { const a = this.ageMove(body.age); for (let k = 0; k < this.K; k++) out[k] = out[k] + share * a[k]; }
         return out;
     }
 }
@@ -499,8 +499,15 @@ const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature'
 export function coeffs(face, ctx) {
     if (!face || !MINE.some((k) => face[k] != null)) return null;
     const r = solver(ctx.sex).solve(face);
-    if (ctx) ctx.faceCarriesBody = face.body != null;
+    if (ctx) { ctx.faceCarriesBody = face.body != null; ctx.faceAge = face.age ?? null; }
     return r.c;
+}
+
+const ONCE = [40.0, 55.0];
+function ageShare(b, ctx) {
+    if (ctx?.faceAge == null || b.age == null) return 1.0;
+    const t = Math.min(1.0, Math.max(0.0, (b.age - ONCE[0]) / (ONCE[1] - ONCE[0])));
+    return 1.0 - t * t * (3.0 - 2.0 * t);
 }
 
 function bodyOf(body) {
@@ -519,7 +526,7 @@ export function coupling(body, ctx) {
     if (ctx?.faceCarriesBody) return null;
     const b = bodyOf(body);
     if (!b) return null;
-    const add = solver(ctx.sex).coupling(b);
+    const add = solver(ctx.sex).coupling(b, ageShare(b, ctx));
     for (let k = 0; k < add.length; k++) if (add[k] !== 0) return add;
     return null;
 }

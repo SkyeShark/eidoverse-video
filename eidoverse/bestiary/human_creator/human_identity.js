@@ -1,3 +1,5 @@
+import { AgeShape, ageingOf } from './human_age.js';
+export { ageingOf };
 const W = 'work/bestiary';
 
 console.log('[human identity] module read: a person asked for a body or a face (runtime/human_identity.js)');
@@ -340,6 +342,9 @@ export class BodyBasis {
 
         const S = height_cm == null ? this.statureBase * 1000.0 : 10.0 * height_cm;
         const Stab = height_cm == null ? +cal.baseline.stature_mm : S;
+
+        if (bmi == null && weight_kg == null && muscle !== 0.5)
+            bmi = +cal.baseline.bmi + interp1(muscle, [0.0, 0.5, 0.8, 1.0], this.sex === 'M' ? [-2.4, 0.0, 3.0, 5.0] : [-2.0, 0.0, 2.2, 4.0]);
         if (bmi == null) bmi = weight_kg == null ? +cal.baseline.bmi : weight_kg / ((S / 1000.0) ** 2);
         const Sn = cal.stature_nodes_mm, Bn = cal.bmi_nodes;
         const adiposity = (b) => {
@@ -1083,10 +1088,11 @@ export class HeadBasis {
         return out;
     }
 
-    evaluate(c, exact = true, eye = null) {
+    evaluate(c, exact = true, eye = null, ageing = null) {
         c = Float64Array.from(c);
         const dc = this.dc(c), g0 = this.globesBase;
         let head = this.rows('head_delta', dc, Float64Array.from(this.headBase));
+        if (ageing) (this._age ||= new AgeShape(this)).add(head, ageing);
         const out = { seat: this.seat(c), refused: null, exact: false };
         let globes;
         if (!(exact && this.has('eye_ref_T'))) {
@@ -1112,7 +1118,7 @@ export class HeadBasis {
                 return { h, g: Float64Array.of(g0[0] + shift[0], g0[1] + shift[1], g0[2] + shift[2], g0[3] - shift[0], g0[4] + shift[1], g0[5] + shift[2]) };
             };
             let r;
-            if (!eye) r = pass(null);
+            if (!eye) { r = pass(null); if (ageing) this._age.late(r.h, ageing); }
             else {
 
                 const tu = +eye.upper_lid_mm, tl = +eye.lower_lid_mm, TOL = 0.02;
@@ -1153,6 +1159,7 @@ export class HeadBasis {
                 lidSlide(r.h, R2.G, R2.F, s1, NRM);
                 relieveLowerLid(r.h, L, keep, [[571,578,579],[705,706,827]]);
                 relieveLowerLid(r.h, R2, keepR, [[5457,5464,5465],[5591,5592,5713]]);
+                if (ageing) this._age.late(r.h, ageing);
 
                 if (s1 > 0) {
                     const ln = this.lining(), ids = [], pos = [];
@@ -2017,12 +2024,15 @@ function resolveFace(st, want, bev) {
 
     const eye = face ? eyeRest(sex, face, want.body) : null;
     if (eye) rolled = null;
+
+    const ageing = face ? ageingOf(face, want.body, bev?.info || null) : null;
+    if (ageing) rolled = null;
     let same = true;
     for (let i = 0; i < H.K && same; i++) same = c[i] === H.c0[i];
     if (same && !eye) return { c: null, key: 'c0' };
     let h = 0;
     for (let i = 0; i < H.K; i++) h = (Math.imul(h, 31) + Math.round(c[i] * 1e7)) | 0;
-    return { c, key: `c${h}:${c[0]}:${c[H.K - 1]}${eye ? `:e${eye.upper_lid_mm}:${eye.lower_lid_mm}` : ''}`, note, ev: rolled, eye };
+    return { c, key: `c${h}:${c[0]}:${c[H.K - 1]}${eye ? `:e${eye.upper_lid_mm}:${eye.lower_lid_mm}` : ''}${ageing ? `:a${ageing.key}` : ''}`, note, ev: rolled, eye, ageing };
 }
 
 export const EYE_REST = {
@@ -2075,7 +2085,7 @@ function evalFace(st, face) {
     const H = headBasis(st.sex);
     const ok = headIsBasis(st, H);
     if (ok !== true) throw new Error(`[Bestiary] human: face options are refused for this glb: ${ok}`);
-    const ev = face.ev || H.evaluate(face.c, true, face.eye || null);
+    const ev = face.ev || H.evaluate(face.c, true, face.eye || null, face.ageing || null);
     if (ev.refused) throw new FaceRefused(`[Bestiary] human face refused: ${ev.refused} (the forge refuses this face too)`);
     const n = ev.head.length, dHead = new Float64Array(n);
     for (let i = 0; i < n; i++) dHead[i] = (ev.head[i] - H.headBase[i]) * 1e-3;
@@ -2100,7 +2110,7 @@ function evalFace(st, face) {
         for (let i = 0; i < ids.length; i++) for (let a = 0; a < 3; a++) d[3 * i + a] = (ev.tuck.pos[3 * i + a] - H.headBase[3 * ids[i] + a]) * 1e-3;
         tuck = { ids, d, skirt: ev.skirt || null };
     }
-    return { H, c: face.c, ev, dHead, dJ, parts, blink: ev.blink, guards: g, note: face.note || '', tuck,
+    return { H, c: face.c, ev, dHead, dJ, parts, blink: ev.blink, guards: g, note: face.note || '', tuck, aged: !!face.ageing,
 
         eye: face.eye ? { ...face.eye.want, opening_mm: face.eye.want.upper_lid_mm + face.eye.want.lower_lid_mm, met: ev.eye || null } : null,
         guardsFailed: Object.entries(g).filter(([, v]) => !v.ok && !v.advisory).map(([k, v]) => `${k} ${v.value.toFixed(3)} (bar ${v.bar})`) };
@@ -2870,6 +2880,7 @@ function blinkTargets(st, fev) {
     if(st.rimMorph && fev && st.ctx.vrm.scene.userData.downClosure){
         for(const sd of ['L','R']) fitLidSupport(st,fev,head,sd,mp,mn,dict);
         if(!st.lidSkin) bindLidSkin(st,head);
+        settleHood(st, fev, head, mp, mn, dict);
     }
 
     for (const { tex, lay } of texs) {
@@ -2891,6 +2902,69 @@ function blinkTargets(st, fev) {
 
     st.blinkInfo = { textures: texs.length, written: texs.filter((x) => x.lay).length, ms: performance.now() - t0, n: (st.blinkInfo?.n || 0) + 1 };
     if (st.info) st.info.blink_textures = st.blinkInfo;
+}
+
+const HOOD_OFF_DEG = [10, 24];
+
+function lidWeights(b, deg, level, gap) {
+    const s = (x) => lidStep(0, 1, x), shut = s((b - 0.35) / 0.65), fold = 1 - s(deg / 25), early = s(b / 0.45);
+    return { eyeBlink: b, arc: early + (1 - s((b - 0.465) / 0.315)) * (s((b - 0.20) / 0.72) - early), medial: b * (0.91 + 0.39 * b), seal: s((b - 0.57) / 0.40),
+        lining: shut, innerFold: s((b - 0.07) / 0.85), tuck: fold, foldReserve: fold, drape: Math.min(1.5, deg / 30) * s(deg / 6),
+        temporal: s(b / 0.80) * level + gap * shut, edgeSeal: s((b - 0.12) / 0.86), innerSlide: b, cornerClose: s((b - 0.58) / 0.40) };
+}
+function settleHood(st, fev, head, mp, mn, dict) {
+    const sides = ['Left', 'Right'];
+    for (const key of sides) mn[dict['seal' + key]].array.fill(0.0);
+    if (!fev.aged) return;
+    const n = head.n, F = head.geo.index.array, L = st.lids.L, { position: P, normal: N } = head.geo.attributes, state = st.ctx.vrm.scene.userData, rad = Math.PI / 180;
+    const base = new Float64Array(3 * n), own = new Float64Array(3 * n), C = new Float64Array(n), D = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const k = 3 * i; base[k] = P.getX(i); base[k + 1] = P.getY(i); base[k + 2] = P.getZ(i); own[k] = N.getX(i); own[k + 1] = N.getY(i); own[k + 2] = N.getZ(i); }
+    const frame = (p) => surfaceNormals(p, F, L.wid, L.nw, new Float64Array(p.length), new Float64Array(3 * L.nw)), rest = frame(base);
+    const eyes = sides.map((key, q) => {
+        const sd = key[0], j = 3 * st.jointAt.get('eye_' + sd), o = [st.J[j], st.J[j + 1], st.J[j + 2]], ids = [];
+        for (let i = 0; i < n; i++) if (Math.hypot(base[3 * i] - o[0], base[3 * i + 1] - o[1]) < 0.030 && base[3 * i + 2] > o[2] - 0.012) ids.push(i);
+        return { key, blink: fev.blink[q], o, ids, U: L.jointWeight('lid_upper_' + sd), B: L.jointWeight('lid_lower_' + sd), E: L.jointWeight('eye_' + sd) };
+    });
+
+    const at = (b) => {
+        const p = base.slice(), now = new Float64Array(3 * n), want = new Float64Array(3 * n);
+        for (const e of eyes) {
+            const up = BLINK_SHARE * e.blink * b, lo = (BLINK_SHARE - 1.0) * e.blink * b, W = lidWeights(b, up, state.temporalRest?.[e.key] ?? 0, state.levelClearance?.[e.key]?.[2] || 0);
+            const T = Object.entries(W).filter(([t, w]) => w && dict[t + e.key] != null).map(([t, w]) => [w, mp[dict[t + e.key]].array, mn[dict[t + e.key]].array]);
+            const cu = Math.cos(up * rad) - 1, su = Math.sin(up * rad), cl = Math.cos(lo * rad) - 1, sl = Math.sin(lo * rad);
+            for (const i of e.ids) {
+                const k = 3 * i, u = e.U[i], l = e.B[i];
+                let x = base[k], y = base[k + 1] - e.o[1], z = base[k + 2] - e.o[2], a = own[k], c = own[k + 1], d = own[k + 2];
+                for (const [w, dp, dn] of T) { x += w * dp[k]; y += w * dp[k + 1]; z += w * dp[k + 2]; a += w * dn[k]; c += w * dn[k + 1]; d += w * dn[k + 2]; }
+                now[k] = a; now[k + 1] = c; now[k + 2] = d;
+                const co = C[i] = 1 + u * cu + l * cl, si = D[i] = u * su + l * sl;
+                p[k] = x; p[k + 1] = e.o[1] + co * y - si * z; p[k + 2] = e.o[2] + si * y + co * z + 1e-3 * b * (u * BLINK_PUSH[0] + l * BLINK_PUSH[1]);
+            }
+        }
+        const f = frame(p);
+        for (const e of eyes) for (const i of e.ids) {
+            const k = 3 * i, q = C[i] * C[i] + D[i] * D[i], x = f[k], y = (C[i] * f[k + 1] + D[i] * f[k + 2]) / q, z = (C[i] * f[k + 2] - D[i] * f[k + 1]) / q, l = Math.max(1e-9, Math.hypot(x, y, z));
+
+            if (rest[k] * x + rest[k + 1] * y + rest[k + 2] * z < -0.6 * l) { want[k] = x / l; want[k + 1] = y / l; want[k + 2] = z / l; }
+            else turnInto(want, k, rest[k], rest[k + 1], rest[k + 2], x / l, y / l, z / l, own[k], own[k + 1], own[k + 2]);
+        }
+        return { now, want };
+    };
+    const half = at(0.5), shut = at(1.0), r = [0, 0, 0], miss = (S, k) => {
+        const { now, want } = S, l = Math.max(1e-9, Math.hypot(now[k], now[k + 1], now[k + 2])), c = (now[k] * want[k] + now[k + 1] * want[k + 1] + now[k + 2] * want[k + 2]) / l;
+        const g = lidStep(HOOD_OFF_DEG[0], HOOD_OFF_DEG[1], Math.acos(Math.min(1, Math.max(-1, c))) / rad);
+        for (let a = 0; a < 3; a++) r[a] = g * (want[k + a] * l - now[k + a]);
+        return r;
+    };
+    for (const e of eyes) {
+        const X = mn[dict['eyeBlink' + e.key]].array, Y = mn[dict['seal' + e.key]].array;
+        for (const i of e.ids) {
+            if (e.E[i] > 0.01 || !(e.U[i] > 0.004 || e.B[i] > 0.004)) continue;
+            const k = 3 * i, [a, b, c] = miss(half, k), [u, v, w] = miss(shut, k);
+            X[k] += 2 * a; X[k + 1] += 2 * b; X[k + 2] += 2 * c;
+            Y[k] = u - 2 * a; Y[k + 1] = v - 2 * b; Y[k + 2] = w - 2 * c;
+        }
+    }
 }
 
 const BLINK_REST = 0.25;
@@ -4174,7 +4248,12 @@ function setArmOpen(st, deg) {
     st.ctx.vrm.scene.userData.armDrivers?.setOpenDeg?.(deg);
 }
 
+export function adultsOnly(...ages) {
+    for (const a of ages) if (a != null && Number(a) < 18) throw new Error(`[Bestiary] age ${a}: this figure is an adult's, 18 and over; people under 18 are the dressed young figure (human_young.js)`);
+}
+
 export async function setIdentity(api, ctx, id = {}, o = {}) {
+    adultsOnly(id?.age, id?.body?.age, id?.face?.age, id?.skin?.age);
     const now = () => performance.now();
     const t0 = now();
     let st = api._identity;

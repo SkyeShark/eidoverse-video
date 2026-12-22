@@ -15,6 +15,7 @@ import { SPECIES, manifestOf } from './species.js';
 import { parseShared, fileBytes } from './gltf_cache.js';
 import { lookIdentity, lookDerived, applyLook, hexToSkin } from './human_look.js';
 import * as FB from './human_brows.js';
+import * as BEARD from './human_beard.js';
 
 const W = 'work/bestiary';
 
@@ -46,7 +47,8 @@ export const HUMAN_SLOTS = {
         || `${W}/human_creator/brows/assets/hair_b6/coat_human_${style.replace(/_b6$/, '')}_b6_${sex}.glb`),
 
     realistic: { F: { shoulder: `${W}/human_creator/hair2/assets/coat_human_shoulder_side_part_F.glb`,
-            pixie: `${W}/human_creator/hair3/assets/coat_human_pixie_swept_fringe_F.glb`,
+
+            pixie: `${W}/human_creator/hair7/assets/coat_human_pixie_swept_fringe_F.glb`,
             bob: `${W}/human_creator/hair3/assets/coat_human_bob_swept_fringe_F.glb`,
             long: `${W}/human_creator/hair6/assets/coat_human_long_side_part_F.glb`,
             longNape: `${W}/human_creator/hair6/nape62/coat_human_long_side_part_F.glb`,
@@ -57,8 +59,8 @@ export const HUMAN_SLOTS = {
             afro: `${W}/human_creator/hair4/assets/coat_human_afro_short_F.glb`,
 
             ringlets: `${W}/human_creator/hair5/assets/coat_human_curly_medium_F.glb` },
-        M: { crop: `${W}/human_creator/hair6/part273/coat_human_crop_side_part_M.glb`,
-            swept: `${W}/human_creator/hair3/assets/coat_human_medium_swept_back_M.glb`,
+        M: { crop: `${W}/human_creator/hair7/assets/coat_human_crop_side_part_M.glb`,
+            swept: `${W}/human_creator/hair7/assets/coat_human_medium_swept_back_M.glb`,
             afro: `${W}/human_creator/hair4/assets/coat_human_afro_short_M.glb` } },
 
     brows: (sex) => `${W}/human_creator/brows/assets/brows_${sex}.glb`,
@@ -71,6 +73,62 @@ export const HUMAN_SLOTS = {
 
     skin: (sex) => `${W}/human_creator/skin2/assets/skin_maps_${sex}.skm`,
 };
+
+Object.assign(HUMAN_SLOTS.realistic.F, {
+    longGuard: `${W}/human_creator/hair9/assets/coat_human_long_side_part_F.glb`,
+    long: `${W}/human_creator/hair9/assets/coat_human_long_side_part_F.glb`,
+    longDense: `${W}/human_creator/hair8/assets/coat_human_long_side_part_F.glb`,
+    long790: `${W}/human_creator/hair6/bend638/coat_human_long_side_part_F.glb`,
+    shoulder: `${W}/human_creator/hair9/assets/coat_human_shoulder_side_part_F.glb`,
+    bob: `${W}/human_creator/hair9/assets/coat_human_bob_swept_fringe_F.glb`,
+    pixie: `${W}/human_creator/hair9/assets/coat_human_pixie_swept_fringe_F.glb`,
+});
+
+Object.assign(HUMAN_SLOTS.realistic.M, {
+    crop: `${W}/human_creator/hair9/assets/coat_human_crop_side_part_M.glb`,
+    swept: `${W}/human_creator/hair9/assets/coat_human_medium_swept_back_M.glb`,
+
+    buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_M.glb`,
+    receded: `${W}/human_creator/hair9/assets/coat_human_crop_receded_M.glb`,
+    fade: `${W}/human_creator/hair9/assets/coat_human_fade_M.glb`,
+});
+
+Object.assign(HUMAN_SLOTS.realistic.F, {
+    ponytail: `${W}/human_creator/hair9/assets/coat_human_ponytail_F.glb`,
+    bun: `${W}/human_creator/hair9/assets/coat_human_bun_F.glb`,
+    braid: `${W}/human_creator/hair9/assets/coat_human_braid_F.glb`,
+});
+Object.assign(HUMAN_SLOTS.realistic.M, { bun: `${W}/human_creator/hair9/assets/coat_human_bun_M.glb` });
+
+Object.assign(HUMAN_SLOTS.realistic.F, {
+    crop: `${W}/human_creator/hair9/assets/coat_human_crop_side_part_F.glb`,
+    fade: `${W}/human_creator/hair9/assets/coat_human_fade_F.glb`,
+    swept: `${W}/human_creator/hair9/assets/coat_human_medium_swept_back_F.glb`,
+    buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_F.glb`,
+});
+Object.assign(HUMAN_SLOTS.realistic.M, {
+    long: `${W}/human_creator/hair9/assets/coat_human_long_side_part_M.glb`,
+    shoulder: `${W}/human_creator/hair9/assets/coat_human_shoulder_side_part_M.glb`,
+    bob: `${W}/human_creator/hair9/assets/coat_human_bob_swept_fringe_M.glb`,
+    pixie: `${W}/human_creator/hair9/assets/coat_human_pixie_swept_fringe_M.glb`,
+    ponytail: `${W}/human_creator/hair9/assets/coat_human_ponytail_M.glb`,
+    braid: `${W}/human_creator/hair9/assets/coat_human_braid_M.glb`,
+    ringlets: `${W}/human_creator/hair9/assets/coat_human_curly_medium_M.glb`,
+});
+
+for (const x of ['F', 'M']) Object.assign(HUMAN_SLOTS.realistic[x], Object.fromEntries([['wavy', 'long'], ['wavy_shoulder', 'shoulder'], ['wavy_bob', 'bob']]
+    .map(([name, cut]) => [name, `${W}/human_creator/hair9/assets/coat_human_wavy_${cut}_${x}.glb`])));
+
+Object.assign(HUMAN_SLOTS.realistic.F, {
+    ringlets: `${W}/human_creator/hair10/assets/coat_human_curly_medium_F.glb`,
+    ringletsDense: `${W}/human_creator/hair5/assets/coat_human_curly_medium_F.glb`,
+    afro: `${W}/human_creator/hair10/assets/coat_human_afro_short_F.glb`,
+    afroDense: `${W}/human_creator/hair4/assets/coat_human_afro_short_F.glb`,
+});
+Object.assign(HUMAN_SLOTS.realistic.M, {
+    afro: `${W}/human_creator/hair10/assets/coat_human_afro_short_M.glb`,
+    afroDense: `${W}/human_creator/hair4/assets/coat_human_afro_short_M.glb`,
+});
 
 const REF_ID = { F: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 3, iris: 0x433a2c, irisInner: [1.95, 1.51, 0.91],
     browHair: [0.50, 0.49, 0.52] },
@@ -296,6 +354,8 @@ function rebindGarment(mesh, skC3) {
 }
 
 export async function createHuman(opts = {}) {
+
+    (await import('./human_identity.js')).adultsOnly(opts.age, opts.body?.age, opts.face?.age, opts.skin?.age);
     const sex = /^m/i.test(opts.sex || '') ? 'M' : 'F';
     opts = { ...opts };
     const defaultLashes=opts.lashes===undefined;
@@ -698,12 +758,14 @@ export async function createHuman(opts = {}) {
     const faceCoats = {};
     let browUl = null;
     let fb = null, faceNatural = null, apiNow = null;
+    let beard = null;
     const lookFaceHair = (worn) => {
         const natural = naturalHairLook(sex, worn);
 
         faceNatural = wornHairLook && natural === worn ? worn : (hairColourLook(id.naturalHair || BROW_NATURAL[sex]) || natural);
 
         if (U.skinBeardHair && Array.isArray(faceNatural?.tint)) U.skinBeardHair.value.setRGB(...faceNatural.tint);
+        beard?.colour();
         for (const part of ['brows', 'lashes']) {
             if (fb) { fb.colour(); break; }
             if (!faceCoats[part]) continue;
@@ -928,6 +990,16 @@ export async function createHuman(opts = {}) {
         }
     }
 
+    if (opts.beard !== false && (sex === 'M' || opts.beard != null)) {
+        const have = new Set(bodySkin.skeleton.bones.map((b) => b.name));
+        const wants = opts.beard ?? (skinO.beardShade != null ? { shade: skinO.beardShade / 0.6 } : null);
+        beard = await BEARD.bindBeard({ sex, seed: opts.seed ?? opts.face?.seed ?? 0, vscene, gltf, U, report, have, rideMissing: rideMissingJoints,
+            natural: () => faceNatural, naturalName: () => id.naturalHair || BROW_NATURAL[sex],
+            age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, greyAtAge: (a) => hairGreyAtAge(a, sex, id.naturalHair),
+            rescan: () => faceEval?.rescan?.() }, wants);
+        if (!beard && opts.beard != null && opts.beard !== 'none') report.push(`beard: no ${sex} build`);
+    }
+
     const wearer = { sockets, gltf, group: vscene };
     const worn = {};
     async function wearProp(name, o = {}) {
@@ -1093,6 +1165,7 @@ export async function createHuman(opts = {}) {
 
             if (p.brows != null && fb) fb.setBrows(p.brows);
             if (p.lashes != null && fb) fb.setLashes(p.lashes);
+            if (p.beard != null && beard) beard.set(p.beard);
             if (p.hair != null && coat) {
 
                 const pg = realHair && typeof p.hair === 'object' && !p.hair.isColor && ('grey' in p.hair || 'colour' in p.hair || 'color' in p.hair);
@@ -1203,6 +1276,7 @@ export async function createHuman(opts = {}) {
             if (coat) coat.update();
 
             for (const c of Object.values(faceCoats)) c.update();
+            beard?.update();
             if (browUl && browUl.farHair) {
                 const x = Math.min(1, Math.max(0, (faceCoats.brows.lod.cut - browUl.cut[0]) / (browUl.cut[1] - browUl.cut[0])));
                 const w = Math.pow(1 - x, browUl.pow ?? 1);
@@ -1229,6 +1303,9 @@ export async function createHuman(opts = {}) {
     api.setLashes = async (o) => (fb ? fb.setLashes(o) : null);
     Object.defineProperty(api, 'brows', { get: () => (fb ? fb.brows : null), enumerable: true });
     Object.defineProperty(api, 'lashes', { get: () => (fb ? fb.lashes : null), enumerable: true });
+
+    api.setBeard = async (o) => (beard ? beard.set(o) : null);
+    Object.defineProperty(api, 'beard', { get: () => beard?.worn ?? null, enumerable: true });
     {
 
         const setId0 = api.setIdentity;
@@ -1238,9 +1315,13 @@ export async function createHuman(opts = {}) {
             if (seated && r && typeof r === 'object') r.browsSeated = seated;
             if (fb && idn && 'body' in idn && (idn.body == null || 'age' in idn.body)) fb.colour();
 
+            if (beard) { const b = beard.reseat(); if (b && r && typeof r === 'object') r.beardSeated = b; beard.colour(); }
+
             if (idn && idn.body && idn.body.age != null && Number.isFinite(+idn.body.age) && skinO.age == null) {
                 HS.applySkinOptions(U, { age: +idn.body.age });
             }
+
+            if (idn && 'face' in idn) HS.applySkinOptions(U, { face: idn.face || null });
             return r;
         };
     }

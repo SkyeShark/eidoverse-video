@@ -1,0 +1,20 @@
+{
+ "what": "the woman's head (the groom's `skin` solid), closed 5 mm",
+ "dims": [
+  101,
+  84,
+  101
+ ],
+ "lo": [
+  -0.2,
+  -0.072,
+  -0.2
+ ],
+ "h": 0.004,
+ "order": "C order over (x, y, z): index = (i * ny + j) * nz + k; x = lo[0] + i h (head joint frame, metres)",
+ "closed_mm": 5.0,
+ "key": "mhead_91ec0c_-0.2000_-0.0720_-0.2000_0.2000_0.2600_0.2000_0.00400_c5",
+ "file": "sdf_head_wide_F.f32",
+ "bytes": 3427536,
+ "sha1": "2f06f49f5b88ced92beb7204c6b1e3918f49be83"
+}

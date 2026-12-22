@@ -45,6 +45,8 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
     };
     return {
         joints: J,
+
+        rescan() { corr = null; smileMeshes.length = 0; },
         lastGaze: () => lastGaze,
         update() {
             const w = {};

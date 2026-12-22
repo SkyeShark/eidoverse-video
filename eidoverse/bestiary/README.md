@@ -23,11 +23,11 @@ Comments in the code cite where numbers came from. Comments tagged "study T / G 
 on shipped commercial games for calibration: numbers only, no game data is in this repository. Citations such as
 "AG 05.8" or "craft guide 10.14" refer to numbered items of a private craft guide that is not part of this repository.
 
-## Human Creator WIP 790
+## Human Creator (WIP)
 
-[Run the new portrait preview](human_creator/README.md) for two adjustable human bases with
-facial animation, age controls, fitted hair cards and revised shoulder motion. This is an
-opt-in runtime. The existing `Bestiary.create` characters and outfit API below are unchanged.
+[Make your own people](human_creator/README.md): a woman and a man with adjustable faces, bodies, ages, skin, eyes,
+brows, beards and 17 hair styles light enough for real time, or a stranger from a seed with `randomPerson`. It has its
+own entry point: the existing `Bestiary.create` characters and outfit API below are unchanged.
 
 ## Animals in progress
 

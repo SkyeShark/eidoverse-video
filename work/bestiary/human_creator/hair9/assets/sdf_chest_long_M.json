@@ -1,0 +1,20 @@
+{
+ "what": "the man's neck, shoulders and chest, closed 5 mm",
+ "dims": [
+  121,
+  81,
+  89
+ ],
+ "lo": [
+  -0.24,
+  -0.33,
+  -0.16
+ ],
+ "h": 0.004,
+ "order": "C order over (x, y, z): index = (i * ny + j) * nz + k; x = lo[0] + i h (head joint frame, metres)",
+ "closed_mm": 5.0,
+ "key": "mchest_a8184_-0.2400_-0.3300_-0.1600_0.2400_-0.0120_0.1920_0.00400_c5",
+ "file": "sdf_chest_long_M.f32",
+ "bytes": 3489156,
+ "sha1": "c9a36ce5414d57bd34fd7dbe8fc8b2af0f3ff356"
+}

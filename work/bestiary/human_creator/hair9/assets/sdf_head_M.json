@@ -1,0 +1,20 @@
+{
+ "what": "the man's head, closed 5 mm",
+ "dims": [
+  65,
+  71,
+  69
+ ],
+ "lo": [
+  -0.128,
+  -0.072,
+  -0.132
+ ],
+ "h": 0.004,
+ "order": "C order over (x, y, z): index = (i * ny + j) * nz + k; x = lo[0] + i h (head joint frame, metres)",
+ "closed_mm": 5.0,
+ "key": "mhead_23ebe4_-0.1280_-0.0720_-0.1320_0.1280_0.2080_0.1400_0.00400_c5",
+ "file": "sdf_head_M.f32",
+ "bytes": 1273740,
+ "sha1": "c356e581ba03bf2e264bf2f5a2d7fc9492652fd3"
+}

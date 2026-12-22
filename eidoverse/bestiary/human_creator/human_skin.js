@@ -1,3 +1,4 @@
+import { linesOf, reliefTable, bakeRelief, RELIEF, CREASE } from './human_age.js';
 const THREE = globalThis.THREE;
 
 export const K = {
@@ -217,6 +218,8 @@ export const K = {
 
             GAIN: 0.45, DRY: 0.07, TILE: 0.6, UNDER_BLOOD: 0.46, UNDER_MEL: 0.11, LIP_BLOOD: -0.55, VEIN: 1.5, MOTTLE: 1.2,
 
+            DEEP_LINES: { AGE: [40, 50, 65, 80, 95], AT: [0.0, 0.22, 0.62, 1.0, 1.15] },
+
             DEEP: { KEY: [0.20, 0.62], LATE: 9, LINES: 0.35, SPOTS: 0.75, VESSELS: 0.85, TONE: 0.9, UNDER: -0.5 } },
 
         SPOT: { D_CM2: 0.55, CELL: 12.0, R: [0.8, 2.6], MEL: 0.48, WARP_MM: 1.3, EDGE_MM: 0.9 },
@@ -236,7 +239,8 @@ export const K = {
 
         ZONE: { BLOOD: { cheek: 1.3, nose: 0.65, bridge: 0.40, chin: 1.0, ear: 0.5, forehead: -0.25, temple: -0.10 },
             MEL: { forehead: 0.03 },
-            DEEP: { KEY: [0.20, 0.62], BLOOD: 0.5, MEL: { centre: -0.16, rim: 0.18, perioral: 0.16 } },
+
+            DEEP: { KEY: [0.20, 0.62], BLOOD: 0.5, CALM: 0.5, MEL: { centre: -0.16, rim: 0.18, perioral: 0.16 } },
             UNEVEN: [0.16, 0.10] },
 
         UNDER: { COOL: [0.91, 0.95, 0.99], BLOOD: 0.10, MEL: 0.10, MEL0: 0.06, MEL_KEY: [0.12, 0.36], TEMPLE: 0.45,
@@ -277,17 +281,29 @@ export function skinAgeWeights(age, melanin = 0.1045, o = {}) {
     const deep = t * t * (3 - 2 * t);
     const yl = yrs - A.DEEP.LATE * deep, kl = (1 - A.DEEP.LINES * deep) * (o.lines ?? 1);
     const L = (n) => at(A.LINES[n], yl) * kl;
-    return { wrA: [L('forehead'), L('glabella'), L('crow'), L('eye')], wrB: [L('cheek'), L('mouth'), L('neck'), 0],
+
+    const DL = A.DEEP_LINES;
+    let old = 0;
+    if (DL && yl > DL.AGE[0]) {
+        old = DL.AT[DL.AT.length - 1];
+        for (let i = 1; i < DL.AGE.length; i++) if (yl <= DL.AGE[i]) { old = DL.AT[i - 1] + (DL.AT[i] - DL.AT[i - 1]) * (yl - DL.AGE[i - 1]) / (DL.AGE[i] - DL.AGE[i - 1]); break; }
+        old *= kl;
+    }
+
+    const R = o.own?.region || [1, 1, 1, 1, 1, 1];
+    return { wrA: [L('forehead') * R[0], L('glabella') * R[1], L('crow') * R[2], L('eye') * R[3]], wrB: [L('cheek') * R[4], L('mouth') * R[5], L('neck'), 0],
         bodyA: [L('hands'), L('forearms'), L('chest'), L('neck')], bodyB: [L('joints'), L('crepe'), 0, 0],
         ageA: [at(A.TEXTURE, yrs), at(A.SPOTS, yrs) * (1 - A.DEEP.SPOTS * deep), at(A.VESSELS, yrs) * (1 - A.DEEP.VESSELS * deep),
             at(A.UNDER, yrs) * (1 + A.DEEP.UNDER * deep)],
-        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep), 0], age: yrs };
+
+        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep), L('crow') * (o.own ? o.own.crowAll : 1)], age: yrs, own: old };
 }
 
 export function skinOptions(skinO = {}, opts = {}) {
     const id = {};
     const age = skinO.age ?? opts.body?.age ?? opts.face?.age ?? null;
     if (age != null) id.skinAge = age;
+    if (opts.face && typeof opts.face === 'object') id.skinFace = opts.face;
     if (skinO.lines != null) id.skinLines = skinO.lines;
     if (skinO.oil != null) id.skinOil = skinO.oil;
 
@@ -295,6 +311,36 @@ export function skinOptions(skinO = {}, opts = {}) {
     if (skinO.underEye != null) id.skinUnder = skinO.underEye;
     if (K.SKIN2 && K.SKIN2.BEARD) id.skinBeard = skinO.beardShade ?? K.SKIN2.BEARD.DEFAULT[/^m/i.test(opts.sex || '') ? 'M' : 'F'];
     return id;
+}
+
+function setOwnLines(U, own, old) {
+    const R = U.ownLines;
+    if (!R) return;
+    R.own = own; R.old = old;
+    R.gain.value = own ? own.gain * old * RELIEF.SLOPE * 255 / 127 : 0.0;
+    const on = R.gain.value > 0 && !!R.geo;
+    if (on && R.key !== own.key) {
+        const T = reliefTable(R.sex, R.geo, R.L);
+        if (!R.map) {
+            R.map = new THREE.DataTexture(bakeRelief(T, own), T.W, T.H, THREE.RGFormat, THREE.UnsignedByteType);
+            Object.assign(R.map, { name: 'ownLines', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+        } else bakeRelief(T, own, R.map.image.data);
+        R.map.needsUpdate = true;
+        R.key = own.key;
+    }
+    for (const m of R.materials) if (m.agedLines !== on) { m.agedLines = on; m.needsUpdate = true; }
+}
+
+const byAge = (m, plain, aged) => THREE.Fn(() => (m.agedLines ? aged() : plain))();
+
+function ownRelief(m, U, slopes, uv, crow, x) {
+    const R = U.ownLines, [u0, v0, u1, v1] = RELIEF.WINDOW[R.sex], { vec2, smoothstep, mix, texture, uniform } = THREE;
+    return byAge(m, slopes, () => {
+        const on = m.userData.faceControls ??= {};
+        const squeeze = (s) => smoothstep(0.008, 0.18, on['cheekSquint' + s] ??= uniform(0)).mul(0.54).add(smoothstep(0.02, 0.34, on['eyeSquint' + s] ??= uniform(0)).mul(0.46));
+        const deeper = mix(squeeze('Right'), squeeze('Left'), smoothstep(-1.0, 1.0, x)).mul(crow).mul(CREASE.crow.SMILE).add(1.0);
+        return slopes.add(texture(R.map, uv.sub(vec2(u0, v0)).div(vec2(u1 - u0, v1 - v0))).rg.sub(128 / 255).mul(R.gain).mul(deeper));
+    });
 }
 
 export function applySkinOptions(U, skinO = {}) {
@@ -306,7 +352,10 @@ export function applySkinOptions(U, skinO = {}) {
     if (skinO.oil != null) U.skinOil.value = skinO.oil;
     if (skinO.lines != null) U.skinWrA.lines = skinO.lines;
     if (skinO.age != null) U.skinWrA.age = skinO.age;
-    const w = skinAgeWeights(U.skinWrA.age, U.melanin.value, { lines: U.skinWrA.lines });
+    if ('face' in skinO) U.skinWrA.face = skinO.face;
+    const own = linesOf({ ...(U.skinWrA.face || {}), age: U.skinWrA.age });
+    const w = skinAgeWeights(U.skinWrA.age, U.melanin.value, { lines: U.skinWrA.lines, own });
+    setOwnLines(U, own, w.own);
     U.skinWrA.restBrow = w.wrA[1];
     if(U.browRest712)U.browRest712.value=w.wrA[1];
     U.skinWrA.value.set(...w.wrA); U.skinWrB.value.set(...w.wrB); U.skinAgeA.value.set(...w.ageA); U.skinAgeB.value.set(...w.ageB);
@@ -372,8 +421,12 @@ export function humanUniforms(opts = {}) {
         pores: U(opts.pores ?? 1.0),
 
         ...(() => {
-            const w = skinAgeWeights(opts.skinAge, opts.melanin ?? 0.1045, { lines: opts.skinLines });
-            return { skinWrA: Object.assign(U(new THREE.Vector4(...w.wrA)), { age: w.age, lines: opts.skinLines ?? 1, restBrow: w.wrA[1] }),
+
+            const own = linesOf({ ...(opts.skinFace || {}), age: opts.skinAge ?? NaN });
+            const w = skinAgeWeights(opts.skinAge, opts.melanin ?? 0.1045, { lines: opts.skinLines, own });
+            return { skinWrA: Object.assign(U(new THREE.Vector4(...w.wrA)), { age: w.age, lines: opts.skinLines ?? 1, restBrow: w.wrA[1], face: opts.skinFace || null }),
+
+                ownLines: { gain: U(0.0), own, old: w.own, map: null, key: null, geo: null, sex: null, L: null, materials: [] },
                 browRest712: U(w.wrA[1]),
                 skinWrB: U(new THREE.Vector4(...w.wrB)), skinAgeA: U(new THREE.Vector4(...w.ageA)),
                 skinAgeB: U(new THREE.Vector4(...w.ageB)), skinWrBodyA: U(new THREE.Vector4(...w.bodyA)),
@@ -1169,7 +1222,7 @@ function outerEyeRelief(){
     return t;
 }
 
-function lateralRelief(m,p,L,lines){
+function lateralRelief(m,p,L,lines,crow=lines.z){
     const {uniform,texture,vec2,smoothstep,mix}=THREE;
     const controls=m.userData.faceControls??={};
     function gather(side){
@@ -1189,12 +1242,12 @@ function lateralRelief(m,p,L,lines){
     const front=smoothstep(5,10,dist.abs()).oneMinus();
     const apron=smoothstep(-9,-5.6,y).oneMinus();
     const plane=front.mul(mix(apron,THREE.float(1),smoothstep(-12,1,dx)));
-    const age=lines.z.clamp(0,1);
+    const age=crow.clamp(0,1);
     const field=texture(outerEyeRelief(),vec2(u.add(24),y.add(24)).div(48));
     const mm=mix(field.ba,field.rg,left).mul(255).sub(128).div(490);
     const broad=mm.x.mul(age.mul(.74).add(.26));
 
-    const mature=smoothstep(.46,.91,age);
+    const mature=smoothstep(.46,.91,byAge(m,age,()=>lines.z.clamp(0,1)));
     const fine=mm.y.mul(age).mul(weight.mul(.55).add(.45));
     const pad=smoothstep(-11.6,-8.5,y).oneMinus();
     const q=vec2(u.add(24),y.add(24).add(pad.mul(2.87).add(.65))).div(48);
@@ -1687,10 +1740,12 @@ export function skinMapPack(bytes, key = null) {
     const jl = new DataView(u8.buffer, u8.byteOffset, 8).getUint32(4, true);
     const man = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + jl)));
     const base = 8 + jl;
-    const FMT = { rg8: THREE.RGFormat, rgba8: THREE.RGBAFormat, r8: THREE.RedFormat };
+
+    const FMT = { rg8: THREE.RGFormat, rgba8: THREE.RGBAFormat, r8: THREE.RedFormat, bc5: THREE.RED_GREEN_RGTC2_Format, bc7: THREE.RGBA_BPTC_Format };
     const tex = (rec) => {
         const mips = rec.mips.map((m) => ({ data: u8.subarray(base + m.offset, base + m.offset + m.length), width: m.width, height: m.height }));
-        const t = new THREE.DataTexture(mips[0].data, rec.width, rec.height, FMT[rec.format], THREE.UnsignedByteType);
+        const t = /^bc/.test(rec.format) ? new THREE.CompressedTexture(mips, rec.width, rec.height, FMT[rec.format], THREE.UnsignedByteType)
+            : new THREE.DataTexture(mips[0].data, rec.width, rec.height, FMT[rec.format], THREE.UnsignedByteType);
         t.mipmaps = mips;
         t.generateMipmaps = false;
         t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -1913,6 +1968,15 @@ export function skinMaterial(src, U, lut, opts = {}) {
         src = o;
     }
 
+    const own = PK && src.userData.set === 'HEAD' && S1.AGE?.DEEP_LINES && U.ownLines && RELIEF.WINDOW[U.skinMaps.meta?.sex] && U.skinMaps.meta.landmarks?.HEAD && opts.geometry?.index ? U.ownLines : null;
+    if (own) {
+        const g = opts.geometry.attributes;
+
+        Object.assign(own, { sex: U.skinMaps.meta.sex, L: U.skinMaps.meta.landmarks.HEAD, geo: { position: g._restbase || g.position.clone(), uv: g.uv, index: opts.geometry.index } });
+        m.agedLines = false;
+        own.materials.push(m);
+        setOwnLines(U, own.own, own.old);
+    }
     let maskA = null, maskB = null, wrLine = null, underSoft = null;
     {
         const LM = SM && U.skinMaps.meta?.landmarks ? U.skinMaps.meta.landmarks[src.userData.set] : null;
@@ -2215,6 +2279,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
                 const coarse = texture(SM.WRINKLE,st).level(lodOf(SM.WRINKLE).max(1.)).rg.sub(.5).mul(2.*WR.SLOPE);
                 wxy = wxy.add(coarse.mul(neckAmt.mul(.84).sub(nativeAmt)).mul(atRing));
             }
+
+            if (own) wxy = ownRelief(m, U, wxy, st, maskA.z, (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).x.mul(1000.0));
             xy = xy.add(wxy);
             ntB = vec3(xy, 1.0).normalize().mul(0.5).add(0.5);
             wrLine = wrD.mul(amt).clamp(0.0, 1.0);
@@ -2494,7 +2560,9 @@ export function skinMaterial(src, U, lut, opts = {}) {
 
             const exposed=Z2.saddle.max(Z2.cheek).max(Z2.forehead.mul(.76)).max(Z2.chin.mul(.44));
             const mature=U.skinAgeA?smoothstep(.25,.91,U.skinAgeA.x):float(0.);
-            const mask=exposed.mul(amp).mul(.82).mul(U.skinZones).clamp(.0,1.35);
+
+            const calm=smoothstep(S2.ZONE.DEEP.KEY[0],S2.ZONE.DEEP.KEY[1],U.melanin).mul(-(S2.ZONE.DEEP.CALM ?? 0)).add(1.);
+            const mask=exposed.mul(amp).mul(.82).mul(U.skinZones).mul(calm).clamp(.0,1.35);
             const colorMask=mask.mul(mature.mul(-.72).add(1.));
             const high=n0.y.mul(.028).mul(fadeL(0));
             const mid=n1.y.mul(.041).mul(fadeL(1));
@@ -2542,7 +2610,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         const ZK = S2.ZONE, UK = S2.UNDER, BK = S2.BEARD;
         const deep = smoothstep(ZK.DEEP.KEY[0], ZK.DEEP.KEY[1], U.melanin);
         const skinOnly = dry.mul(float(1.0).sub(smoothstep(3.0, 3.4, pig.g.sub(0.5).mul(K.LOG_RANGE))));
-        const life = U.skinZones.mul(skinOnly);
+        const life = U.skinZones.mul(skinOnly).mul(deep.mul(-(ZK.DEEP.CALM ?? 0)).add(1.0));
         const warm = Z2.cheek.mul(ZK.BLOOD.cheek).add(Z2.nose.mul(ZK.BLOOD.nose)).add(Z2.bridge.mul(ZK.BLOOD.bridge))
             .add(Z2.chin.mul(ZK.BLOOD.chin)).add(Z2.ear.mul(ZK.BLOOD.ear));
         const un = zUn ? zUn.mul(Z2.cheek.add(Z2.nose).add(Z2.chin).clamp(0.0, 1.0)) : float(0.0);
@@ -2613,7 +2681,9 @@ export function skinMaterial(src, U, lut, opts = {}) {
             .mul(smoothstep(K.MOUTH.NEAR_M[0], K.MOUTH.NEAR_M[1], dC.length()))
             .mul(float(1.0).sub(smoothstep(K.MOUTH.DEEP_ABOVE_M[0], K.MOUTH.DEEP_ABOVE_M[1], dv)))
             .mul(float(1.0).sub(smoothstep(K.MOUTH.DEEP_BELOW_M[0], K.MOUTH.DEEP_BELOW_M[1], dv.negate()))).mul(U.mouthOn);
-        mouthMask = THREE.max(THREE.max(mouthWet, deep), lipNear.mul(behind).mul(facingIn).mul(within));
+
+        const inside = own ? byAge(m, deep, () => deep.mul(smoothstep(own.L.luy + 9.5, own.L.luy + 12.0, pmm.y).oneMinus())) : deep;
+        mouthMask = THREE.max(THREE.max(mouthWet, inside), lipNear.mul(behind).mul(facingIn).mul(within));
 
         const toward = THREE.normalWorld.normalize().dot(vAx).mul(dv.sign().negate());
         const facing = smoothstep(0.25, 0.6, toward);
@@ -2917,7 +2987,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         }
         if (moleH) hM = hM.add(moleH.mul(1e-3));
         if (src.userData.set==='HEAD' && SM && U.skinWrA && U.skinMaps.meta?.landmarks?.HEAD) {
-            const height=lateralRelief(m,pmm,U.skinMaps.meta.landmarks.HEAD,U.skinWrA);
+            const height=lateralRelief(m,pmm,U.skinMaps.meta.landmarks.HEAD,U.skinWrA,U.skinAgeB.w);
             hM=hM.add(height);
 
             if(nDiff){

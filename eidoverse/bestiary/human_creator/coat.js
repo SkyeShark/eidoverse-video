@@ -691,6 +691,7 @@ function coatSampleMask(isOut) {
     return THREE.nodeObject(new _CoatSampleMaskNode(!!isOut));
 }
 
+const CAP_WINS = 0.0025;
 function coatWinnerLose(builder, m, pdoZ, eps, CU, cs = null) {
     if (builder.material !== m) return null;
     const copy = coatDepthCopy();
@@ -794,11 +795,15 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const { attribute, texture, uniformArray, float, int, vec2, vec3, vec4, mix, smoothstep, max, dFdx, dFdy } = THREE;
     const names = coatAttributeNames(geometry);
     const fd = attribute(names.furData, 'vec4');
-    const rd = attribute(names.rootData, 'vec4');
-    const rnd = fd.x.clamp(0, 1);
-    const h = fd.y.clamp(0, 1);
-    const signedSide = fd.z.clamp(-1, 1);
-    const side = signedSide.abs();
+    const rdRaw = attribute(names.rootData, 'vec4');
+
+    const onCap = man.form?.flow ? THREE.step(rdRaw.w.mod(256.0).sub(man.form.cap).abs(), float(0.5)) : null;
+    const rd = onCap ? vec4(rdRaw.xy, mix(rdRaw.z, float(man.form.flow.mip), onCap), rdRaw.w) : rdRaw;
+    const rnd = onCap ? mix(fd.x.clamp(0, 1), float(0.5), onCap) : fd.x.clamp(0, 1);
+    let h = fd.y.clamp(0, 1);
+    let signedSide = fd.z.clamp(-1, 1);
+    let side = signedSide.abs();
+    let cap = null;
     const flex = fd.w.clamp(0, 1);
 
     const v5 = (Number(man.atlas?.version) || 0) >= 5;
@@ -820,6 +825,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     let alpha, frac, strandId = r2, depth = float(0.0), depthC = float(0.0), sideways = float(0.0), hStrand = null, lockDensity = null;
     let idWide = null, idLevel = null;
     let rowV5 = null;
+    let flow = null;
     let fracS = null;
 
     const attrTex = opts.attributes || coatSrc?.emissiveMap || null;
@@ -957,6 +963,39 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                 depth = float(1).sub(at.r).mul(dGain).clamp(0, 1);
                 depthC = (CU.look.depthMean >= 0 ? CU.depthMean : float(Number(atlas.depth_mean) || 0.0)).mul(dGain).clamp(0, 1);
                 hStrand = at.b;
+
+                if (man.form?.cap !== undefined) {
+                    const on = THREE.step(man.form.cap - 0.5, tile);
+                    cap = { on, alpha, frac, fracS };
+                    h = mix(h, at.b, on);
+                    signedSide = mix(signedSide, float(0), on);
+                    side = signedSide.abs();
+
+                    if (onCap) {
+                        const F = man.form.flow, R = F.rect, q = vec2(fd.x, rdRaw.z), S = vec2(R[2], R[3]);
+                        const gx = vec2(dFdx(q.x), dFdx(q.y)).mul(S), gy = vec2(dFdy(q.x), dFdy(q.y)).mul(S);
+
+                        const fine = float(F.fine ?? 0.4), foot = max(gx.mul(vec2(sz[0], sz[1])).length(), gy.mul(vec2(sz[0], sz[1])).length());
+                        const puv = vec2(R[0], R[1]).add(q.fract().mul(S));
+                        const hairs = texture(covTex, puv).grad(gx.mul(fine), gy.mul(fine)).r, one = texture(attrTex, puv).grad(gx.mul(fine), gy.mul(fine));
+                        const share = smoothstep(F.share[0], F.share[1], cov).mul(1.06);
+                        const there = hairs.mul(mix(smoothstep(one.g.sub(0.04), one.g.add(0.04), share), share.min(1.0), smoothstep(5.0, 11.0, foot)));
+                        cap = { on, alpha: there, frac: there.mul(F.gain ?? 1.15).clamp(0, 1), fracS: there };
+                        h = mix(h, one.b, on);
+                        hStrand = mix(hStrand, one.b, on);
+                        strandId = mix(strandId, one.g, on);
+                        const low = float(1).sub(one.r).mul(F.deep ?? 0.9).add(float(1).sub(at.r).mul(F.lock ?? 0.35)).mul(dGain).clamp(0, 1);
+                        depth = mix(depth, low, on);
+                        if (idWide) idWide = mix(idWide, one.g, on);
+
+                        if (F.wave) flow = vec2(one.a.mul(2.0).sub(1.0).mul(F.wave).mul(on), float(0));
+                    }
+                }
+
+                if (atlas.flow) {
+                    flow = vec2(at.a.mul(255.0).sub(127.5).div(127.5).mul(THREE.sign(rect.z)), at.b.mul(255.0).sub(127.5).div(127.5));
+                    hStrand = null;
+                }
             } else if ((Number(atlas.version) || 0) >= 3) {
 
                 sideways = at.b.sub(0.5).mul(2.0);
@@ -975,10 +1014,30 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     const fade = (f) => { alpha = alpha.mul(f); frac = frac.mul(f); fracS = fracS.mul(f); };
 
+    if (man.form?.cap !== undefined && rowV5 !== null) {
+        const own = strandId.mul(0.34);
+        fade(mix(float(1), smoothstep(own, own.add(0.07), h), THREE.step(2.5, rowV5)));
+    }
+
+    let strandEnds = null;
+    if (man.form?.ends !== undefined && rowV5 !== null) {
+        const E = man.form.ends, lock = THREE.step(man.form.from - 0.5, tile), soft = float(E.soft);
+        const start = strandId.mul(mix(float(E.root[0]), float(E.root[1]), lock));
+        const stop = float(1).sub(strandId.mul(7.13).fract().mul(mix(float(E.tip[0]), float(E.tip[1]), lock)));
+        strandEnds = mix(float(1), smoothstep(start, start.add(soft), h), THREE.step(1e-4, start)).mul(float(1).sub(smoothstep(stop.sub(soft), stop, h)));
+        fade(strandEnds);
+    }
+
     const pvFin = CU.look.finOnly > 0 ? THREE.positionView.toVarying('v_coatPv') : null;
     const cardFacing = (pvFin ? pvFin.dFdx().cross(pvFin.dFdy()).normalize() : THREE.normalFlat)
         .dot(THREE.positionViewDirection).abs().clamp(0, 1);
     fade(mix(float(1), smoothstep(CU.edgeLo, CU.edgeHi, cardFacing), CU.edgeFade));
+    if (man.form?.turn) {
+
+        const [e0, e1] = man.form.end ?? [0.24, 0.55];
+        const end = THREE.tangentView.normalize().cross(THREE.positionViewDirection.normalize()).length();
+        fade(mix(float(1), smoothstep(e0, e1, end), fd.w.sub(1.0).clamp(0, 1).mul(THREE.step(fd.w, 2.5))));
+    }
 
     if (man.style === 'human_crop_side_part' && man.scalp_pack?.opts?.rootPaintBA) {
         const begin = float(0.48).add(strandId.mul(0.24)).sub(side.mul(side).mul(0.18));
@@ -986,10 +1045,12 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const taper = float(1).sub(ramp);
 
         const spine = attribute(names.furCenter,'vec3');
+
+        const grown = man.scalp_pack?.opts?.grown === true;
         const flank = smoothstep(.044,.067,spine.x.abs())
             .mul(float(1).sub(smoothstep(.150,.171,spine.y)))
-            .mul(smoothstep(.079,.094,spine.y))
-            .mul(float(1).sub(smoothstep(.044,.071,spine.z)));
+            .mul(grown ? mix(smoothstep(.079,.094,spine.y), smoothstep(.040,.052,spine.y), smoothstep(.004,.014,spine.z)) : smoothstep(.079,.094,spine.y))
+            .mul(float(1).sub(grown ? smoothstep(.076,.090,spine.z) : smoothstep(.044,.071,spine.z)));
         const combEnd = h.add(side.mul(side).mul(.07)).sub(strandId.sub(.5).mul(.21));
         const tip = float(1).sub(smoothstep(.69,.998,combEnd));
         fade(mix(taper.mul(taper),tip,flank));
@@ -1007,7 +1068,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const loose=smoothstep(.0001,.0028,outer);
             const tuft=smoothstep(.12,.56,fracS);
             const through=trace.mul(tuft.mul(-.34).add(.66)).max(loose.mul(.97));
-            fade(float(1).sub(templeEdge.mul(through)));
+            if(!grown) fade(float(1).sub(templeEdge.mul(through)));
 
             const returnBand=smoothstep(.067,.074,guide.x.abs())
                 .mul(smoothstep(.045,.053,guide.y))
@@ -1015,7 +1076,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                 .mul(smoothstep(-.010,-.005,guide.z).oneMinus());
             const along=guide.z.add(.0155).sub(guide.y.sub(.057).mul(.25));
             const fringe=smoothstep(-.0011,.0018,along);
-            fade(float(1).sub(returnBand.mul(fringe).mul(.96)));
+            if(!grown) fade(float(1).sub(returnBand.mul(fringe).mul(.96)));
 
             const rim = smoothstep(.064,.070,guide.x.abs())
                 .mul(smoothstep(-.016,-.005,guide.z))
@@ -1033,7 +1094,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                 .mul(smoothstep(.009,.016,guide.z)).mul(float(1).sub(smoothstep(.039,.047,guide.z)));
             const level=guide.y.add(guide.z.sub(.028).mul(.46)).add(strandId.sub(.5).mul(.006));
             const shortEnds=smoothstep(.061,.083,level).mul(.82).add(smoothstep(.080,.092,level).mul(.18));
-            fade(mix(float(1),shortEnds,temple));
+            if(!grown) fade(mix(float(1),shortEnds,temple));
 
             const point=guide;
             const gate=smoothstep(.057,.067,guide.x.abs())
@@ -1045,7 +1106,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const front=point.z.sub(.026).max(0.).mul(1.62);
             const margin=reach.sub(rear).sub(front);
             const feather=smoothstep(.063,.076,margin);
-            fade(mix(float(1.),feather,gate));
+            if(!grown) fade(mix(float(1.),feather,gate));
 
             const fans=smoothstep(.057,.067,guide.x.abs())
                 .mul(smoothstep(.016,.022,guide.z))
@@ -1054,13 +1115,13 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const thin=smoothstep(.10,.94,h.add(side.mul(side).mul(.29)));
             const tuftEnd=smoothstep(.04,.32,fracS);
             const tipVeil=thin.mul(.57).add(.15).add(tuftEnd.oneMinus().mul(.18));
-            fade(float(1).sub(fans.mul(tipVeil)));
+            if(!grown) fade(float(1).sub(fans.mul(tipVeil)));
 
             const inner=smoothstep(.012,.019,point.z)
                 .mul(smoothstep(.025,.034,point.z).oneMinus())
                 .mul(smoothstep(.066,.075,point.x.abs()))
                 .mul(smoothstep(.077,.097,point.y).oneMinus());
-            fade(float(1).sub(inner.mul(tail.mul(.56).add(.17).clamp(.0,.84))));
+            if(!grown) fade(float(1).sub(inner.mul(tail.mul(.56).add(.17).clamp(.0,.84))));
             const centre=attribute(names.furCenter,'vec3');
             const crown=smoothstep(.174,.199,centre.y);
             const broad=float(1).sub(rowV5.sub(1).abs().clamp())
@@ -1156,7 +1217,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const rootSample = texture(opts.pack, rd.xy.clamp(0, 1)).level(rd.z.sub(step).clamp(0, 12));
         let keep = smoothstep(CU.rootFadeLo, CU.rootFadeHi.max(CU.rootFadeLo.add(1e-3)), rootSample.r);
 
-        if (man.style==='human_crop_side_part' && man.scalp_pack?.opts?.rootPaintBA && rowV5!==null) {
+        if (man.style==='human_crop_side_part' && man.scalp_pack?.opts?.rootPaintBA && !man.scalp_pack.opts.grown && rowV5!==null) {
             const region=smoothstep(.300,.325,rd.x).mul(float(1).sub(smoothstep(.628,.659,rd.x)))
                 .mul(smoothstep(.610,.644,rd.y))
                 .mul(smoothstep(.018,.038,rd.xy.sub(vec2(.304,.880)).length()));
@@ -1177,7 +1238,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         finRim = float(1).sub(ndvR.clamp(0, 1)).pow(2.5).mul(CU.layerSheen).mul(CU.finOnly).mul(CU.finRim);
     }
 
-    fade(CU.rankCut.sub(rank.add(rnd)).div(CU.rankFade.max(1e-3)).clamp(0, 1));
+    const rankShare = CU.rankCut.sub(rank.add(rnd)).div(CU.rankFade.max(1e-3)).clamp(0, 1);
+    fade(rankShare);
 
     const ssaa = CU.ssaa || (CU.ssaa = THREE.uniform(globalThis.SSAA_FACTOR ?? 1.0));
     const sideGrad = vec2(dFdx(signedSide), dFdy(signedSide)).length().max(1e-4);
@@ -1186,6 +1248,23 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     alpha = alpha.sub(float(1).sub(resolved).mul(1.0 - cut)).clamp(0, 1);
     frac = frac.mul(resolved).clamp(0, 1);
     fracS = fracS.mul(resolved).clamp(0, 1);
+
+    if (man.form?.from !== undefined) {
+        const F = man.form;
+        const S = F.side || [0.8, 1.0];
+        let solid = THREE.step(F.from - 0.5, tile).mul(smoothstep(F.root[0], F.root[1], h)).mul(float(1).sub(smoothstep(F.tip[0], F.tip[1], h)))
+            .mul(float(1).sub(smoothstep(S[0], S[1], fd.z.abs())));
+        if (strandEnds) solid = solid.mul(strandEnds);
+        alpha = alpha.max(solid);
+        frac = frac.max(solid);
+        fracS = fracS.max(solid);
+    }
+    if (cap) {
+        if (onCap) { const stays = mix(rankShare, float(1), THREE.step(rank, 0.5)); cap = { on: cap.on, alpha: cap.alpha.mul(stays), frac: cap.frac.mul(stays), fracS: cap.fracS.mul(stays) }; }
+        alpha = mix(alpha, cap.alpha, cap.on);
+        frac = mix(frac, cap.frac, cap.on);
+        fracS = mix(fracS, cap.fracS, cap.on);
+    }
 
     const pix = THREE.screenCoordinate.xy.floor();
     const ign = THREE.fract(float(52.9829189).mul(THREE.fract(pix.x.mul(0.06711056).add(pix.y.mul(0.00583715)))));
@@ -1230,7 +1309,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     col = col.mul(CU.tint);
 
-    let greyQ = null;
+    let greyQ = null, greySalt = null, greyWeight = null;
 
     let silverValue = strandId;
     const longSilver = opts.longForehead && man.style==='human_long_side_part'
@@ -1241,7 +1320,15 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const g0 = greyShare(CU, rd.xy);
         const coil = Number(CU.look.greyCoil) > 0 ? Number(CU.look.greyCoil) : (man.atlas?.hair_type === 'coily' ? 8.0 : 0.0);
         let q;
-        if (coil > 0) {
+        if (coil > 0 && atlas.flow) {
+
+            q = g0.max(1e-5).pow(float(1.5).div(CU.greyDeep)).clamp(0, 1);
+            const facing = THREE.normalViewGeometry.normalize().dot(THREE.positionViewDirection.normalize()).abs();
+            const amp = smoothstep(0.10, 0.55, facing).mul(float(1).sub(smoothstep(1.0, 3.0, idLevel ?? float(1.0)).mul(0.6)));
+            greySalt = float(1).add((idWide ?? strandId).sub(0.5).mul(3.2).clamp(-1, 1).mul(0.25).mul(amp)).mul(float(1).add(rnd.sub(0.5).mul(0.50).mul(amp)));
+            greyWeight = smoothstep(0.02, 0.16, g0).mul(THREE.step(1e-4, CU.grey));
+            depth = mix(depth, depthC.add(depth.sub(depthC).mul(float(1).sub(q.mul(0.55)))), THREE.step(1e-4, CU.grey));
+        } else if (coil > 0) {
             const room0 = THREE.min(g0, float(1).sub(g0));
             const gL = g0.add(room0.mul(CU.greyLock).mul(r2L.sub(0.5).mul(2.0).add(r1.sub(0.5)))).clamp(0, 1);
             const t = THREE.fract(strandId.mul(2.0).add(r1)).mul(2.0).sub(1.0).abs();
@@ -1286,8 +1373,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
     if (greyQ) rootDark = mix(rootDark, rootDark.max(0.95), greyQ);
     const tipLift = float(1).add(CU.tipLift.mul(smoothstep(0.35, 1.0, hc)));
-    const vj = float(1).add(r3L.sub(0.5).mul(2.0).mul(CU.valueJitter))
+    let vj = float(1).add(r3L.sub(0.5).mul(2.0).mul(CU.valueJitter))
         .mul(float(1).add(silverValue.sub(0.5).mul(2.0).mul(CU.strandJitter)));
+    if (greySalt) vj = mix(vj, greySalt, greyWeight);
 
     const hj = r2L.sub(0.5).mul(2.0).mul(CU.hueJitter).add(strandId.sub(0.5).mul(2.0).mul(CU.strandHue));
     const temp = vec3(float(1).add(hj), float(1), float(1).sub(hj));
@@ -1350,6 +1438,20 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     let T = THREE.tangentView.normalize();
     const S = N.cross(T).normalize();
     T = T.add(S.mul(sideways.mul(CU.curl))).add(N.mul(strandId.sub(0.5).mul(2.0).mul(CU.scraggle)));
+    if (flow) {
+
+        const Ve = THREE.positionViewDirection.normalize();
+        if (man.form?.puffs) {
+            const v = N.cross(Ve);
+            const Tp = T.add(v.cross(T)).add(v.cross(v.cross(T)).div(N.dot(Ve).add(1.0).max(0.08)));
+            T = mix(T, Tp, THREE.step(2.5, fd.w)).normalize();
+        }
+        const E0 = man.form?.turn ? mix(N, Ve, fd.w.sub(1.0).clamp(0, 1)) : N;
+        const E = E0.sub(T.mul(T.dot(E0))).normalize();
+        const X = E.cross(T).normalize();
+        const along = float(1).sub(flow.dot(flow)).max(0.0).sqrt();
+        T = T.mul(along).add(X.mul(flow.x)).add(E.mul(flow.y)).normalize();
+    }
 
     if (CU.look.tilt > 0 || CU.look.tiltNoise > 0) {
         const nz = THREE.fract(THREE.sin(strandId.mul(91.3458).add(rnd.mul(47.71))).mul(43758.5453));
@@ -1382,6 +1484,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         : CU.look.specVar > 0 ? float(1).add(CU.specVar.mul(float(1).sub(strandId.mul(2.0)))) : null;
 
     let shortCut = null;
+
+    let shallow = null;
     let panelGain = null, panelWidth = null;
     if (fineFront) {
 
@@ -1393,6 +1497,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const q = attribute(names.furCenter,'vec3');
         const sideCut = smoothstep(.040,.063,q.x.abs())
             .mul(float(1).sub(smoothstep(.151,.177,q.y)));
+        if (man.scalp_pack?.opts?.grown) {
+            shallow = float(1).sub(smoothstep(.151,.177,q.y)).mul(float(1).sub(smoothstep(.040,.062,q.z))).mul(-.5).add(1.);
+        }
         const guide = attribute('cropGuide','vec3');
         const tight = float(1).sub(smoothstep(.088,.134,guide.y));
         if (man.scalp_pack?.opts?.rootPaintBA) {
@@ -1460,10 +1567,10 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         wrap: CU.wrap, wrapMix: CU.wrapMix,
 
         shadowH: mix(CU.selfShadow, float(1), smoothstep(0.0, 0.9, hR))
-            .mul(float(1).sub(depth.sub(depthC).mul(CU.depthShadow)).clamp(0.2, 1.3)).mul(layerOcc),
+            .mul(float(1).sub(depth.sub(depthC).mul(shallow ? CU.depthShadow.mul(shallow) : CU.depthShadow)).clamp(0.2, 1.3)).mul(layerOcc),
 
         depthLit: Number(CU.look.depthScatter) > 0
-            ? float(1).sub(depth.sub(depthC).mul(float(Number(CU.look.depthScatter)))).clamp(0.2, 1.3) : null,
+            ? float(1).sub(depth.sub(depthC).mul(shallow ? shallow.mul(Number(CU.look.depthScatter)) : float(Number(CU.look.depthScatter)))).clamp(0.2, 1.3) : null,
 
         shadowNear: Number(CU.look.shadowNear) > 0 ? float(Number(CU.look.shadowNear)) : null,
         ttMask: smoothstep(0.15, 0.90, hR),
@@ -1517,6 +1624,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const scale = mix(CU.pdoRoot, CU.pdo, smoothstep(0.0, 0.35, hP));
             push = scale.mul(depth.add(thrP).sub(0.5)).add(CU.pdo.mul(CU.pdoTip).mul(hTip)).max(0.0);
         }
+
+        if (cap) push = mix(push, float(-CAP_WINS), cap.on);
         pdoZ = THREE.positionView.z.sub(push);
         if (CU.look.pdoPrepass > 0) {
             const eps = float(1e-5).add(pdoZ.mul(pdoZ).mul(2.4e-7).div(THREE.cameraNear));
@@ -1574,6 +1683,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         m.coatDepthMaterial = dm;
 
         m.depthWrite = !!pdoZ && CU.look.pdoDepth > 0;
+        if (cap && pdoZ) m.depthNode = THREE.viewZToPerspectiveDepth(THREE.select(cap.on.greaterThan(0.5), pdoZ.add(float(2e-5).add(pdoZ.mul(pdoZ).mul(4.0e-7).div(THREE.cameraNear))), THREE.positionView.z), THREE.cameraNear, THREE.cameraFar);
         m.addEventListener('dispose', () => dm.dispose());
     } else if (pdoZ) {
         m.depthNode = THREE.viewZToPerspectiveDepth(pdoZ, THREE.cameraNear, THREE.cameraFar);
@@ -1589,10 +1699,10 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     m.metalnessNode = float(0.0);
     const rootMask = float(1).sub(smoothstep(0.08, 0.42, hR));
     m.aoNode = float(1).sub(rootMask.mul(CU.aoRoot).mul(flex.mul(0.4).add(0.6)))
-        .mul(float(1).sub(depth.sub(depthC).mul(CU.aoDepth))).clamp(0.45, 1.15).mul(layerOcc);
+        .mul(float(1).sub(depth.sub(depthC).mul(shallow ? CU.aoDepth.mul(shallow) : CU.aoDepth))).clamp(0.45, 1.15).mul(layerOcc);
 
     if (typeof opts.groundOcclusion === 'function' && U) {
-        const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : float(0.0);
+        const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : rd.z.mul(0.0);
         let go = opts.groundOcclusion(U, ventral);
 
         if (faceY) {
@@ -1606,6 +1716,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     if (CU.look.shadowLift > 0) {
         m.receivedShadowPositionNode = THREE.positionWorld.add(THREE.normalWorldGeometry.mul(CU.shadowLift));
     }
+
+    if (cap) m.receivedShadowPositionNode = (m.receivedShadowPositionNode || THREE.positionWorld).add(THREE.normalWorldGeometry.mul(cap.on.mul(0.005)));
     if (CU.look.shadowSoft > 0) m.receivedShadowNode = THREE.Fn(([s]) => mix(s, float(1.0), CU.shadowSoft.clamp(0, 1)));
 
     if (Number(CU.look.shadowWide) > 0) {
@@ -1618,6 +1730,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     m.userData.noAutoAlphaToCoverage = true;
     m.userData.coat = true;
+    if (man.form?.turn) {
+        for (const q of [m, m.coatDepthMaterial]) if (q) { q.userData.coatTurn = true; q.userData.coatPuffs = !!man.form.puffs; }
+    }
     m.coatCut = cut;
     m.coatAlpha = alpha;
     m.name = `coat_${man.style || 'coat'}_${coatSrc?.userData?.base_material || base?.name || 'base'}`;
@@ -2052,7 +2167,32 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         return clip.xy.div(clip.w.abs().max(1e-5));
     };
     const ssaa = CU.ssaa || (CU.ssaa = THREE.uniform(globalThis.SSAA_FACTOR ?? 1.0));
-    const halfPx = ndc(Ps).sub(ndc(C0)).mul(THREE.screenSize.mul(0.5)).length().max(0.05);
+
+    let off = P0.sub(centre), offPosed = null;
+    if (m.userData?.coatTurn) {
+        const turn = fd.w.sub(1.0).clamp(0, 1);
+        const sgn = THREE.sign(fd.z);
+        const half = off.length();
+        const rest = off.mul(sgn).div(half.max(1e-6));
+        const eye = THREE.modelWorldMatrixInverse.mul(vec4(THREE.cameraPosition, 1.0)).xyz.sub(C0);
+        const W0 = eye.cross(Ts);
+        const W = W0.div(W0.length().max(1e-6));
+        const toBind = (q) => N.mul(q.dot(Ns)).add(T.mul(q.dot(Ts))).add(B.mul(q.dot(Bs)));
+        const toPosed = (q) => Ns.mul(q.dot(N)).add(Ts.mul(q.dot(T))).add(Bs.mul(q.dot(B)));
+        const d0 = THREE.mix(toPosed(rest), W, turn);
+        let d = d0.div(d0.length().max(1e-6)).mul(half).mul(sgn);
+
+        if (m.userData.coatPuffs) {
+            const E = eye.div(eye.length().max(1e-6));
+            const v = Ns.cross(E), o = toPosed(off);
+            const f = o.add(v.cross(o)).add(v.cross(v.cross(o)).div(Ns.dot(E).add(1.0).max(0.08)));
+            d = THREE.mix(d, f, THREE.step(2.5, fd.w));
+        }
+        const still = THREE.step(turn, 1e-3);
+        offPosed = THREE.mix(d, Ps.sub(C0), still);
+        off = THREE.mix(toBind(d), off, still);
+    }
+    const halfPx = ndc(offPosed ? C0.add(offPosed) : Ps).sub(ndc(C0)).mul(THREE.screenSize.mul(0.5)).length().max(0.05);
     const floorScale = CU.minPx.mul(ssaa).mul(0.5).div(halfPx).clamp(1.0, CU.maxWidth);
     let scale = max(floorScale, CU.widthScale);
     if (CU.look.finOnly > 0) {
@@ -2063,7 +2203,7 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         scale = scale.mul(float(1).sub(faceOn));
     }
 
-    const pos = centre.add(P0.sub(centre).mul(scale)).add(disp);
+    const pos = centre.add(off.mul(scale)).add(disp);
 
     if (opts.motionVectors === false) {
         m.positionNode = pos;
@@ -2075,7 +2215,7 @@ export function coatPosition(m, mesh, CU, opts = {}) {
                 const Cp0 = sk.getSkinnedPosition(prevBones, centre);
                 let dp = dispAt(t.sub(THREE.deltaTime), Cp0);
                 if(lash) dp=dp.add(bend(lash.prev));
-                THREE.positionPrevious.assign(centre.add(THREE.positionPrevious.sub(centre).mul(scale)).add(dp));
+                THREE.positionPrevious.assign(centre.add((offPosed ? off : THREE.positionPrevious.sub(centre)).mul(scale)).add(dp));
             }
             return pos;
         })();
@@ -2092,7 +2232,7 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         })();
     }
 
-    m.castShadowPositionNode = P;
+    m.castShadowPositionNode = offPosed ? centre.add(off).add(disp) : P;
 
     if (m.coatAOMaterial) {
         m.coatAOMaterial.positionNode = m.positionNode;
@@ -2660,7 +2800,8 @@ export function scalpLayer(m, pack, CU, opts = {}) {
     pack.colorSpace = THREE.NoColorSpace;
 
     const rawPaint = texture(pack, uv());
-    let p = opts.rootPaintBA === true ? rawPaint.ba : rawPaint;
+
+    let p = opts.rootPaintBA === true || opts.grown === true ? rawPaint.ba : rawPaint;
     if (opts.longForehead && opts.rootPaintBA && m.skin?.combPoint) {
         const point=m.skin.combPoint.sub(vec3(0.,1434.5971,43.6509));
         const {margin,gate,inside}=longForeheadBand(point,CU);
@@ -2671,7 +2812,7 @@ export function scalpLayer(m, pack, CU, opts = {}) {
         const retain=float(1.).sub(edge.mul(mark.mul(-.76).add(.88)));
         p=THREE.vec2(p.r.mul(retain),p.g);
     }
-    if (opts.rootPaintBA === true && m.skin?.combPoint) {
+    if (opts.rootPaintBA === true && opts.grown !== true && m.skin?.combPoint) {
 
         const q=m.skin.combPoint.sub(vec3(0.,1556.8873,40.5637));
         const bridge=THREE.smoothstep(64.,69.,q.x.abs())
@@ -2783,7 +2924,7 @@ export function scalpLayer(m, pack, CU, opts = {}) {
                 .mul(float(1).sub(THREE.smoothstep(40.,48.,at.z)))
                 .mul(THREE.smoothstep(55.,63.,at.y))
                 .mul(float(1).sub(THREE.smoothstep(79.,94.,at.y)))
-                .mul(THREE.smoothstep(.015,.19,p.r)).mul(near);
+                .mul(THREE.smoothstep(.015,.19,p.r)).mul(near).mul(opts.grown === true ? 0 : 1);
             const sharp=float(1).sub(THREE.smoothstep(.17,.42,THREE.fwidth(across)));
             const trace=THREE.mx_noise_float(vec3(across.mul(3.65),at.y.mul(.155),at.x.mul(.25)));
             const strokes=trace.mul(sharp).add(p.g.sub(.5).mul(.48));
@@ -3275,7 +3416,9 @@ export function coatSprings(spec, bones, parent, opts = {}) {
 
                     const ox = G.out[3 * q], oy = G.out[3 * q + 1], oz = G.out[3 * q + 2], r = mb.elements;
                     const nx = r[0] * ox + r[4] * oy + r[8] * oz, ny = r[1] * ox + r[5] * oy + r[9] * oz, nz = r[2] * ox + r[6] * oy + r[10] * oz;
-                    const inw = -((cur[x] - tgt[x]) * nx + (cur[x + 1] - tgt[x + 1]) * ny + (cur[x + 2] - tgt[x + 2]) * nz) - G.back[q] * scale;
+
+                    const give = sw && G.D.sag ? Math.max(0, -((tx - tgt[x]) * nx + (ty - tgt[x + 1]) * ny + (tz - tgt[x + 2]) * nz)) : 0;
+                    const inw = -((cur[x] - tgt[x]) * nx + (cur[x + 1] - tgt[x + 1]) * ny + (cur[x + 2] - tgt[x + 2]) * nz) - G.back[q] * scale - give;
                     if (inw > 0) { cur[x] += nx * inw; cur[x + 1] += ny * inw; cur[x + 2] += nz * inw; stats.backstops++; }
                 }
 
