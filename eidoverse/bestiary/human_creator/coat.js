@@ -1277,6 +1277,11 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             const next=mix(mix(keep,tips,layer(3)),clumps,layer(1));
             keep=mix(keep,next,region);
         }
+
+        if (cap && man.form?.line?.core) {
+            const [a, b] = man.form.line.core, [lo, hi, unit] = man.form.line.slot, inside = fd.w.div(unit).mul(hi - lo).add(lo), core = smoothstep(a, b, inside.add(cap.frac.sub(0.5).mul(5.0)));
+            cap = { on: cap.on, alpha: cap.alpha.mul(core), frac: cap.frac.mul(core), fracS: cap.fracS.mul(core) };
+        }
         fade(mix(float(1), keep, CU.rootFade));
     }
 

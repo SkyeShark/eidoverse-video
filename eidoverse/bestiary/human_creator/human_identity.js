@@ -189,6 +189,7 @@ function hats(P) {
 }
 import { EXPRESS_NAMES, fitExpressions, carryHairs } from './human_express.js';
 import { buildOf } from './human_build.js';
+import { fitSpeechTongue, fitSpeechLining, freeSpeechLining } from './human_speech.js';
 export class BodyBasis {
     constructor(json, bytes) {
         const J = this.J = json;
@@ -2326,6 +2327,7 @@ function writePositions(st, bev, fev) {
         dentalT.array.set(dentalGeo._rest236);
         dentalT.needsUpdate=true;
     }
+    freeSpeechLining(st);
     clearInside227(st);
 
     if(dentalGeo) fitEdges545(dentalGeo);
@@ -2984,6 +2986,7 @@ function blinkTargets(st, fev) {
             }
         }
         fitPuff(st, head); fitTongue(st, head); keepInside(st, head);
+        fitSpeechTongue(st, { weldIds, surfaceNormals, turnInto }); fitSpeechLining(st, head); st.api?.rereadMouth?.();
         lipRelease239(st,head);
         fitLining178(st);
         left.fill(0); right.fill(0);

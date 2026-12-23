@@ -50,9 +50,11 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
         lastGaze: () => lastGaze,
         update() {
             const w = {};
+            const vowels = vrm.scene.userData.vowels;
             for (const nm of names) {
                 const x = em.getValue(nm) || 0;
                 if (x <= 0) continue;
+                if (vowels?.takes(nm, x)) continue;
                 const c = combos[nm];
                 if (c) { for (const [k, s] of Object.entries(c)) if (controls[k]) w[k] = (w[k] || 0) + x * s; }
                 else if (controls[nm]) w[nm] = (w[nm] || 0) + x;
@@ -70,6 +72,10 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 add('eyeLookInLeft', -xL/gaze.out); add('eyeLookOutRight', -xR/gaze.out);
                 lastGaze = { yaw, pitch };
             }
+
+            vowels?.done();
+            const talk = vrm.scene.userData.talk;
+            if (talk) talk.mix(w);
 
             const arcWeight=q=>{
                 const t=Math.max(0,Math.min(1,(q||0)/.45));
@@ -181,6 +187,8 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
             }
 
             if (w.tongueOut > 0 && w.tongueOut < 1 && acc.tongue_02 && acc.tongue_03) { const k = 4 * w.tongueOut * (1 - w.tongueOut); acc.tongue_02.t.y += 0.0055 * k; acc.tongue_03.t.y += 0.0035 * k; }
+
+            if (talk) talk.touch(acc);
 
             for(const side of ['L','R']){
                 const key=side==='L'?'Left':'Right';

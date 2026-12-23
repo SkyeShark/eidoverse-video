@@ -4,6 +4,7 @@ import { makeFaceEval } from './human_face_eval.js';
 import { addControls } from './human_controls.js';
 import { lifeOf } from './human_life.js';
 import { underCloth } from './human_suit.js';
+import { addSpeechControls, speechOf } from './human_speech.js';
 import { letGo } from './gltf_cache.js';
 import { updateBrowFold } from './brow_motion.js';
 import { installHumanDrivers } from './human_drivers.js';
@@ -660,6 +661,7 @@ export async function createHuman(opts = {}) {
     });
 
     if (human.face) addControls(vrm, human.face);
+    if (human.face) addSpeechControls(vrm, human.face);
     const faceEval = human.face ? makeFaceEval(vrm, human.face) : null;
     const c3 = bx.c3 || null;
     let handStats = null;
@@ -1099,6 +1101,7 @@ export async function createHuman(opts = {}) {
     let visTrack = null;
     let ladder = null;
     let cpu = null;
+    let voice = null;
     const api = {
 
         group, vrm, gltf, bones, sockets, uniforms: U,
@@ -1259,6 +1262,7 @@ export async function createHuman(opts = {}) {
             lastT = t;
             U.t.value = t;
             life.step(t);
+            voice?.step(t);
             if (ctrl) {
 
                 const wp = worldPose();
@@ -1419,6 +1423,8 @@ export async function createHuman(opts = {}) {
         };
         api.setAge = (years, o) => api.setIdentity({ age: years }, o);
     }
+
+    if (faceEval && opts.speech !== false) voice = speechOf(api, { vrm, face: human.face, joints: faceEval.joints, seed: opts.seed ?? opts.face?.seed ?? 1, now: () => lastT ?? 0 });
     if (ID) {
 
         const tries = [[bodyOpt, faceOpt, '']];

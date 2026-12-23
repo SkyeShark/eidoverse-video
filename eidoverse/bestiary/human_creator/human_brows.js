@@ -375,6 +375,28 @@ function zSlope(fld, si, x, y) {
     return Math.sqrt(1 + sx * sx + sy * sy);
 }
 
+function unrolled(fld, si) {
+    const have = fld.way || (fld.way = []);
+    if (have[si]) return have[si];
+    const { zw, zh } = fld, Zf = fld.Z[si], zs = UL.zStep, way = new Float32Array(zw * zh), i0 = Math.round(-UL.zBox.x[0] / zs);
+    for (let iy = 0; iy < zh; iy++) {
+        const r = iy * zw;
+        for (let ix = i0 + 1; ix < zw; ix++) way[r + ix] = way[r + ix - 1] + Math.hypot(zs, Zf[r + ix] - Zf[r + ix - 1]);
+        for (let ix = i0 - 1; ix >= 0; ix--) way[r + ix] = way[r + ix + 1] - Math.hypot(zs, Zf[r + ix] - Zf[r + ix + 1]);
+    }
+    return (have[si] = way);
+}
+function ontoSkin(fld, si, x, y) {
+    const w = unrolled(fld, si), zs = UL.zStep, gx = clampN((x - UL.zBox.x[0]) / zs, 0, fld.zw - 1.001), gy = clampN((y - UL.zBox.y[0]) / zs, 0, fld.zh - 1.001);
+    const ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, k = iy * fld.zw + ix;
+    return (w[k] * (1 - tx) + w[k + 1] * tx) * (1 - ty) + (w[k + fld.zw] * (1 - tx) + w[k + fld.zw + 1] * tx) * ty;
+}
+function offSkin(fld, si, s, y) {
+    const w = unrolled(fld, si), n = fld.zw, zs = UL.zStep, gy = clampN((y - UL.zBox.y[0]) / zs, 0, fld.zh - 1.001), iy = Math.floor(gy), ty = gy - iy;
+    const at = (r) => { let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (w[r * n + m] <= s) a = m; else b = m; } return a + clampN((s - w[r * n + a]) / (w[r * n + b] - w[r * n + a] || 1), 0, 1); };
+    return UL.zBox.x[0] + zs * (at(iy) * (1 - ty) + at(iy + 1) * ty);
+}
+
 function coatGeo(ctl) { return ctl?.meshes?.[0]?.geometry || null; }
 function furCentre(geo) { return geo.attributes._furcenter || geo.attributes.furCenter || null; }
 
@@ -489,6 +511,48 @@ function axisOf(e) {
     return { xh: e.xh, xt: e.xt, xs: e.xs, ax: e.ax, half: e.half, tailDir: dir(Math.round(0.85 * (n - 1)), n - 1), headDir: dir(0, Math.round(0.2 * (n - 1))) };
 }
 
+const FALL = { up: { F: { high_arch: 5.6, rounded: 2.6 }, M: { high_arch: 3.4, rounded: 3.0 } }, from: 0.70, end: 1.3 };
+function fallOf(e, up) {
+    const n = e.xs.length, y = Array.from(e.ax), span = e.xt - e.xh, x0 = e.xh + FALL.from * span, h = span / 40, y0 = interp(e.xs, e.ax, x0), y1 = e.ax[n - 1] + up, w = e.xt - x0;
+    const s0 = (interp(e.xs, e.ax, x0 + h) - interp(e.xs, e.ax, x0 - h)) / (2 * h), s1 = FALL.end * (y1 - y0) / w;
+    for (let i = 0; i < n; i++) {
+        const t = (e.xs[i] - x0) / w, a = t * t * t, b = t * t;
+        if (t > 0) y[i] = (2 * a - 3 * b + 1) * y0 + (a - 2 * b + t) * w * s0 + (3 * b - 2 * a) * y1 + (a - b) * w * s1;
+    }
+    return y;
+}
+
+function road(xs, ys) {
+    const n = xs.length, s = new Float64Array(n), tx = new Float64Array(n), ty = new Float64Array(n);
+    for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1; tx[i] = (xs[b] - xs[a]) / l; ty[i] = (ys[b] - ys[a]) / l; }
+    return { xs, ys, s, tx, ty, n };
+}
+
+function onRoad(R, s, out) {
+    let i = 0, hi = R.n - 1;
+    while (hi - i > 1) { const m = (i + hi) >> 1; if (R.s[m] <= s) i = m; else hi = m; }
+    const l = R.s[i + 1] - R.s[i] || 1e-9, t = (s - R.s[i]) / l, c = clampN(t, 0, 1), past = (t - c) * l;
+    let tx = R.tx[i] + (R.tx[i + 1] - R.tx[i]) * c, ty = R.ty[i] + (R.ty[i + 1] - R.ty[i]) * c;
+    const q = Math.hypot(tx, ty) || 1; tx /= q; ty /= q;
+    out[0] = R.xs[i] + (R.xs[i + 1] - R.xs[i]) * c + past * tx; out[1] = R.ys[i] + (R.ys[i + 1] - R.ys[i]) * c + past * ty;
+    out[2] = tx; out[3] = ty; out[4] = i; out[5] = t;
+    return out;
+}
+
+function besideRoad(R, x, y, out, tmp) {
+    let best = Infinity, s = 0;
+    for (let i = 0; i + 1 < R.n; i++) {
+        const ux = R.xs[i + 1] - R.xs[i], uy = R.ys[i + 1] - R.ys[i], uu = ux * ux + uy * uy || 1e-9;
+        const t = clampN(((x - R.xs[i]) * ux + (y - R.ys[i]) * uy) / uu, i ? 0 : -1e6, i + 2 < R.n ? 1 : 1e6), dx = x - R.xs[i] - t * ux, dy = y - R.ys[i] - t * uy, q = dx * dx + dy * dy;
+        if (q < best) { best = q; s = R.s[i] + t * Math.sqrt(uu); }
+    }
+    for (let k = 0; k < 4; k++) { onRoad(R, s, tmp); s += (x - tmp[0]) * tmp[2] + (y - tmp[1]) * tmp[3]; }
+    onRoad(R, s, tmp);
+    out[0] = s; out[1] = (y - tmp[1]) * tmp[2] - (x - tmp[0]) * tmp[3];
+    return out;
+}
+
 export async function bindFaceHair(ctx) {
     const st = { ctx, brows: { shape: null, thickness: 1, density: 1, tail: 0, spacing: 0, height: 0, arch: 1, asymmetry: 0, colour: 'natural' },
         lashes: { length: 1, density: 1, curl: 0, colour: 'natural', upper: {}, lower: {} }, B: null, L: null, said: [] };
@@ -506,6 +570,7 @@ export async function bindFaceHair(ctx) {
                 T.fine = Uint8Array.from(b2.cards.fine || b2.cards.side.map(() => 0));
                 T.axis = [axisOf(b2.eyes.L), axisOf(b2.eyes.R)];
                 T.eyes = [b2.eyes.L, b2.eyes.R];
+                T.fall = T.eyes.map((e) => fallOf(e, FALL.up[ctx.sex]?.[b2.shape] || 0));
 
                 T.innerFan=b2.shape==='soft_arch'
                     && ((ctx.sex==='F' && T.n===1123 && T.nv===7048)
@@ -577,7 +642,7 @@ export async function bindFaceHair(ctx) {
         return .34+.14*q0+.48*sstep(44,81,age);
     }
     function wear(T,os){
-        const alive=new Uint8Array(T.n),F=natural?browFront(T):null;
+        const alive=new Uint8Array(T.n),F=natural?browFront(T):null, G=natural?null:browFront(T), at=[0,0], tmp=new Array(6);
         const age=T.ageWeight=ageWeight();
         for(let k=0;k<T.n;k++){
             const side=T.side[k], q=os[side], ax=T.axis[side];
@@ -592,6 +657,15 @@ export async function bindFaceHair(ctx) {
                 const slim=1-sstep(43.5,46.,ax.xt-ax.xh);
                 density*=1+slim*sstep(.68,.84,u)*(1-sstep(.45,1.,d))*(T.fine[k] ? .54 : .17);
                 density*=1-slim*sstep(.908,.953,u);
+            }
+
+            if(G){
+                const f=T.first[k],R=T.flat||(T.flat=T.axis.map((q)=>road(q.xs,q.ax))),x=.5*(G.x[f]+G.x[f+1]);
+                const u=(x-ax.xh)/(ax.xt-ax.xh),w=sstep(.62,.82,u);
+                if(w>0){
+                    const d=Math.abs(besideRoad(R[side],x,.5*(G.y[f]+G.y[f+1]),at,tmp)[1])/Math.max(.5,interp(ax.xs,ax.half,x)*tmp[2]);
+                    density*=1+w*(.60-.95*sstep(.25,1.05,d));
+                }
             }
             alive[k]=T.r[k]<=Math.min(T.rMax,density)?1:0;
         }
@@ -686,13 +760,59 @@ export async function bindFaceHair(ctx) {
             }
         }
     }
+
+    function layAlong(T, F, os, fld) {
+        const x = new Float32Array(T.nv), y = new Float32Array(T.nv), z = new Float32Array(T.nv), P0 = T.pos0, a = [0, 0], m = new Array(6), q = [0, 0];
+        const wide = T.wide = new Float32Array(T.nv / 2), lift = T.lift = new Float32Array(T.nv);
+        const from = T.road || (T.road = T.axis.map((ax, si) => road(ax.xs.map((v, i) => ontoSkin(fld, si, v, ax.ax[i])), ax.ax)));
+        const to = T.axis.map((ax, si) => {
+            const line = T.fall?.[si] || ax.ax, n = ax.xs.length, b = axisOf({ ...ax, ax: line }), nx = [], ny = [];
+
+            for (let i = 0; i < n; i++) { warpPoint(b, os[si], ax.xs[i], line[i], q); nx.push(from[si].xs[i] + q[0] - ax.xs[i]); ny.push(q[1]); }
+            return road(nx, ny);
+        });
+        const C = [], O = [], G = [], across = [0, 0, 0];
+        for (let k = 0; k < T.n; k++) {
+            const f = T.first[k], rows = T.count[k] / 2, si = T.side[k], e = T.eyes[si], R = from[si], N = to[si], t = os[si].thickness, long = R.s[R.n - 1];
+            let s0 = 0, s1 = 0, d0 = 0, comb = 0, turn = 0;
+            for (let r = 0; r < rows; r++) {
+                const i = f + 2 * r, ox = (F.x[i] + F.x[i + 1]) / 2, oy = (F.y[i] + F.y[i + 1]) / 2;
+                besideRoad(R, ontoSkin(fld, si, ox, oy), oy, a, m);
+                if (!r) { s0 = a[0]; d0 = a[1]; comb = sstep(0.66, 0.92, s0 / long); onRoad(R, s0, m); const j = m[4], c = clampN(m[5], 0, 1); s1 = N.s[j] + (N.s[j + 1] - N.s[j]) * c + (m[5] - c) * (R.s[j + 1] - R.s[j]); }
+                onRoad(N, s1 + a[0] - s0, m);
+
+                const g = r / Math.max(1, rows - 1), d = t * (d0 * (1 - 0.52 * comb) + (a[1] - d0) * (1 - 0.75 * comb)) * (1 - 0.35 * comb * g), v = m[1] + m[2] * d, h = offSkin(fld, si, m[0] - m[3] * d, v);
+                C[r] = [h, v, zAt(fld, si, h, v)]; O[r] = [ox, oy, zAt(fld, si, ox, oy)]; G[r] = [m[2], m[3]];
+            }
+            for (let r = 0; r < rows; r++) {
+                const i = f + 2 * r, p = Math.max(0, r - 1), n = Math.min(rows - 1, r + 1), c = C[r], g = r / Math.max(1, rows - 1);
+                const sx = (zAt(fld, si, c[0] + 0.7, c[1]) - zAt(fld, si, c[0] - 0.7, c[1])) / 1.4, sy = (zAt(fld, si, c[0], c[1] + 0.7) - zAt(fld, si, c[0], c[1] - 0.7)) / 1.4, up = Math.sqrt(1 + sx * sx + sy * sy), nx = -sx / up, ny = -sy / up, nz = 1 / up;
+                let dx = C[n][0] - C[p][0], dy = C[n][1] - C[p][1], dz = C[n][2] - C[p][2]; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+                across[0] = ny * dz - nz * dy; across[1] = nz * dx - nx * dz; across[2] = nx * dy - ny * dx;
+                const wl = Math.hypot(across[0], across[1], across[2]) || 1, way = Math.sign(dx || 1) * Math.sqrt(Math.max(0, 1 - dy * dy)), along = clampN(way * G[r][0] + dy * G[r][1], -1, 1);
+                if (!r) {
+                    const u = Math.min(rows - 1, 1), vx = O[u][0] - O[0][0], vy = O[u][1] - O[0][1];
+                    turn = vx * (F.y[i] - F.y[i + 1]) - vy * (F.x[i] - F.x[i + 1]) < 0 ? -1 : 1;
+                }
+                const half = 0.5 * Math.hypot(P0[3 * i] - P0[3 * i + 3], P0[3 * i + 1] - P0[3 * i + 4], P0[3 * i + 2] - P0[3 * i + 5]) * Math.sqrt(1 - along * along * (1 - t * t)), w = 1e3 * half * turn / wl;
+
+                const h0 = (F.hn[i] + F.hn[i + 1]) / 2, steep = sstep(1.5, 2.6, zSlope(fld, si, O[r][0], O[r][1])), h1 = clampN(h0, 0.03 + 0.60 * g, 0.25 + (s0 < 0.2 * long ? 2.6 : 1.75) * g), hm = h1 + (0.12 + 1.15 * g - h1) * steep;
+                wide[i >> 1] = half;
+                for (const [j, b] of [[i, 1], [i + 1, -1]]) {
+                    const h = lift[j] = hm + (hm === h0 ? clampN(F.hn[j] - hm, -0.12, 0.12) : 0);
+                    x[j] = c[0] + b * w * across[0] + h * nx; y[j] = c[1] + b * w * across[1] + h * ny; z[j] = c[2] + b * w * across[2] + h * nz;
+                }
+            }
+        }
+        return { x, y, z };
+    }
     let seatStamp = null;
     function applyBrowShape() {
         const T=st.B, o=st.brows;
         if (!T) return null;
         restoreBrowWeights(T);
         const os=options(o);
-        const moved=natural||os.some(q=>q.thickness!==1||q.tail!==0||q.spacing!==0||q.height!==0||q.arch!==1);
+        const moved=natural||!!T.fall||os.some(q=>q.thickness!==1||q.tail!==0||q.spacing!==0||q.height!==0||q.arch!==1);
         const drawn=wear(T,os);
         let rest = T.pos0, carried = false;
         const F = moved || T.front ? browFront(T) : null;
@@ -745,10 +865,10 @@ export async function bindFaceHair(ctx) {
                     medial=F.medial;
                 }
             }
-            const p = [0, 0];
+            const p = [0, 0], laid = natural ? null : layAlong(T, F, os, fld);
             for (let i = 0; i < T.nv; i++) {
                 const si = F.sd[i], e = T.eyes[si];
-                warpPoint(T.axis[si], os[si], F.x[i], F.y[i], p);
+                if (laid) { p[0] = laid.x[i]; p[1] = laid.y[i]; } else warpPoint(T.axis[si], os[si], F.x[i], F.y[i], p);
                 if(natural){
                     const ax=T.axis[si],x=F.x[i],u=clampN((x-ax.xh)/(ax.xt-ax.xh),0,1);
                     const h=F.y[i]-interp(ax.xs,ax.ax,x);
@@ -783,7 +903,7 @@ export async function bindFaceHair(ctx) {
                     p[1]+=drop*sy/len;
                 }
                 F.wx[i] = p[0]; F.wy[i] = p[1];
-                const z = (zAt(fld, si, p[0], p[1]) + (F.hn[i]-drop) * zSlope(fld, si, p[0], p[1])) * 1e-3, px = p[0] * 1e-3, py = p[1] * 1e-3;
+                const z = (laid ? laid.z[i] : zAt(fld, si, p[0], p[1]) + (F.hn[i]-drop) * zSlope(fld, si, p[0], p[1])) * 1e-3, px = p[0] * 1e-3, py = p[1] * 1e-3;
                 rest[3 * i] = e.o[0] + px * e.x[0] + py * e.y[0] + z * e.g[0];
                 rest[3 * i + 1] = e.o[1] + px * e.x[1] + py * e.y[1] + z * e.g[1];
                 rest[3 * i + 2] = e.o[2] + px * e.x[2] + py * e.y[2] + z * e.g[2];
@@ -830,7 +950,9 @@ export async function bindFaceHair(ctx) {
                 const qx = hx[r - 1] + (hx[r] - hx[r - 1]) * t, qy = hy[r - 1] + (hy[r] - hy[r - 1]) * t;
 
                 const t0=(j+.5)/NS;
-                const brush=wgt*lanes.length*6*t0*(1-t0);
+
+                const flat=natural ? 1 : 1-sstep(1.5,2.8,zSlope(fld,si,px,py));
+                const brush=wgt*flat*lanes.length*6*t0*(1-t0);
                 const fx=(px-bx.x[0])/s,fy=(py-bx.y[0])/s;
                 const x0=Math.floor(fx),y0=Math.floor(fy);
                 if(x0>=0 && y0>=0 && x0<gw-1 && y0<gh-1){
@@ -840,7 +962,7 @@ export async function bindFaceHair(ctx) {
                 }
                 for (const la of lanes) {
                     const ix = Math.round((px + 2 * la * qx - bx.x[0]) / s), iy = Math.round((py + 2 * la * qy - bx.y[0]) / s);
-                    if (ix >= 0 && iy >= 0 && ix < gw && iy < gh) g[iy * gw + ix] += wgt;
+                    if (ix >= 0 && iy >= 0 && ix < gw && iy < gh) g[iy * gw + ix] += wgt * flat;
                 }
             }
         }
@@ -1329,7 +1451,7 @@ export async function bindFaceHair(ctx) {
                 const sl = Math.sqrt(1 + sx * sx + sy * sy);
 
                 if (!it) { slopes[i] = sl; trust = 1 - sstep(3, 5, sl); }
-                const d = trust * (F.hn[i] - (natural ? F.sink[i] : 0) - (z - zAt(fld, si, x, y)) / sl);
+                const d = trust * ((natural ? F.hn[i] - F.sink[i] : T.lift ? T.lift[i] : F.hn[i]) - (z - zAt(fld, si, x, y)) / sl);
                 x -= d * sx / sl; y -= d * sy / sl; z += d / sl;
             }
             let mx = (x - x0) * 1e-3, my = (y - y0) * 1e-3, mz = (z - z0) * 1e-3;
@@ -1364,6 +1486,30 @@ export async function bindFaceHair(ctx) {
                 P[a+9]=center+width*.5;
             }
         }
+
+        else for (let k = 0; k < T.n; k++) {
+            const f = T.first[k], rows = T.count[k] / 2, e = T.eyes[T.side[k]], si = T.side[k], C = [], W = [];
+            let was = 0, is = 0, turn = 0;
+            if (!T.wide) break;
+            for (let r = 0; r < rows; r++) {
+                const i = 3 * (f + 2 * r), v = [P[i] - P[i + 3], P[i + 1] - P[i + 4], P[i + 2] - P[i + 5]];
+                C.push([(P[i] + P[i + 3]) / 2, (P[i + 1] + P[i + 4]) / 2, (P[i + 2] + P[i + 5]) / 2]); W.push(v);
+                was += 2 * T.wide[(f >> 1) + r]; is += Math.hypot(v[0], v[1], v[2]);
+            }
+            const grow = clampN(is / (was || 1), 0.85, 1.2), out = [];
+            for (let r = 0; r < rows; r++) {
+                const a = C[Math.max(0, r - 1)], b = C[Math.min(rows - 1, r + 1)], c = C[r], d = [(c[0] - sh[0] - e.o[0]) * 1e3, (c[1] - sh[1] - e.o[1]) * 1e3, (c[2] - sh[2] - e.o[2]) * 1e3];
+                const x = d[0] * e.x[0] + d[1] * e.x[1] + d[2] * e.x[2], y = d[0] * e.y[0] + d[1] * e.y[1] + d[2] * e.y[2];
+                const sx = (zAt(fld, si, x + 1, y) - zAt(fld, si, x - 1, y)) / 2, sy = (zAt(fld, si, x, y + 1) - zAt(fld, si, x, y - 1)) / 2;
+                const n = [0, 1, 2].map((j) => e.g[j] - sx * e.x[j] - sy * e.y[j]), t = [0, 1, 2].map((j) => b[j] - a[j]);
+                const w = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]], l = Math.hypot(w[0], w[1], w[2]) || 1;
+                out.push([w[0] / l, w[1] / l, w[2] / l]); turn += (w[0] * W[r][0] + w[1] * W[r][1] + w[2] * W[r][2]) / l;
+            }
+            for (let r = 0; r < rows; r++) {
+                const i = 3 * (f + 2 * r), h2 = T.wide[(f >> 1) + r] * grow * (turn < 0 ? -1 : 1);
+                for (let j = 0; j < 3; j++) { P[i + j] = C[r][j] + h2 * out[r][j]; P[i + 3 + j] = C[r][j] - h2 * out[r][j]; }
+            }
+        }
         if(natural)fitBrowWeights(T,head,rec);
         const srt = Float32Array.from(moves).sort(), worst = srt[T.nv - 1] * 1e-3;
         let big = 0, bigSlope = 0;
@@ -1395,11 +1541,12 @@ export async function bindFaceHair(ctx) {
         async setBrows(o) {
             const q = browOptions(o);
             if (q === false) return null;
-            if(!firstWear && o!=null && (typeof o==='string' || Object.keys(o).length>0)) plainPrint=false;
             firstWear=false;
             const api = ctx.api?.(), t0 = performance.now();
             let swapped = null;
-            if(q.shape)natural=false;
+
+            if(q.shape)natural=!!o.own;
+            plainPrint=natural;
             if (q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape)) swapped = await swapBrows(q.shape, api);
             for (const k of Object.keys(BROW_RANGE)) if (q[k] != null) st.brows[k] = q[k];
             if (q.colour !== undefined) st.brows.colour = q.colour;

@@ -112,6 +112,21 @@ Lids shut fully on every face, and the eyelids follow the gaze.
 By themselves they blink, breathe and look about: small jumps of the eyes, now and then a look aside. `idles: { blink: true, glance: false }`
 switches that off; `h.setPerformance({ focusPoint: { offset: [x, y, z], weight: 1 } })` gives them something to look at.
 
+## Speech
+
+```js
+h.say('Good morning. Did you sleep well?');                    // from the letters alone: sounds, lengths, pauses
+h.say('Slowly, please.', { rate: 120, loud: 0.6 });            // words a minute; 0.5 quiet, 1, 1.6 shouted
+h.say({ text: 'Maybe five of us.', seconds: 4.2 });            // fitted to a recording of that length
+h.say({ text: 'Maybe five of us.', envelope: { fps: 100, values } });      // laid over a recording's loudness
+h.say({ phones: [['M', 0, 0.08], ['EY1', 0.08, 0.25], ['B', 0.25, 0.32], ['IY', 0.32, 0.5]] });     // exact times
+h.say(null);                                                   // stop
+```
+
+Lips shut for M, B and P, the lower lip meets the teeth for F and V, W and "oo" are round. With it come small nods, brows, blinks
+and breath (`{ life: 0 }` without them), and an expression stays: `h.express('smile', { for: 6 }); h.say('Welcome!')`. English for
+now; it makes no sound itself. Known limits: the cheeks hardly move yet, and TH is hard to see at normal speed.
+
 ## Hair
 
 Every style is a painted scalp, a low textured form and a few hundred alpha cards in one draw call.
@@ -123,10 +138,10 @@ Hanging hair rides a small spring cage that keeps off the head, neck and shoulde
 | `wavy`, `wavy_shoulder`, `wavy_bob` | 7,460 | 1,080 or less | springs |
 | `ringlets` | 5,846 | 706 | springs |
 | `ponytail`, `braid` | 5,298, 5,126 | 312 or less | springs |
-| `box_braids`, `locs` | 2,260, 2,020 | 486 or less | springs |
-| `cornrows` | 1,020 | 252 | springs in the ends |
+| `box_braids`, `locs` | 5,184, 4,080 | 1,292 or less | springs |
+| `cornrows` | 3,276 | 708 or less | springs in the ends |
 | `bun` | 4,950 (F), 4,726 (M) | 252 | with the head |
-| `afro` | 4,449 (F), 4,482 (M) | 2,151 or less | with the head |
+| `afro` | 4,654 (F), 4,635 (M) | 2,666 or less | with the head |
 | `crop`, `swept`, `fade` | 3,200, 3,410, 3,072 | 1,050 or less | with the head |
 | `pixie` | 3,139 | 1,011 | with the head |
 | `receded` (M only) | 1,556 | 728 | with the head |

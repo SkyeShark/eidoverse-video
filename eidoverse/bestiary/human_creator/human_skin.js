@@ -791,6 +791,8 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
 
         let mD = S.mouthDirectFn ? mix(float(1.0), S.rollLit ? S.mouthDirectFn(L).max(S.rollLit) : S.mouthDirectFn(L), S.mouthMask) : null;
         if (mD && S.mouthShade) mD = mD.mul(S.mouthShade);
+
+        if (mD && S.lipBehind) mD = mD.mul(S.lipBehind(L));
         if (mD) lightColor = lightColor.mul(mD);
         const baseLight = lightNode && lightNode.baseColorNode ? (mD ? lightNode.baseColorNode.mul(mD) : lightNode.baseColorNode)
             : null;
@@ -3393,6 +3395,9 @@ export function skinMaterial(src, U, lut, opts = {}) {
         mouthShade: (cornerShade || wallDeep) ? (cornerShade || float(1.0)).mul(wallDeep || float(1.0)) : null,
         rollLit,
         lipMask: K.MOUTH ? lipNear : null,
+
+        lipBehind: K.MOUTH && K.MOUTH.ROLL_SPEC_OPEN_M ? (L) => mix(float(1.0), smoothstep(-0.30, -0.05, L.dot(THREE.cameraViewMatrix.mul(THREE.vec4(U.mouthN, 0.0)).xyz.normalize())),
+            lipNear.mul(smoothstep(K.MOUTH.ROLL_SPEC_OPEN_M[0], K.MOUTH.ROLL_SPEC_OPEN_M[1], U.mouthAB.y))) : null,
     };
     m.name = TEX ? `human_skin_${src.userData?.set || 'tex'}` : 'human_skin';
 
