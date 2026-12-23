@@ -42,7 +42,8 @@ little rubbed at its edges and corners. Where depends on title, color and page
 count: books that share all three look alike. `makeBook` shows a model's own
 color, normal and metal/roughness maps in the same material; `makeBook(gltf,
 {color})` names the color of its board edges where the one read from its
-picture is wrong.
+picture is wrong. `makeBook(gltf, {pdf: await openPdf(ASSETS.x)})` binds a PDF in
+such a model.
 
 **2. Drawn in code.** Wherever a picture goes (`front`, `back`, `spine`, `wrap`,
 `lining`, `edges`, a spread) a function may stand: `(ctx, width, height) => {…}`
@@ -106,7 +107,39 @@ Two examples to render and to take apart, in `eidoverse/examples/book/`:
 - `scene.json`: Poe's "The Raven": embossed leather, brass corners and a raven
   before a moon, all made in the scene.
 
-## Drive the book from media time
+## Direct the book
+
+Say what happens and when; the book does it at the pace of hands. The same second
+always gives the same picture, so stills and `--jump` match the film.
+
+```js
+// setup(): it prints the pages it will show
+const show = await book.direct([
+  { at: 1.0, open: true, page: 7 },     // opens at page 7 of the PDF
+  { at: 4.0, turn: 1 },                 // a sheet on; -1: back; 2 or 3: one after the other
+  { at: 6.0, page: 251 },               // leafs there, all sheets between at once
+  { at: 9.0, shut: true },              // or 'back': closed from behind, its back cover up
+]);
+show.save('work/<id>/book_cues.json');  // its sounds
+// renderFrame(t)
+show.at(t);
+```
+
+- Pages are the PDF's; a book of spreads says `opening: 4` instead. `over: 2.5`
+  gives a step another length in seconds (a cover takes 1.4, a page 0.9, a leap 1
+  to 1.5). A step that begins too early waits for the one before it and says so.
+- It begins shut on its back; `book.direct(steps, {from: {open: true, page: 7}})`
+  begins otherwise. `show.duration` is when the last step ends.
+- What can't be done (turning a shut book, a page it doesn't have) is refused in
+  `setup()`, with the number of the step.
+- Its sounds, recorded from real books, go under the finished film with
+  `python eidoverse/book_sounds.py work/<id>/book_cues.json film.mp4 film_with_book.mp4`.
+  Sound the film has already stays; `--wav` writes them alone, to mix yourself.
+
+## Or pose it by hand
+
+For motion `direct` doesn't have, drive these from media time:
+
 
 - `setOpen(k, 'front')` controls the front cover. `setOpen(k, 'back')` closes
   or reopens the back cover; `k=0` rests back-cover-up, `k=1` is fully open.
@@ -177,7 +210,8 @@ book.setOpen(1); book.toPage(hit.page);
   from the page count. `pdfPageHeight` (1200) is how sharply pages are drawn.
 - It needs Python with `pymupdf` (`pip install pymupdf`); `BOOK_PYTHON` names
   another Python. What it drew is kept in `eidoverse/assets/cache/book_pdf/`, so the
-  first render of a long book takes a while and the next ones don't. Delete that
+  first render of a long book takes a while (1,000 pages: about half a minute)
+  and the next ones don't. Delete that
   folder whenever you like.
 - A book holds up to 1,000 pages; inspect `maxPage` rather than animating beyond
   it. A locked or broken file is refused in words.

@@ -3,13 +3,12 @@
 // This is the distillation of the janus-book build (work/book_janus, 2026-08):
 // a case binding that opens like a case binding, and a text block whose pages
 // turn like paper. Everything here is a pure function of a SPEC — no GLB, no
-// globals, no material creation, no TSL. Adapters own those:
+// globals. Adapters own what is specific to an engine:
 //
 //   eidoverse-video  eidoverse/book.js          measures a GLB into a spec,
 //                                               wires NodeMaterial page glow
-//   eidoverse-worlds client/lib/book_core.js    vendored copy of this file;
-//                                               the `book` comp evaluator
-//                                               builds specs from comp data
+//   eidoverse-worlds client/lib/realize/        the same rig as book-rig.js and
+//                                               book-cover.js, driven by books.js
 //
 // makeBookRig(THREE, spec, materials, hooks?) -> rig
 //

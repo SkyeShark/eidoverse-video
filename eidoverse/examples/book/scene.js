@@ -137,19 +137,16 @@ globalThis.setup = async function () {
     });
     scene.add(book.root); book.layFlat(); book.root.rotation.z = 0.10; book.restOn(0);
     book.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-    book.toPage(3); await book.preparePages(1, 3, 5, 7, 9);
+    const show = await book.direct([{ at: 3.2, open: true, page: 3 }, { at: 5.4, turn: 1 }, { at: 6.9, turn: 1 }, { at: 8.2, page: there }, { at: 10.6, shut: true }]);
+    show.save('work/example_book_raven_cues.json');      // its sounds: python eidoverse/book_sounds.py <this> work/example_book_raven.mp4 work/example_book_raven_with_sound.mp4
 
     const camera = new THREE.PerspectiveCamera(28, WIDTH / HEIGHT, 0.02, 20);
-    Object.assign(globalThis, { _r: renderer, _s: scene, _c: camera, _book: book, _there: there });
+    Object.assign(globalThis, { _r: renderer, _s: scene, _c: camera, _show: show });
 };
 
 // ------------------------------------------------------------------ the film
-const OPENS = [3.2, 4.8], SHUTS = [10.6, 12.2], TURNS = [[5.4, 6.6], [6.9, 8.0], [8.2, 9.3]];
 globalThis.renderFrame = async function (t) {
-    const book = globalThis._book, c = globalThis._c, first = book.opening(3), turning = TURNS.find(([a, b]) => t >= a && t < b), done = TURNS.filter(([, b]) => t >= b).length;
-    book.setOpen(ease((t - OPENS[0]) / (OPENS[1] - OPENS[0])) * (1 - ease((t - SHUTS[0]) / (SHUTS[1] - SHUTS[0]))));
-    if (book.page !== first + done) book.setPage(first + done);
-    if (turning) book.poseTurn(ease((t - turning[0]) / (turning[1] - turning[0])));
+    const c = globalThis._c; globalThis._show.at(t);
     // over the cover while it is shut, back for the open book, near again at the end
     const k = ease((t - 2.8) / 2.0) * (1 - ease((t - 10.8) / 1.6)), drift = t / 13;
     c.position.set(0.10 - 0.16 * k + 0.05 * sin(drift * 3), 0.36 + 0.17 * k, 0.30 + 0.10 * k); c.lookAt(0.0 - 0.055 * k, 0.02, 0.012); c.updateProjectionMatrix();

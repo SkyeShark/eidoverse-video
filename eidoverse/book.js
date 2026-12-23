@@ -27,6 +27,9 @@
 //       cover.material: a NodeMaterial of your own for the case; cover.model: {front?, back?, spine?} 3D models that lie on the
 //       case and move with it; cover.shell: false draws no boards at all, for models that are the whole cover.
 //
+//   book.direct([{at: 1, open: true, page: 7}, {at: 4, turn: 1}, {at: 6, page: 251}, {at: 10, shut: true}])
+//       the whole performance by the second; see facade().
+//
 //   globalThis.openPdf(source)  -> {pages, size, title, outline, words(n), find(text), picture(n)}
 //
 //       A full arc-length `wrap` texture is used as-is. Given separate cover
@@ -42,8 +45,9 @@
 //   book.layFlat();
 //   await book.loadSpreads([...bytes]);
 //   book.setOpen(1);
-//   book.riffle(t, { start: 12, secondsPerPage: 1.2 });
-//   // or, discretely: book.setPage(3); book.poseTurn(0.5);
+//   const show = await book.direct([{ at: 1, open: true }, { at: 4, turn: 1 }]);   // setup()
+//   show.at(t);                                                                    // renderFrame(t)
+//   // or by hand: book.setPage(3); book.poseTurn(0.5);
 
 (function () {
 
@@ -111,6 +115,47 @@
         return o;
     }
 
+    // How long things take by hand, seconds: a cover, a page, one of several pages turned in a row, a leap over many.
+    const OPEN_SEC = 1.4, TURN_SEC = 0.9, HURRY_SEC = 0.5, leapSec = (sheets) => 1 + 0.5 * Math.min(1, sheets / 60);
+
+    /** The steps of book.direct() as acts with their times, and the pose at any second: {spread, open: 0..1, side, air: {phase, sheets} or null}. */
+    function planBook(steps, { from = {}, last, opening }) {
+        const bad = (n, why) => { throw new Error(`[book.direct] step ${n + 1}: ${why}`); };
+        const goal = (s, n, now) => {
+            const to = s.page !== undefined ? opening(s.page) : s.opening ?? (s.turn !== undefined ? now + s.turn : now);
+            if (!Number.isInteger(to) || to < 0 || to > last) bad(n, `there is no opening ${to}; this book has 0 to ${last}`); return to;
+        };
+        const firstOpen = steps.find((s) => s.open), start = from.page !== undefined || from.opening !== undefined ? goal(from, -1, 0) : firstOpen ? goal({ ...firstOpen, turn: undefined }, steps.indexOf(firstOpen), 0) : 0;
+        let spread = start, open = !!from.open, side = 'front', free = 0; const acts = [], cues = [], shown = new Set([start]), round = (x) => +x.toFixed(3);
+        const cover = (t, sec, a, b) => { acts.push({ t, sec, spread, side, a, b }); cues.push({ at: round(t), kind: b ? 'open' : 'close', sec: round(sec) }); free = t + sec; };
+        const turn = (t, sec, to) => { const sheets = Math.abs(to - spread); acts.push({ t, sec, spread, to, side, sheets }); cues.push({ at: round(t), kind: sheets > 1 ? 'fan' : 'page', sec: round(sec) }); spread = to; shown.add(to); free = t + sec; };
+        const go = (t, to, over) => {
+            const far = Math.abs(to - spread); if (!far) return; if (far > 3) return turn(t, over ?? leapSec(far), to);
+            const each = over ? over / far : far > 1 ? HURRY_SEC : TURN_SEC; for (let i = 0; i < far; i++) turn(t + i * each, each, spread + Math.sign(to - spread));
+        };
+        steps.forEach((s, n) => {
+            if (!(s.at >= 0)) bad(n, 'it needs `at`, the second it begins'); if (s.over !== undefined && !(s.over > 0)) bad(n, '`over` is a number of seconds');
+            const t = Math.max(s.at, free); if (t > s.at + 0.02) console.warn(`[book.direct] step ${n + 1} begins at ${t.toFixed(2)} s, not ${s.at}: the one before it takes that long`);
+            if (s.shut) { if (!open) bad(n, 'the book is shut already'); side = s.shut === 'back' ? 'back' : 'front'; cover(t, s.over ?? OPEN_SEC, 1, 0); open = false; return; }
+            const to = goal(s, n, spread);
+            if (s.open) {
+                if (open) bad(n, 'the book is open already');
+                if (side === 'front') { spread = to; shown.add(to); }           // (shut, nobody sees it leaf)
+                cover(t, s.over ?? OPEN_SEC, 0, 1); open = true; side = 'front'; go(free, to); return;
+            }
+            if (s.page === undefined && s.opening === undefined && s.turn === undefined) bad(n, 'it says nothing to do: open, shut, page, opening or turn');
+            if (!open) bad(n, 'the book is shut; open it first'); go(t, to, s.over);
+        });
+        const ease = (x) => x * x * (3 - 2 * x), begun = { spread: start, open: from.open ? 1 : 0, side: 'front', air: null };
+        function pose(t) {
+            const act = acts.findLast((a) => a.t <= t); if (!act) return begun; const p = Math.min(1, (t - act.t) / act.sec);
+            if (act.to === undefined) return { spread: act.spread, open: ease(act.a + (act.b - act.a) * p), side: act.side, air: null };
+            if (p >= 1) return { spread: act.to, open: 1, side: 'front', air: null }; const back = act.to < act.spread;
+            return { spread: Math.min(act.spread, act.to), open: 1, side: 'front', air: { phase: back ? 1 - p : p, sheets: act.sheets } };
+        }
+        return { pose, cues, duration: free, shown: [...shown] };
+    }
+
     // Shared façade: the pre-refactor surface expected by scenes and probes.
     function facade(rig, { root, part, layFlat, gated, seatBox = rig.seatBox, pdf = null, first = 1, last = 0 }) {
         let on = null, rest = null; const lying = [];         // on: panels(), once a model is attached; lying: the corners of its meshes
@@ -140,6 +185,19 @@
             /** The opening on which a page of the PDF lies, as setPage counts them; pages count from 1, as in a PDF viewer. */
             opening,
             toPage: (p) => setPage(opening(p)),
+            /** A performance: `steps` in their order, each `{at: second, …}` with one of
+             *    open: true, and `page` (of the PDF) or `opening` to open it at      shut: true, or 'back': its back cover up
+             *    page: 251 or opening: 4      turn: 1, -2 …, so many sheets on or back      `over`: how many seconds it takes
+             *  It begins shut, or as `from` says ({page or opening, open: true}). A step waits for the one before it. Prints the pages it shows, and
+             *  answers {at(t): poses the book for any second, in any order; cues, duration, save(path): its sounds, for book_sounds.py}. */
+            async direct(steps, { from = {} } = {}) {
+                const show = planBook(steps, { from, last: rig.maxPage, opening });
+                await rig.prepare(...show.shown);
+                const lay = (spread, k, side) => { if (side === 'back' && k < 1) rig.setOpen(1, 'back'); rig.setPage(spread); rig.setOpen(k, side); };
+                const at = posed((t) => { const p = show.pose(t); lay(p.spread, p.open, p.side); if (p.air) rig.poseTurn(p.air.phase, p.air.sheets); });
+                at(0);
+                return { at, cues: show.cues, duration: show.duration, save: (path) => Deno.writeTextFileSync(path, JSON.stringify(show.cues, null, 1)) };
+            },
             /** Prints the openings with these pages of the PDF, for scenes that show them. In setup(). */
             preparePages: (...pages) => rig.prepare(...new Set(pages.map(opening))),
             /** The panels a model can lie on, metres: {front, back, spine}, each {width, height, thickness}. */
@@ -267,10 +325,14 @@
             + `board=${(jointX + foreX).toFixed(4)} joint=${jointX.toFixed(4)} `
             + `lip=${lip.toFixed(4)} round=${round.toFixed(4)} uJoint=${uJoint.toFixed(4)}`);
 
+        // a PDF for its pages: what openPdf() answered (this function doesn't wait for anything)
+        if (opts.pdf && !opts.pdf.isPdfBook) throw new Error('[makeBook] pdf: give it what openPdf() answers, `pdf: await openPdf(...)`');
+        const [first, last] = opts.pdf ? spanOf(opts.pdf, opts.pdfPages) : [1, 0];
+
         const rig = globalThis.BookCore.makeBookRig(THREE, {
             boardLen: jointX + foreX, jointX, foreX,
             halfH, halfT, lip, round, uJoint,
-            pages: opts.pages ?? 26,
+            pages: opts.pages ?? (opts.pdf ? leavesFor(last - first + 1) : 26),
             openAt: opts.openAt ?? 1,
             angle: opts.angle ?? 180,
             pageAngle: opts.pageAngle ?? 179,
@@ -297,8 +359,9 @@
             }
         });
 
+        if (opts.pdf) rig.setSpreadSource(pdfSpreadSource(opts.pdf, first, last, opts.pdfPageHeight ?? 1200, '#f4f1e8'));
         return facade(rig, {
-            root, part,
+            root, part, pdf: opts.pdf ?? null, first, last,
             layFlat() {
                 root.rotation.set(-Math.PI / 2, 0, 0);   // model thickness is +z
                 root.updateMatrixWorld(true);
@@ -409,9 +472,9 @@
     };
 
     /** Pages `first` to `last` of a PDF as the rig's openings: the first is a right-hand page, with the inside of the cover on its left. */
-    async function pdfSpreadSource(pdf, first, last, pageH, paper) {
-        const path = await pdf.drawn(pageH);
-        const pageImg = async (n) => (n < first || n > last ? null : globalThis.loadCanvasImage(await Deno.readFile(path(n))));
+    function pdfSpreadSource(pdf, first, last, pageH, paper) {
+        const drawn = pdf.drawn(pageH); drawn.catch(() => {});                 // (whoever asks for a page hears of it)
+        const pageImg = async (n) => (n < first || n > last ? null : globalThis.loadCanvasImage(await Deno.readFile((await drawn)(n))));
         const get = async (i) => {
             const [li, ri] = await Promise.all([pageImg(first + 2 * i - 1), pageImg(first + 2 * i)]), ref = ri || li;
             if (!ref) return null;
@@ -422,8 +485,14 @@
             const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
             return t;
         };
-        return { count: Math.floor((last - first + 1) / 2) + 1, get, pages: last - first + 1 };
+        return { count: Math.floor((last - first + 1) / 2) + 1, get, pages: last - first + 1, drawn };
     }
+    /** The span of a PDF to bind, from `pdfPages`: [first, last]. */
+    function spanOf(pdf, given) {
+        const first = given?.[0] ?? 1, last = Math.min(pdf.pages, given?.[1] ?? pdf.pages);
+        if (!(first >= 1 && first <= last)) throw new Error(`[book] pdfPages ${JSON.stringify(given)}: this PDF has pages 1 to ${pdf.pages}`); return [first, last];
+    }
+    const BIND_LEAVES = 502, leavesFor = (pages) => Math.max(12, Math.min(BIND_LEAVES, Math.ceil(pages / 2) + 2));      // binds 1,000 pages
 
     globalThis.makeBookFromSpec = async function makeBookFromSpec(input, opts = {}) {
         const { openAt = 1 } = input;
@@ -433,12 +502,10 @@
         // ~26mm novel; fat tomes take 1000+ pages. Thickness counts only
         // pages the binding holds (BIND_PAGES) so an over-cap document
         // cannot wear a body its binding doesn't have.
-        const BIND_LEAVES = 502;               // binds a full 1000-page doc
         const BIND_PAGES = (BIND_LEAVES - 2) * 2;
         let pdfSource = null;
-        const pdf = input.pdf ? await globalThis.openPdf(input.pdf) : null, [first, last] = pdf ? [input.pdfPages?.[0] ?? 1, Math.min(pdf.pages, input.pdfPages?.[1] ?? pdf.pages)] : [1, 0];
-        if (pdf && !(first >= 1 && first <= last)) throw new Error(`[makeBookFromSpec] pdfPages ${JSON.stringify(input.pdfPages)}: this PDF has pages 1 to ${pdf.pages}`);
-        if (pdf) pdfSource = await pdfSpreadSource(pdf, first, last, input.pdfPageHeight ?? 1200, '#f4f1e8');
+        const pdf = input.pdf ? await globalThis.openPdf(input.pdf) : null, [first, last] = pdf ? spanOf(pdf, input.pdfPages) : [1, 0];
+        if (pdf) { pdfSource = pdfSpreadSource(pdf, first, last, input.pdfPageHeight ?? 1200, '#f4f1e8'); await pdfSource.drawn; }
         // a PDF knows how large its pages are; the boards stand out round them (SQUARE, a fore-edge's and both ends')
         const SQUARE = [0.0047, 0.012], page = pdf ? pdf.size : null, shape = page ? page.width / page.height : 0, given = input.size ?? {};
         const pageH = page && (given.height ? given.height - SQUARE[1] : given.width ? (given.width - SQUARE[0]) / shape : page.height);
@@ -454,7 +521,7 @@
         if (!size.width || !size.height || !size.thickness)
             throw new Error('[makeBookFromSpec] size {width, height, thickness} required');
 const pages = input.pages
-            ?? (pdfSource ? Math.max(12, Math.min(BIND_LEAVES, Math.ceil(pdfSource.pages / 2) + 2))
+            ?? (pdfSource ? leavesFor(pdfSource.pages)
             : input.spreads?.length ? input.spreads.length + 1 : 26);
 
         const boardTh = input.boardTh ?? 0.0025;

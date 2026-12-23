@@ -46,6 +46,8 @@ to distinguish missing scene APIs from internal implementation functions.
 | [eidoverse/book.js](../eidoverse/book.js) | Injected scene API | [books](../tools-guides/books.md) |
 | [eidoverse/book_core.js](../eidoverse/book_core.js) | System support; see guide for entry point | [books](../tools-guides/books.md) |
 | [eidoverse/book_pdf.py](../eidoverse/book_pdf.py) | CLI: what a PDF holds (pages, size, chapters, words, a sheet of its pages), and the reader behind `openPdf()` | [books](../tools-guides/books.md) |
+| [eidoverse/book_sounds.py](../eidoverse/book_sounds.py) | CLI: lays the sounds of book.direct() (covers, pages, leafing) under a film | [books](../tools-guides/books.md) |
+| [eidoverse/book_test.mjs](../eidoverse/book_test.mjs) | Test suite: directing a book, PDFs, covers with models, without a renderer | [development](../tools-guides/development.md) |
 | [eidoverse/examples/book/scene.js](../eidoverse/examples/book/scene.js) | Scene example: a PDF bound in a cover with models of its own; `raven_pdf.py` sets its PDF | [books](../tools-guides/books.md) |
 | [eidoverse/examples/book/janus.js](../eidoverse/examples/book/janus.js) | Scene example: "simulacra and simulators" by janus, all 351 pages in its printed cover | [books](../tools-guides/books.md) |
 | [eidoverse/camera_safety.js](../eidoverse/camera_safety.js) | Injected scene API | [camera-lighting](../tools-guides/camera-lighting.md) |

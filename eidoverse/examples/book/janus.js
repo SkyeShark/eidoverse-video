@@ -30,23 +30,17 @@ globalThis.setup = async function () {
     });
     scene.add(book.root); book.layFlat(); book.root.rotation.z = -0.06; book.restOn(0);
     book.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-    // where its essays begin, by the pages of the PDF
-    const at = { preface: 7, simulators: 251 }, from = book.opening(at.preface), to = book.opening(at.simulators);
-    console.log(`[janus] ${pdf.pages} pages; "${pdf.words(at.simulators).trim().split('\n').slice(0, 3).join(' / ')}" stands on opening ${to} of ${book.maxPage}`);
-    await book.prepare(from, from + 1, to, to + 1);
+    // what happens, by the pages of the PDF: 7 is the preface, 251 where "Simulators" begins
+    const show = await book.direct([{ at: 2.8, open: true, page: 7 }, { at: 5.3, turn: 1 }, { at: 6.9, page: 251, over: 1.8 }, { at: 9.2, turn: 1 }, { at: 10.8, shut: true }]);
+    show.save('work/example_book_janus_cues.json');      // its sounds: python eidoverse/book_sounds.py <this> work/example_book_janus.mp4 work/example_book_janus_with_sound.mp4
+    console.log(`[janus] ${pdf.pages} pages; "${pdf.words(251).trim().split('\n').slice(0, 3).join(' / ')}"; ${show.cues.length} sounds`);
 
     const camera = new THREE.PerspectiveCamera(28, WIDTH / HEIGHT, 0.02, 20);
-    Object.assign(globalThis, { _r: renderer, _s: scene, _c: camera, _book: book, _from: from, _to: to });
+    Object.assign(globalThis, { _r: renderer, _s: scene, _c: camera, _show: show });
 };
 
-// when, from which opening, how many sheets at once
-const film = () => [[5.3, 6.4, _from, 1], [6.9, 8.6, _from + 1, _to - _from - 1], [9.0, 10.1, _to, 1]];
 globalThis.renderFrame = async function (t) {
-    const book = globalThis._book, c = globalThis._c, now = film().find(([a, b]) => t >= a && t < b), past = film().filter(([, b]) => t >= b).at(-1);
-    book.setOpen(ease((t - 2.8) / 1.7) * (1 - ease((t - 10.8) / 1.5)));
-    const page = now ? now[2] : past ? past[2] + past[3] : globalThis._from;
-    if (book.page !== page || !now) book.setPage(page);
-    if (now) book.poseTurn(ease((t - now[0]) / (now[1] - now[0])), now[3]);
+    const c = globalThis._c; globalThis._show.at(t);
     const k = ease((t - 2.4) / 2.0) * (1 - ease((t - 10.6) / 1.8)), drift = 0.05 * Math.sin(t / 4);
     c.position.set(0.09 - 0.15 * k + drift, 0.37 + 0.19 * k, 0.31 + 0.10 * k); c.lookAt(-0.06 * k, 0.02, 0.008); c.updateProjectionMatrix();
     await globalThis._r.renderAsync(globalThis._s, c);
