@@ -2630,7 +2630,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
             const idx = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
             if (level > 0) {
                 const Lv = rowsMan.levels[level - 1];
-                const end = k <= 0 ? Lv.index_start : Lv.rank_index_end[k - 1];
+                const end = k <= 0 ? Lv.index_start : Lv.rank_index_end[Math.min(k, Lv.rank_index_end.length) - 1];
                 o.geometry.setDrawRange(Lv.index_start, end - Lv.index_start);
                 drawn += (end - Lv.index_start) / 3;
                 continue;
