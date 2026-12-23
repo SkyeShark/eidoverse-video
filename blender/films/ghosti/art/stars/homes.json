@@ -1,0 +1,272 @@
+{
+"door_0": {
+"star": 621,
+"mag": 4.25,
+"leaves": 175.33,
+"back": 183.5
+},
+"door_1": {
+"star": 5482,
+"mag": 6.16,
+"leaves": 175.365,
+"back": 183.5
+},
+"door_2": {
+"star": 4631,
+"mag": 6.01,
+"leaves": 175.4,
+"back": 183.5
+},
+"door_3": {
+"star": 5098,
+"mag": 6.1,
+"leaves": 175.435,
+"back": 183.5
+},
+"door_4": {
+"star": 4592,
+"mag": 6.01,
+"leaves": 175.47,
+"back": 183.5
+},
+"door_5": {
+"star": 4591,
+"mag": 6.01,
+"leaves": 175.505,
+"back": 183.5
+},
+"door_6": {
+"star": 5639,
+"mag": 6.19,
+"leaves": 175.54,
+"back": 183.5
+},
+"door_7": {
+"star": 2369,
+"mag": 5.4,
+"leaves": 175.575,
+"back": 183.5
+},
+"door_8": {
+"star": 2052,
+"mag": 5.28,
+"leaves": 175.61,
+"back": 183.5
+},
+"door_9": {
+"star": 5030,
+"mag": 6.09,
+"leaves": 175.645,
+"back": 183.5
+},
+"door_10": {
+"star": 1014,
+"mag": 4.67,
+"leaves": 175.68,
+"back": 183.5
+},
+"host_0": {
+"star": 1491,
+"mag": 5.01,
+"leaves": 175.73,
+"back": 183.5
+},
+"host_1": {
+"star": 5146,
+"mag": 6.1,
+"leaves": 175.765,
+"back": 183.5
+},
+"host_2": {
+"star": 2962,
+"mag": 5.61,
+"leaves": 175.8,
+"back": 183.5
+},
+"host_3": {
+"star": 1216,
+"mag": 4.83,
+"leaves": 175.835,
+"back": 183.5
+},
+"host_4": {
+"star": 5531,
+"mag": 6.17,
+"leaves": 175.87,
+"back": 183.5
+},
+"host_5": {
+"star": 854,
+"mag": 4.52,
+"leaves": 175.905,
+"back": 183.5
+},
+"host_6": {
+"star": 3900,
+"mag": 5.85,
+"leaves": 175.94,
+"back": 183.5
+},
+"host_7": {
+"star": 3151,
+"mag": 5.67,
+"leaves": 175.975,
+"back": 183.5
+},
+"host_8": {
+"star": 208,
+"mag": 3.27,
+"leaves": 176.01,
+"back": 183.5
+},
+"host_9": {
+"star": 4780,
+"mag": 6.04,
+"leaves": 176.045,
+"back": 183.5
+},
+"host_10": {
+"star": 334,
+"mag": 3.72,
+"leaves": 176.08,
+"back": 183.5
+},
+"host_11": {
+"star": 1336,
+"mag": 4.92,
+"leaves": 176.115,
+"back": 183.5
+},
+"trav_0": {
+"star": 1864,
+"mag": 5.19,
+"leaves": 176.13,
+"back": 183.5
+},
+"trav_1": {
+"star": 2029,
+"mag": 5.27,
+"leaves": 176.165,
+"back": 183.5
+},
+"trav_2": {
+"star": 1256,
+"mag": 4.86,
+"leaves": 176.2,
+"back": 183.5
+},
+"trav_3": {
+"star": 778,
+"mag": 4.43,
+"leaves": 176.235,
+"back": 183.5
+},
+"trav_4": {
+"star": 164,
+"mag": 3.0,
+"leaves": 176.27,
+"back": 183.5
+},
+"trav_5": {
+"star": 1319,
+"mag": 4.91,
+"leaves": 176.305,
+"back": 183.5
+},
+"trav_6": {
+"star": 3542,
+"mag": 5.76,
+"leaves": 176.34,
+"back": 183.5
+},
+"trav_7": {
+"star": 4356,
+"mag": 5.96,
+"leaves": 176.375,
+"back": 183.5
+},
+"trav_8": {
+"star": 2143,
+"mag": 5.31,
+"leaves": 176.41,
+"back": 183.5
+},
+"trav_9": {
+"star": 3767,
+"mag": 5.82,
+"leaves": 176.445,
+"back": 183.5
+},
+"trav_10": {
+"star": 3354,
+"mag": 5.72,
+"leaves": 176.48,
+"back": 183.5
+},
+"trav_11": {
+"star": 252,
+"mag": 3.44,
+"leaves": 176.515,
+"back": 183.5
+},
+"trav_12": {
+"star": 4056,
+"mag": 5.88,
+"leaves": 176.55,
+"back": 183.5
+},
+"bench_0": {
+"star": 1721,
+"mag": 5.13,
+"leaves": 177.53,
+"back": 183.5
+},
+"bench_1": {
+"star": 333,
+"mag": 3.71,
+"leaves": 177.565,
+"back": 183.5
+},
+"bench_2": {
+"star": 422,
+"mag": 3.9,
+"leaves": 177.6,
+"back": 183.5
+},
+"bench_3": {
+"star": 3663,
+"mag": 5.79,
+"leaves": 177.635,
+"back": 183.5
+},
+"bench_4": {
+"star": 652,
+"mag": 4.28,
+"leaves": 177.67,
+"back": 183.5
+},
+"bench_5": {
+"star": 807,
+"mag": 4.47,
+"leaves": 177.705,
+"back": 183.5
+},
+"bench_6": {
+"star": 2274,
+"mag": 5.37,
+"leaves": 177.74,
+"back": 183.5
+},
+"cup_0": {
+"star": 1296,
+"mag": 4.89,
+"leaves": 178.13,
+"back": 183.5
+},
+"cup_1": {
+"star": 2771,
+"mag": 5.55,
+"leaves": 178.165,
+"back": 183.5
+}
+}
