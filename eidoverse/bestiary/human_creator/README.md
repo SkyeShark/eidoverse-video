@@ -141,7 +141,7 @@ h.say(null);                                                   // stop
 
 Lips shut for M, B and P, the lower lip meets the teeth for F and V, W and "oo" are round. With it come small nods, brows, blinks
 and breath (`{ life: 0 }` without them), and an expression stays: `h.express('smile', { for: 6 }); h.say('Welcome!')`. English for
-now; it makes no sound itself. Known limits: TH is hard to see at normal speed. The cheeks follow the jaw; how far is judged by eye.
+now; it makes no sound itself. The cheeks follow the jaw; how far is judged by eye. Known limit: on some mouths the tongue of a TH is only a thin line.
 
 ## Hair
 
@@ -158,12 +158,12 @@ Hanging hair rides a small spring cage that keeps off the head, neck and shoulde
 | `cornrows` | 3,276 | 708 or less | springs in the ends |
 | `bun` | 4,950 (F), 4,726 (M) | 252 | with the head |
 | `afro` | 4,654 (F), 4,635 (M) | 2,666 or less | with the head |
-| `crop`, `swept`, `fade` | 3,200, 3,410, 3,072 | 1,050 or less | with the head |
+| `crop`, `swept`, `fade` | 3,200, 3,412, 3,072 | 1,050 or less | with the head |
 | `pixie` | 3,139 | 1,011 | with the head |
-| `receded` (M only) | 1,556 | 728 | with the head |
+| `receded` | 1,558 or less | 728 | with the head |
 | `buzz` | 793 | 541 | with the head |
 
-All but `receded` are there for both the woman and the man, fitted to each head.
+All are there for both the woman and the man, fitted to each head.
 Colours: `black`, `darkbrown`, `brown`, `lightbrown`, `darkblonde`, `blonde`, `red`, `auburn`. Grey comes
 by itself with age, first at the temples, and hair thins at the crown, on some people hardly, on others early;
 `hair: { grey: 0.4, thin: 0.3 }` sets both by hand. `hair: 'none'` is a shaved head.

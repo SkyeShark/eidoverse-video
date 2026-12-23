@@ -128,7 +128,7 @@ const TOUCH = { PRESS: 0.5, UP: 0.38, EDGE: 0.3, FRONT: 0.4, SHOW: 4.4, ROUND: 2
 
 export function mouthOf(vrm, face, joints, uneven = 0) {
     let me = null, amount = 0, flat = false, more = 0, clock = 0; const lid = { own: -9, on: false, skip: false }, v = new Float32Array(N), squash = (n, k) => { const o = joints[n]?.o; if (o) o.scale.set(1, 1 - k, 1 + TOUCH.THICK * k); }, C = Object.entries(AS).map(([g, c]) => [G[g], Object.entries(c).map(([k, q]) => [k, q * (/Left$/.test(k) ? 1 + uneven : /Right$/.test(k) ? 1 - uneven : 1)])]);
-    const add = (w, k, x) => { if (x > 1e-4 && face.controls[k]) w[k] = (w[k] || 0) + x; }, less = (w, k, f) => { if (w[k]) w[k] *= f; }, form = (g) => (g === G.round || g === G.push ? v[g] * (1 - TOUCH.HOLD * v[G.bite]) : v[g]);
+    const add = (w, k, x) => { if (x > 1e-4 && face.controls[k]) w[k] = (w[k] || 0) + x; }, less = (w, k, f) => { if (w[k]) w[k] *= f; }, form = (g) => (g === G.round || g === G.push ? v[g] * (1 - TOUCH.HOLD * v[G.bite]) : g === G.tip ? v[g] * (1 - ease(0.42, 0.68, v[G.tooth])) : v[g]);
     return {
         v, get me() { return me ||= readMouth(vrm, face); }, reread() { me = null; }, set amount(x) { amount = x; }, get amount() { return amount; }, set clock(t) { clock = t; },
 
@@ -217,7 +217,9 @@ export function planOf(phones, { seconds = phones.at(-1)?.t1 || 0, loud = 1, see
         for (const g of ['shut', 'bite', 'tooth', 'tip', 'back']) {
             const amp = S[g]; if (!amp) continue; let a = p.t0, b = p.t1, [into, out] = CONTACT[g];
 
-            const was = q[i - 1]; if (g === 'shut' || g === 'bite') { if (was && vowel(was.s)) into = Math.min(into, 0.60 * (was.t1 - was.t0)); if (open) out = Math.min(out, 0.45 * (next.t1 - next.t0)); }
+            const was = q[i - 1]; if (g === 'shut' || g === 'bite') { if (was && vowel(was.s)) into = Math.min(into, 0.60 * (was.t1 - was.t0)); if (open) out = Math.min(out, 0.45 * (next.t1 - next.t0));
+
+                if (SOUNDS[was?.s]?.tooth === 1) { a += 0.030; into = Math.min(into, 0.050); } }
 
             if (g === 'shut') b = p.t1 - (p.s === 'P' ? (open ? 0.34 : 0.2) : p.s === 'B' ? 0.14 : 0) * d; else if (g === 'bite') { const w = next?.s === 'W'; b = p.t1 - (w ? 0.034 : 0.012); if (w) out *= 0.7; into *= p.s === 'V' ? 0.8 : 1; } else if (g === 'tooth') b = p.t1 - 0.01;
             if (g !== 'tip' && g !== 'back') { const less = 0.060 - (b - a); if (less > 0) { a -= 0.55 * less; b += 0.45 * less; } a = Math.floor(a * HZ) / HZ; b = Math.ceil(b * HZ) / HZ; }

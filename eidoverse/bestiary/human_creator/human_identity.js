@@ -188,6 +188,7 @@ function hats(P) {
     return H;
 }
 import { EXPRESS_NAMES, fitExpressions, carryHairs } from './human_express.js';
+import { middleOf, smoothMiddle } from './human_middle.js';
 import { buildOf } from './human_build.js';
 import { fitSpeechTongue, fitSpeechLining, freeSpeechLining } from './human_speech.js';
 import { mixOf, bodyMix, joinMix, mixWeights, hipShare, surveyOf, larynxMove, larynxOf, both, blend, other, MIX_SLOTS } from './human_mix.js';
@@ -2355,6 +2356,7 @@ function evalFace(st, face) {
     if (ev.refused) throw new FaceRefused(`[Bestiary] human face refused: ${ev.refused} (the forge refuses this face too)`);
     const n = ev.head.length, dHead = new Float64Array(n);
     for (let i = 0; i < n; i++) dHead[i] = (ev.head[i] - H.headBase[i]) * 1e-3;
+    smoothMiddle(H.middle ||= middleOf(H.headBase), dHead);
     const dJ = new Float64Array(3 * st.nj);
     H.jointNames.forEach((nm, i) => {
         const j = st.jointAt.get(nm);
