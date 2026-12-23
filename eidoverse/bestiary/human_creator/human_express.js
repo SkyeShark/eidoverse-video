@@ -1,7 +1,7 @@
 const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, bump = (t) => (t < 1 ? (1 - t * t) ** 2 : 0), mix = (a, b, t) => a + (b - a) * t;
-export const EXPRESS_NAMES = ['mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthStretchLeft', 'mouthStretchRight', 'mouthPucker', 'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight', 'browDownLeft', 'browDownRight'];
+export const EXPRESS_NAMES = ['mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthStretchLeft', 'mouthStretchRight', 'mouthPucker', 'jawOpen', 'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight', 'browDownLeft', 'browDownRight'];
 const LIPS = ['lip_corner_L', 'lip_corner_R', 'lip_upper_L', 'lip_upper_R', 'lip_upper_C', 'lip_lower_L', 'lip_lower_R', 'lip_lower_C'], BROWS = ['brow_inner_L', 'brow_inner_R', 'brow_mid_L', 'brow_mid_R', 'brow_outer_L', 'brow_outer_R'];
-const OWN = (n) => (n.startsWith('brow') ? BROWS : LIPS);
+const OWN = (n) => (n === 'jawOpen' ? [] : n.startsWith('brow') ? BROWS : LIPS);
 
 function marksOf(st) {
     const J = (n) => { const j = 3 * st.jointAt.get(n); return [1e3 * st.J[j], 1e3 * st.J[j + 1], 1e3 * st.J[j + 2]]; }, m = { L: {}, R: {} };
@@ -36,6 +36,11 @@ const FIELD = {
         return [-7.5 * side * (u <= 0 ? q : bump(far / 42)) * vi, up * bump(far / 24), (u <= 0 ? 7.5 + 2.5 * q * q : 10 * bump(far / 32)) * vf, 0];
     },
 
+    drop(m, k, X, y) {
+        const z = m.size, A = Math.abs(X), u = (A - k.c[0]) / z, v = (y - k.c[1]) / z, side = S(-2, 21, u) * (1 - S(24, 54, u)), f = v >= 0 ? 1 - S(4, 50, v) : 1 - S(0, 30, -v);
+        return [0, -4.6 * side * f, 0, -1.3 * bump(Math.hypot((u - 22) / 30, (v - 8) / 32))];
+    },
+
     line(k, X) { return X <= k.bi[0] ? k.bi[1] : X <= k.bm[0] ? mix(k.bi[1], k.bm[1], (X - k.bi[0]) / (k.bm[0] - k.bi[0])) : X <= k.bo[0] ? mix(k.bm[1], k.bo[1], (X - k.bm[0]) / (k.bo[0] - k.bm[0])) : k.bo[1] - 0.6 * (X - k.bo[0]); },
     share(m, k, X, y, reach) { const h = (y - FIELD.line(k, X)) / m.size, gap = Math.max(5, (FIELD.line(k, X) - k.e[1]) / m.size - 5.3) + 6 * (1 - S(8, 18, X / m.size)); return h >= 0 ? 1 - S(3, reach, h) : 1 - S(0, gap, -h); },
     innerUp(m, k, X, y) { const a = Math.abs(X) / m.size; return [0, 5.5 * (1 - S(14, 36, a)) * (0.82 + 0.18 * S(0, 10, a)) * FIELD.share(m, k, Math.abs(X), y, 58), 0, 0]; },
@@ -46,7 +51,9 @@ const FIELD = {
         return [a <= 0 ? 0 : -2.9 * S(0, 9, a) * (1 - S(16, 44, a)) * q, -d * q, 0.5 * q * S(0, 6, a) * (1 - S(40, 56, a)), 1.1 * bump(Math.hypot(a - 12.5, 0.9 * (y - FIELD.line(k, X)) / m.size) / 11)];
     },
 };
-const KIND = { mouthSmile: ['smile', true], mouthFrown: ['frown', true], mouthStretch: ['stretch', true], mouthPucker: ['pucker', false], browInnerUp: ['innerUp', true], browOuterUp: ['outerUp', true], browDown: ['down', true] };
+
+export const cheekPull = (jaw, smile = 0) => (1 - Math.exp(-Math.max(0, jaw) / 0.3)) * (1 - 0.7 * Math.min(1, Math.max(0, smile)));
+const KIND = { mouthSmile: ['smile', true], mouthFrown: ['frown', true], mouthStretch: ['stretch', true], mouthPucker: ['pucker', false], jawOpen: ['drop', true], browInnerUp: ['innerUp', true], browOuterUp: ['outerUp', true], browDown: ['down', true] };
 
 function frontOf(P, N, n, m) {
     const C = 3, x0 = -78, y0 = m.L.c[1] - 60, W = 53, H = 64, Z = new Float64Array(W * H), A = new Float64Array(W * H);

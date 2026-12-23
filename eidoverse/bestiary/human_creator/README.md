@@ -141,7 +141,7 @@ h.say(null);                                                   // stop
 
 Lips shut for M, B and P, the lower lip meets the teeth for F and V, W and "oo" are round. With it come small nods, brows, blinks
 and breath (`{ life: 0 }` without them), and an expression stays: `h.express('smile', { for: 6 }); h.say('Welcome!')`. English for
-now; it makes no sound itself. Known limits: the cheeks hardly move yet, and TH is hard to see at normal speed.
+now; it makes no sound itself. Known limits: TH is hard to see at normal speed. The cheeks follow the jaw; how far is judged by eye.
 
 ## Hair
 
@@ -154,7 +154,7 @@ Hanging hair rides a small spring cage that keeps off the head, neck and shoulde
 | `wavy`, `wavy_shoulder`, `wavy_bob` | 7,460 | 1,080 or less | springs |
 | `ringlets` | 5,846 | 706 | springs |
 | `ponytail`, `braid` | 5,298, 5,126 | 312 or less | springs |
-| `box_braids`, `locs` | 5,184, 4,080 | 1,292 or less | springs |
+| `box_braids`, `locs` | 5,387, 4,284 | 1,098 or less | springs |
 | `cornrows` | 3,276 | 708 or less | springs in the ends |
 | `bun` | 4,950 (F), 4,726 (M) | 252 | with the head |
 | `afro` | 4,654 (F), 4,635 (M) | 2,666 or less | with the head |

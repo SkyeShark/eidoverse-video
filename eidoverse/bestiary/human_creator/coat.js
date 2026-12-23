@@ -836,6 +836,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     let signedSide = fd.z.clamp(-1, 1);
     let side = signedSide.abs();
     let cap = null;
+    let patchX = fd.x;
+    let boxRun = null;
+    let thinEnd = null;
     const flex = fd.w.clamp(0, 1);
 
     const v5 = (Number(man.atlas?.version) || 0) >= 5;
@@ -1012,13 +1015,32 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                     side = signedSide.abs();
 
                     if (onCap) {
-                        const F = man.form.flow, R = F.rect, q = vec2(fd.x, rdRaw.z), S = vec2(R[2], R[3]);
-                        const gx = vec2(dFdx(q.x), dFdx(q.y)).mul(S), gy = vec2(dFdy(q.x), dFdy(q.y)).mul(S);
+                        const F = man.form.flow, R = F.rect, S = vec2(R[2], R[3]), B = man.form.boxes;
+                        let q = vec2(fd.x, rdRaw.z), qx = vec2(dFdx(q.x), dFdx(q.y)), qy = vec2(dFdy(q.x), dFdy(q.y));
+
+                        if (B) {
+                            const box = THREE.step(fd.w, float(0.5)), k = vec2(F.mm[0], F.mm[1]).div(B.scale), p = q.sub(vec2(B.mid, 0)).mul(k), r2 = p.dot(p).max(0.04), r = r2.sqrt();
+
+                            const own = fd.w.div(B.own), way = THREE.atan(p.y, p.x).div(2 * Math.PI).add(own), lock = way.mul(26.0);
+                            const high = THREE.fract(THREE.sin(lock.floor().mod(26.0).mul(12.9898).add(own.mul(78.233))).mul(437.585)), inner = THREE.step(r, high.mul(3.4).add(4.6).sub(lock.fract().mul(2.0).sub(1.0).abs().mul(2.0)));
+                            const wide = B.wide - 0.01, rounds = mix(float(B.rounds), float(B.rounds / 2), inner), turned = way.mul(rounds).fract().mul(2.0).sub(1.0).abs();
+                            const step = (d) => vec2(p.x.mul(d.y).sub(p.y.mul(d.x)).div(r2).mul(rounds).mul(wide / Math.PI), p.dot(d).div(r).div(F.mm[1]));
+
+                            const dx = THREE.positionView.dFdx(), dy = THREE.positionView.dFdy(), a = qx.mul(k), b = qy.mul(k), det = a.x.mul(b.y).sub(a.y.mul(b.x)), whole = THREE.select(det.abs().greaterThan(1e-9), det, float(1e-9));
+                            boxRun = { on: box, run: dx.mul(p.y.mul(b.x).sub(p.x.mul(b.y))).add(dy.mul(p.x.mul(a.y).sub(p.y.mul(a.x)))).div(whole.mul(r)) };
+                            qx = mix(qx, step(a), box);
+                            qy = mix(qy, step(b), box);
+                            q = mix(q, vec2(turned.mul(wide).add(B.mid - 0.5 * wide), r.div(F.mm[1]).add(own.mul(0.6)).add(inner.mul(0.31))), box);
+                            patchX = q.x;
+                        }
+                        const gx = qx.mul(S), gy = qy.mul(S);
 
                         const fine = float(F.fine ?? 0.4), foot = max(gx.mul(vec2(sz[0], sz[1])).length(), gy.mul(vec2(sz[0], sz[1])).length());
                         const puv = vec2(R[0], R[1]).add(q.fract().mul(S));
                         const hairs = texture(covTex, puv).grad(gx.mul(fine), gy.mul(fine)).r, one = texture(attrTex, puv).grad(gx.mul(fine), gy.mul(fine));
                         let share = smoothstep(F.share[0], F.share[1], cov).mul(1.06);
+
+                        if (Array.isArray(man.scalp_pack?.opts?.shaved)) thinEnd = mix(float(1), smoothstep(0.30, 0.90, share), on);
 
                         if (CU.look.greyZones?.isTexture && !man.form.turn) share = share.mul(float(1).sub(thinShare(CU, rd.xy).mul(1.42).min(0.97)));
                         const there = hairs.mul(mix(smoothstep(one.g.sub(0.04), one.g.add(0.04), share), share.min(1.0), smoothstep(5.0, 11.0, foot)));
@@ -1034,7 +1056,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                         depth = mix(depth, low, on);
                         if (idWide) idWide = mix(idWide, idSeen, on);
 
-                        if (F.wave) flow = vec2(one.a.mul(2.0).sub(1.0).mul(F.wave).mul(on), float(0));
+                        if (F.wave) { const lean = one.a.mul(2.0).sub(1.0).mul(on); flow = vec2(lean.mul(F.wave), F.rise ? lean.mul(F.rise) : float(0)); }
                     }
                 }
 
@@ -1366,7 +1388,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
     if (Number(CU.look.greyOwn) > 0) {
         const own = idWide ?? strandId, ragged = own.sub(0.5), card = man.form?.turn ? rnd.mul(61.0) : signedSide.mul(2.3).add(2.3).add(rnd.mul(61.0));
-        const across = onCap ? mix(card, fd.x.mul((man.form.flow.mm?.[0] ?? 75.6) / 3.0), onCap) : card, slot = across.add(ragged.mul(man.form?.turn ? 0.0 : 1.3)), cell = slot.floor();
+        const across = onCap ? mix(card, patchX.mul((man.form.flow.mm?.[0] ?? 75.6) / 3.0), onCap) : card, slot = across.add(ragged.mul(man.form?.turn ? 0.0 : 1.3)), cell = slot.floor();
         const roll = (c, a, b) => THREE.fract(THREE.sin(c.mul(a).add(4.1)).mul(b)), on = (c) => THREE.step(roll(c, 12.9898, 43758.5453), CU.streakShare).mul(roll(c, 78.233, 24634.6345).mul(0.6).add(0.4));
         const streak = mix(on(cell), on(cell.add(1.0)), smoothstep(0.25, 0.75, slot.sub(cell))).mul(smoothstep(0.08, 0.36, own)), far = smoothstep(0.35, 1.1, THREE.fwidth(across));
         col = mix(col, CU.streakTint, mix(streak, CU.streakShare.mul(0.62), far).mul(smoothstep(0.02, 0.18, h)).mul(CU.streakAmount));
@@ -1509,6 +1531,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
     const N = THREE.normalViewGeometry.normalize();
     let T = THREE.tangentView.normalize();
+    if (boxRun) T = mix(T, boxRun.run.normalize(), boxRun.on).normalize();
     const S = N.cross(T).normalize();
     T = T.add(S.mul(sideways.mul(CU.curl))).add(N.mul(strandId.sub(0.5).mul(2.0).mul(CU.scraggle)));
     if (flow) {
@@ -1546,8 +1569,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const ndComp = lockOn ? kB.div(kB.add(kB.mul(kB).add(1.0).sqrt()).log()) : null;
 
     const scalpLook = man.scalp_pack?.opts?.rootPaintBA && CU.look.glint > 0;
+    const flashId = man.form?.flow?.rise ? idSeen : strandId;
     const reflectId = scalpLook
-        ? float(0.5).add(strandId.sub(0.5).mul(r2L.sub(0.5).mul(5).clamp(-1,1))) : strandId;
+        ? float(0.5).add(flashId.sub(0.5).mul(r2L.sub(0.5).mul(5).clamp(-1,1))) : flashId;
     const glintW = CU.look.glint > 0
         ? smoothstep(CU.look.glintLo ?? 0.8, CU.look.glintHi ?? 0.94, float(1).sub(reflectId))
             .mul(scalpLook ? smoothstep(0.0,0.26,hc).mul(0.64) : float(1)) : null;
@@ -1598,6 +1622,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         panelWidth = panelWidth.add(sweep.mul(.24));
         panelGain = panelGain.mul(float(1).sub(sweep.mul(.24)));
     }
+    if (thinEnd) panelGain = (panelGain ?? float(1)).mul(thinEnd);
     const specK0 = (CU.look.rootSpec < 1 || CU.look.darkTerms > 0)
         ? (specK1 ?? float(1.0)).mul(mix(CU.rootSpec, float(1.0), smoothstep(0.0, CU.rootSpecEnd, hc))) : specK1;
     const { CoatNodeMaterial } = coatClasses();
@@ -2034,20 +2059,38 @@ export function greyZoneMap(geometry, n = 96) {
     }
     const cx = 0.5 * (x0 + x1), cy = top - 0.074, cz = 0.5 * (z0 + z1);
     const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+    const I = geometry.index;
+    if (I) n = Math.max(n, 256);
     let g = new Float32Array(n * n).fill(-1), thin = new Float32Array(n * n).fill(-1);
+    const G0 = I && new Float32Array(P.count), T0 = I && new Float32Array(P.count);
     for (let i = 0; i < P.count; i++) {
         const dx = P.getX(i) - cx, dy = P.getY(i) - cy, dz = P.getZ(i) - cz;
         const f = dz / Math.max(Math.hypot(dx, dz), 1e-6), up = dy / Math.max(Math.hypot(dx, dy, dz), 1e-6);
         const temple = sm(-0.15, 0.2, f) * (1 - sm(0.6, 0.85, f)) * (1 - sm(0.2, 0.5, up));
         const side = 0.6 * sm(-0.8, -0.45, f) * (1 - sm(-0.15, 0.2, f)) * (1 - sm(0.15, 0.45, up));
         const front = 0.35 * sm(0.5, 0.85, f) * (1 - sm(0.55, 0.8, up));
+
+        const lost = sm(0.42, 0.80, up) * (0.62 + 0.38 * sm(0.55, -0.35, f * Math.sqrt(1 - up * up) * 1.6)) * (1 - 0.6 * sm(0.45, 0.75, f * Math.sqrt(1 - up * up) * 1.6));
+        if (I) { G0[i] = Math.max(temple, side, front); T0[i] = lost; continue; }
         const u = Math.min(n - 1, Math.max(0, Math.floor(UV.getX(i) * n))), v = Math.min(n - 1, Math.max(0, Math.floor(UV.getY(i) * n)));
         g[v * n + u] = Math.max(g[v * n + u], temple, side, front);
-
-        thin[v * n + u] = Math.max(thin[v * n + u], sm(0.42, 0.80, up) * (0.62 + 0.38 * sm(0.55, -0.35, f * Math.sqrt(1 - up * up) * 1.6)) * (1 - 0.6 * sm(0.45, 0.75, f * Math.sqrt(1 - up * up) * 1.6)));
+        thin[v * n + u] = Math.max(thin[v * n + u], lost);
+    }
+    for (let t = 0; I && t + 2 < I.count; t += 3) {
+        const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2);
+        const ax = UV.getX(a) * n - 0.5, ay = UV.getY(a) * n - 0.5, bx = UV.getX(b) * n - 0.5 - ax, by = UV.getY(b) * n - 0.5 - ay, qx = UV.getX(c) * n - 0.5 - ax, qy = UV.getY(c) * n - 0.5 - ay, det = bx * qy - by * qx;
+        if (Math.abs(det) < 1e-9) continue;
+        const u1 = Math.min(n - 1, Math.floor(ax + Math.max(0, bx, qx))), v1 = Math.min(n - 1, Math.floor(ay + Math.max(0, by, qy)));
+        for (let v = Math.max(0, Math.ceil(ay + Math.min(0, by, qy))); v <= v1; v++) for (let u = Math.max(0, Math.ceil(ax + Math.min(0, bx, qx))); u <= u1; u++) {
+            const p = ((u - ax) * qy - (v - ay) * qx) / det, q = (bx * (v - ay) - by * (u - ax)) / det;
+            if (p < -1e-4 || q < -1e-4 || p + q > 1.0001) continue;
+            g[v * n + u] = G0[a] + p * (G0[b] - G0[a]) + q * (G0[c] - G0[a]);
+            thin[v * n + u] = T0[a] + p * (T0[b] - T0[a]) + q * (T0[c] - T0[a]);
+        }
     }
     const fill = (g) => {
-        for (let pass = 0; pass < 9; pass++) {
+        for (let pass = 0; pass < (I ? 8 : 9); pass++) {
             const h = g.slice();
             for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
                 if (pass < 8 && g[v * n + u] >= 0) continue;
@@ -2904,6 +2947,8 @@ export function scalpLayer(m, pack, CU, opts = {}) {
     const rawPaint = texture(pack, uv());
 
     let p = opts.rootPaintBA === true || opts.grown === true ? rawPaint.ba : rawPaint;
+
+    const shaved = Array.isArray(opts.shaved) && (opts.rootPaintBA === true || opts.grown === true) ? rawPaint.g : null;
     if (opts.longForehead && opts.rootPaintBA && m.skin?.combPoint) {
         const point=m.skin.combPoint.sub(vec3(0.,1434.5971,43.6509));
         const {margin,gate,inside}=longForeheadBand(point,CU);
@@ -2938,13 +2983,15 @@ export function scalpLayer(m, pack, CU, opts = {}) {
     let hair = THREE.exp(sigma.mul(CU.pigmentPath).negate());
     hair = mix(hair, hair.mul(CU.dye).mul(2.0).clamp(0, 1), CU.dyeAmount).mul(CU.tint);
 
-    let rootK = CU.rootDark, coverK = null;
+    let rootK = CU.rootDark, coverK = null, share = null;
     if (Number(CU.look.greyOwn) > 0) {
         let gP = greyShare(CU, uv());
+        share = gP;
 
         if (opts.edge) {
             const th = float(0.36).sub(gP.sub(0.5).mul(0.46));
-            gP = mix(THREE.smoothstep(th.sub(0.07), th.add(0.07), p.g), gP, THREE.smoothstep(0.82, 0.94, p.r));
+            const even = THREE.smoothstep(0.82, 0.94, p.r);
+            gP = mix(THREE.smoothstep(th.sub(0.07), th.add(0.07), p.g), gP, shaved ? even.max(THREE.smoothstep(0.0, 0.05, shaved)) : even);
         }
         hair = mix(hair, greyMass(hair, gP, CU.greyDeep), THREE.step(1e-4, CU.grey));
         rootK = mix(rootK, rootK.max(0.95), gP);
@@ -2961,11 +3008,12 @@ export function scalpLayer(m, pack, CU, opts = {}) {
     }
 
     let edgeGloss = null;
+    const fair = THREE.smoothstep(0.012, 0.038, hair.dot(vec3(0.2126, 0.7152, 0.0722)));
+    if (opts.rows || opts.edge) edgeGloss = mix(float(0.3), float(1), fair);
     if (opts.edge) {
-        const fair = THREE.smoothstep(0.012, 0.038, hair.dot(vec3(0.2126, 0.7152, 0.0722))), own = mix(float(0.28), float(1), fair);
-        edgeGloss = mix(float(0.3), float(1), fair);
+        const own = mix(float(0.28), float(1), fair);
         const pale = Number(CU.look.greyOwn) > 0 ? mix(float(1), float(opts.edge), greyShare(CU, uv()).mul(THREE.step(1e-4, CU.grey))) : float(1);
-        strands = strands.mul(mix(own.mul(pale), float(1), THREE.smoothstep(0.95, 1.0, p.r)));
+        strands = strands.mul(mix(own.mul(pale), float(1), THREE.smoothstep(shaved ? 0.86 : 0.95, 1.0, p.r)));
     }
 
     let cover = p.r.mul(opts.strength ?? 1.0).mul(mix(float(0.92), float(1.0), p.g));
@@ -3075,6 +3123,11 @@ export function scalpLayer(m, pack, CU, opts = {}) {
         }
     }
     const c0 = m.colorNode || vec3(m.color?.r ?? 0.5, m.color?.g ?? 0.5, m.color?.b ?? 0.5);
+
+    if (shaved) {
+        const back = vec3(...opts.shaved).mul(vec3(c0).dot(vec3(0.2126, 0.7152, 0.0722)));
+        strands = mix(strands, strands.max(share ? mix(back, vec3(...GREY_HAIR).mul(opts.edge ?? 0.55), share.max(1e-4).pow(1.6)) : back), shaved);
+    }
     m.colorNode = mix(c0, strands, cover);
     if (m.skin) m.skin.diffuse = m.colorNode;
 
@@ -3086,6 +3139,17 @@ export function scalpLayer(m, pack, CU, opts = {}) {
         const rH = float(opts.rough).sub(p.g.sub(0.5).mul(opts.roughVar ?? 0.15)).clamp(0.05, 1.0);
 
         if (edgeGloss && m.specularIntensityNode) m.specularIntensityNode = m.specularIntensityNode.mul(mix(float(1), edgeGloss, cv));
+
+        if (opts.rows || opts.edge) {
+
+            const among = opts.rows ? cv.max(THREE.smoothstep(0.30, 0.62, texture(pack, uv()).level(4.5).b).mul(0.9)) : cv;
+            const left = mix(float(1), float(opts.sheen ?? 0.2), among);
+            if (m.specularIntensityNode && m.specularColorNode) {
+                m.specularIntensityNode = m.specularIntensityNode.mul(left);
+                m.specularColorNode = vec3(m.specularColorNode).div(left);
+            }
+            if (m.skin?.fuzz) m.skin.fuzz = m.skin.fuzz.mul(mix(float(1), float(opts.down ?? 0), among));
+        }
         if (m.roughnessNode) m.roughnessNode = mix(m.roughnessNode, rH, cv);
         else m.roughnessNode = mix(float(m.roughness ?? 0.5), rH, cv);
         if (m.skin) {

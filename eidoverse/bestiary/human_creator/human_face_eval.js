@@ -1,3 +1,4 @@
+import { cheekPull } from './human_express.js';
 export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true } = {}) {
     const THREE = globalThis.THREE;
     const em = vrm.expressionManager;
@@ -275,6 +276,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
             }
             for (const [nm, o, x, keepFold, pocket, useBlinkContact] of corr) {
                 let v = Math.min(1, Math.max(0, w[nm] || 0)), vm = v; if (held && nm.startsWith('mouthSmile')) vm = v *= 1 - held;
+                if (o && nm === 'jawOpen') vm = v = cheekPull(v, 0.5 * ((w.mouthSmileLeft || 0) + (w.mouthSmileRight || 0)));
 
                 const e = EYES[nm], a = e ? acc[e.upper] : null;
                 if(keepFold){
