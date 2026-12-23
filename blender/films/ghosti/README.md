@@ -42,7 +42,7 @@ python blender/films/ghosti/film/make.py film                   # everything tha
 python blender/films/ghosti/film/make.py cut                    # grading, sound, out/ghosti.mp4
 ```
 
-It needs what this edition needs (Blender 5.2, the VRM add-on, ffmpeg) and, for the tools outside Blender, `numpy opencv-python pillow scipy numba soundfile pedalboard`. Shots on the hill want 30 GB of memory. The pictures come out as in the film but not bit for bit: textures here are at most 2K (the bench top and the books' faces are larger), coordinates are rounded to 15-120 micrometres, the fog maps are half size.
+It needs what this edition needs (Blender 5.2, the VRM add-on, ffmpeg) and, for the tools outside Blender, `numpy opencv-python pillow scipy numba soundfile pedalboard`. Rendering a shot on the hill takes 20 to 30 GB of memory; `tea`, the heaviest, needs more than 30 (64 GB in the machine is comfortable). The pictures come out as in the film but not bit for bit: textures here are at most 2K (the bench top and the books' faces are larger), coordinates are rounded to 15-120 micrometres, the fog maps are half size.
 
 | in `film/` | what |
 | --- | --- |

@@ -1,7 +1,7 @@
 """make.py: the film from its parts, shot by shot. Run it from the root of the repository.
 
     python blender/films/ghosti/film/make.py shots                    what there is: name, frames, seconds, what happens
-    python blender/films/ghosti/film/make.py prepare letter plane     set, acting, snow and light put together -> out/scenes/<shot>.blend (no GPU; minutes a shot; a shot on the hill wants 30 GB of memory)
+    python blender/films/ghosti/film/make.py prepare letter plane     set, acting, snow and light put together -> out/scenes/<shot>.blend (no GPU; minutes a shot; rendering one on the hill takes 20 to 30 GB of memory, tea more)
     python blender/films/ghosti/film/make.py still letter 413 500     single pictures of a prepared shot -> looks/shots/
     python blender/films/ghosti/film/make.py render letter plane      all its pictures -> out/shots/<shot>/; those that exist are kept, so it goes on where it stopped
     python blender/films/ghosti/film/make.py film                     everything that is still missing, prepared and rendered
