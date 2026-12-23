@@ -74,6 +74,7 @@ import { bodyLevels } from './body_lod.js';
 import { trueMotionOf } from './true_motion.js';
 // WHAT FOLLOWS IN A CYBORG FORELEG: cords, leaf spring, muscles, sheet and kneecap from the pins' angles (a part's or a file's own record: extras.bestiary.follow)
 import { followersOf, mechForeleg } from './mech_foreleg.js';
+import { mechPersonLeg, personLegsOf } from './mech_person_leg.js';      // (and in the lower leg for people)
 
 // the display weights setDisplay drives (0..1 each; ringFlash: the rings' blue, 0 covered .. 1 exposed). remix.js's
 // mood recipes drive the same keys
@@ -1627,7 +1628,7 @@ async function mountCyborgParts(api, parts, opts, U) {
             // the part's own lighter levels, read by its own file's reader (the host's would take the numbers for its own lists)
             const lod = m.geometry.userData?.bestiary_levels?.length && opts.bodyLod !== false ? await bodyLevels(pg, { traverse: (f) => f(m) }, opts.bodyLod || {}) : null;
             if (lod) m.geometry.userData = { ...m.geometry.userData, bestiary_levels: undefined };
-            const follow = x.follow ? mechForeleg(m, x.follow) : null;
+            const follow = x.follow ? (x.follow.kind === 'person_leg' ? mechPersonLeg : mechForeleg)(m, x.follow) : null;
             if (follow) follows.push(follow);
             // HOW A STEP SOLVER HOLDS THIS LEG (x.ik: its own hand, soles and stops) takes the place of the limb's own in the chain's record, before the motion reads it
             const chainRec = (gltf.userData?.bestiary?.chains || []).find((c) => c.name === rec.name);
@@ -2667,7 +2668,7 @@ export async function create(opts = {}) {
         api.update = (t) => { inner(t); asm(t); };
     }
     // the followers of a leg that is part of this very file (one written into the creature, or the leg alone): after its motion too
-    const own_ = followersOf(gltf, group);
+    const own_ = gltf.userData?.bestiary?.follow?.kind === 'person_leg' ? personLegsOf(gltf, group) : followersOf(gltf, group);
     if (own_.length) {
         const inner = api.update;
         api.follow = own_;

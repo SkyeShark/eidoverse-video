@@ -16,7 +16,11 @@
 // any other base standing on leg chains -> 'limbed' over its support slots), its materials from its materials' extras keys.
 //
 // THE ROWS (the tuned numbers per known glb; comments as they stood in bestiary.js):
-//   octopus      body: the forge SPEC values the motion needs (species/octopus.py: arm radius at the crown and at the tip)
+//   octopus      body: the forge SPEC values the motion needs (species/octopus.py: arm radius at the crown and at the tip).
+//                THE DEFAULT IS HIS LIGHT VERSION (work/bestiary/realtime/octopus: the same animal on the same skeleton, sockets,
+//                uvs, materials and channels; 784 suckers of 13 to 28 triangles, two lighter levels by size (body_lod.js), a fifth of the
+//                texture memory; machine arms can be mounted on it as on their own host file); variant 'cinematic' is the glb he was made
+//                from, for a camera closer than a game's
 //   stag_beetle  (B11) BEETLE_PLAN §6.4-§6.6, B10's glb: one skinned mesh on the 104-joint skeleton, typed sockets, the hat and glasses
 //                seats; authored at x10, so `lifeScale` 0.1 is its real size (create({ size: 'hero' }) keeps the authored x10). Its
 //                materials by the extras key (beetle_cuticle.js), its motion the HEXAPOD gait (locomotion.js hexapodMotion): duty 0.65
@@ -29,10 +33,14 @@
 //   axolotl      (AX12) AXOLOTL_PLAN §9.3, §10, §11's AX12 row: AX11's glb at x4, lifeScale 0.25; body: the SPEC's numbers the motion
 //                reads; gait: species/axolotl_rig.py's WALK (0.08 TL/s, stride 0.18 TL, duty fore 0.36 and hind 0.51 after Gamel
 //                2024, the lateral sequence's phases, lift 2.2 / 2.6 life mm, sway 4 deg, jitter 0.03) and the runtime's own
-//                (accel, v_settle, pivot, hinge); swim: the SPEC's motion rows and AX13's ADPRESS (runtime/axolotl.js)
+//                (accel, v_settle, pivot, hinge); swim: the SPEC's motion rows and AX13's ADPRESS (runtime/axolotl.js).
+//                THE DEFAULT IS HIS LIGHT VERSION (work/bestiary/realtime/axolotl: the same animal on the same skeleton, rings,
+//                sockets, correctives, materials and channels; a quarter of the triangles, two lighter levels by size (body_lod.js), a
+//                seventh of the texture memory); variant 'cinematic' is the glb he was made from, for a camera closer than a game's
 export const SPECIES = {
-    octopus: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus', motion: 'radial',
-        body: { armR0: 0.026, armTipR: 0.0011 } },
+    octopus: { path: 'work/bestiary/realtime/octopus/out/octopus_light.glb', asset: 'octopus', motion: 'radial',
+        body: { armR0: 0.026, armTipR: 0.0011 },
+        variants: { cinematic: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus_cinematic' } } },
     stag_beetle: { path: 'work/bestiary/realtime/stag_beetle/out/stag_beetle_light.glb', asset: 'stag_beetle', motion: 'hexapod',
         materials: 'beetle', lifeScale: 0.1,
         gait: { duty: 0.65, stride: 0.17, fMin: 1.0, fMax: 3.0, lift: 0.024, center: { f: 0.65, h: 0.65 } },
@@ -46,8 +54,9 @@ export const SPECIES = {
             cyborg_crystal: { path: 'work/bestiary/beetle/variants/cyborg_crystal/cyborg_crystal_stag_beetle_rig.glb',
                 asset: 'stag_beetle_cyborg_crystal' },
         } },
-    axolotl: { path: 'work/bestiary/axolotl/ax11/axolotl.glb', asset: 'axolotl', motion: 'salamander',
+    axolotl: { path: 'work/bestiary/realtime/axolotl/out/axolotl_light.glb', asset: 'axolotl', motion: 'salamander',
         materials: 'axolotl', lifeScale: 0.25,
+        variants: { cinematic: { path: 'work/bestiary/axolotl/ax11/axolotl.glb', asset: 'axolotl_cinematic' } },
         body: { TL_mm: 241.6, k_mm: 0.004, s_hip: 0.465 },
         gait: { speed: 0.08, stride: 0.18, duty: [0.36, 0.51], phase: { hind_L: 0.0, fore_L: 0.25, hind_R: 0.5, fore_R: 0.75 },
             lift: [2.2, 2.6], yaw: 4.0, jitter: 0.03, accel: 0.12, v_settle: 1.0, pivot: 0.117,

@@ -7,16 +7,29 @@
 //
 // `screen` is where the level takes over: the body's bounding sphere over the picture's height. It goes back up at 1.12 times that size,
 // so an animal standing at the border does not flicker between two outlines. A shadow map keeps the level of the view that is drawn.
+//
+// A PRIMITIVE A LEVEL DOES WITHOUT says triangles: 0 there (its list holds one triangle of no size, for
+// loaders that do not know the key): it is hidden, no draw at all. ONE THAT ONLY THE FAR LEVELS HAVE (extras bestiary_far_only: his head, web
+// and arms in one draw with a small map set of their own) is not drawn near. Such a map knows nothing of a coat's layer on the skin (coat.js
+// coatSkinLayer) and shows the arm a machine has replaced (bestiary.js dropRanges hides that in the nearest level's list), so such an animal
+// keeps its nearest level while it wears a coat or a machine part, unless force() names another.
 const THREE = globalThis.THREE;
 const BACK = 1.12;
 
 export async function bodyLevels(gltf, group, opts = {}) {
     const meshes = [];
-    group.traverse((o) => { if (o.isMesh && o.geometry?.userData?.bestiary_levels?.length) meshes.push(o); });
+    let coated = false, machine = false;
+    group.traverse((o) => {
+        if (o.isMesh && o.geometry?.userData?.bestiary_levels?.length) meshes.push(o);
+        if (o.userData?.bestiaryCoat) coated = true;
+        if (o.userData?.cyborgPart) machine = true;
+    });
     if (!meshes.length) return null;
-    const ctl = { level: 0, screen: 0, drawn: 0, levels: 0, bias: opts.bias ?? 1.0, forced: opts.force ?? null,
-        force(l) { ctl.forced = l ?? null; } };
+    const own = (machine || coated) && meshes.some((o) => o.geometry.userData.bestiary_far_only) ? 0 : null;
     const parts = [];
+    const show = (q) => { if (q.hid) { q.o.visible = true; q.hid = false; } };
+    const ctl = { level: 0, screen: 0, drawn: 0, levels: 0, bias: opts.bias ?? 1.0, forced: opts.force ?? own,
+        force(l) { ctl.forced = l ?? own; parts.forEach(show); } };         // (called between two frames: whatever the level needs is in the next one's list)
     for (const o of meshes) {
         const g = o.geometry, L = g.userData.bestiary_levels;
         const lists = [g.index, ...(await Promise.all(L.map((l) => gltf.parser.getDependency('accessor', l.indices))))];
@@ -33,11 +46,11 @@ export async function bodyLevels(gltf, group, opts = {}) {
         const all = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(total);
         const at = [];
         let n = 0;
-        for (const a of lists) {
+        lists.forEach((a, i) => {
             all.set(a.array, n);
-            at.push([n, a.count]);
+            at.push([n, (i ? L[i - 1].triangles === 0 : g.userData.bestiary_far_only) ? 0 : a.count]);
             n += a.count;
-        }
+        });
         g.setIndex(new THREE.BufferAttribute(all, 1));
         g.setDrawRange(0, at[0][1]);
         if (!g.boundingSphere) g.computeBoundingSphere();
@@ -59,11 +72,18 @@ export async function bodyLevels(gltf, group, opts = {}) {
         let lv = 0;
         if (ctl.forced != null) lv = Math.max(0, Math.min(ctl.levels, ctl.forced | 0));
         else main.screen.forEach((x, i) => { if (ctl.screen < x * (ctl.level > i ? BACK : 1.0)) lv = i + 1; });
+        // (what is hidden when a frame's list is made is not in it: a level that needs a hidden part waits one frame until it is in, or an
+        // animal whose head changes its material with the level would stand there without it for that frame)
+        const back = parts.filter((q) => q.hid && q.at[Math.min(lv, q.at.length - 1)][1]);
+        if (back.length) return back.forEach(show);
         ctl.level = lv;
         ctl.drawn = 0;
         for (const q of parts) {
             const r = q.at[Math.min(lv, q.at.length - 1)];
             if (q.g.drawRange.start !== r[0] || q.g.drawRange.count !== r[1]) q.g.setDrawRange(r[0], r[1]);
+            // a part without triangles at this level is no draw at all; for a refracting one (the axolotl's glass droplets) the whole
+            // frame would else still be copied. Only what was hidden here is shown again here
+            if (!r[1] && q.o.visible) { q.o.visible = false; q.hid = true; } else if (r[1] && q.hid) { q.o.visible = true; q.hid = false; }
             ctl.drawn += r[1] / 3;
         }
     }

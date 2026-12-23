@@ -225,7 +225,12 @@ export function axolotlSkin(src, A, U, o = {}, geo = null, rx = null) {
     const dhu = hgt(pm.add(THREE.vec2(e, 0.0))).sub(hgt(pm.sub(THREE.vec2(e, 0.0)))).div(2.0 * e);
     const dhv = hgt(pm.add(THREE.vec2(0.0, e))).sub(hgt(pm.sub(THREE.vec2(0.0, e)))).div(2.0 * e);
     const fw = fwidth(pm);
-    const fade = float(1.0).sub(smoothstep(MICRO.fade[0], MICRO.fade[1], tmax(fw.x, fw.y)));
+    let fade = float(1.0).sub(smoothstep(MICRO.fade[0], MICRO.fade[1], tmax(fw.x, fw.y)));
+    // A LIGHT VERSION'S LIGHTER LEVELS wear a small map of their own in a corner of the page (the material's extras far_uv: [u0, v0,
+    // u1, v1]). A unit of uv is a longer way on the skin there, so its cells would be larger than glands; and where those levels are drawn the
+    // glands lie under a pixel. So no relief there, all of it in the roughness, as everywhere on him at that distance. No far_uv: as before
+    const far = src.userData?.far_uv;
+    if (far) fade = st.x.greaterThan(far[0]).and(st.y.greaterThan(far[1])).and(st.x.lessThan(far[2])).and(st.y.lessThan(far[3])).select(float(0.0), fade);
     const zoneW = masks.b.greaterThan(0.95).select(float(0.0),
         mix(float(1.0), float(MICRO.fin), masks.b.sub(0.2).div(0.4).clamp(0.0, 1.0)));
     const k = fade.mul(zoneW).mul(MICRO.strength);
