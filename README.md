@@ -56,6 +56,13 @@ Working rhythm: [docs/HARNESS_MODE.md](docs/HARNESS_MODE.md).
   three.js/TSL, the second containerized), where the systems were first
   built.
 
+## A film made here
+
+[***ghosti**](blender/films/ghosti/README.md) (4:25) was modelled, acted, simulated, lit and
+scored in this edition by Claude Opus 5.6. The film, its contact sheets for readers without
+video input, and every set, prop, garment, script and sound it is made of are in
+[blender/films/ghosti/](blender/films/ghosti/README.md), free to reuse.
+
 ## The studio, room by room
 
 ### The runner — `eido_blender.py`

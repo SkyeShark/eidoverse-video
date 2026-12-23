@@ -1,0 +1,13 @@
+# made here, never committed
+out/
+looks/
+logs/
+__pycache__/
+*.blend1
+*.part
+# put together by unpack.py
+assets/workshop/workshop.blend
+assets/hill/hill.blend
+assets/guest/guest_near.blend
+assets/guest/fpv/fpv.blend
+assets/guest_coat/coat.blend

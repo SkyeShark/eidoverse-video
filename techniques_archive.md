@@ -1106,3 +1106,18 @@ examples/unknown_force/.
   each set reads. Fetch with the repo's fetchers on first use and prune to the manifest (a set that finds an extra map
   may use it). Git-ignore the fetched folders. A library folder at the same depth as the film's keeps
   `../../../`-relative paths valid.
+
+## A film in EEVEE: what the finished pictures taught (*ghosti, Blender 5.2)
+
+- **Motion blur: several steps, never one.** With `eevee.motion_blur_steps = 1` the finished picture is smeared along its
+  vectors: torn edges, rings round fingertips. 4 to 8 steps sample the scene itself.
+- **Cuts and the shutter.** On the first picture after a cut set `render.motion_blur_position = 'START'`, on the last before
+  it `'END'`; centred, the open shutter sees the other shot's pose.
+- **A sun or moon with one very fine shadow map flickers** once the map overflows the shadow pool. A disc instead:
+  `use_shadow_jitter`, `shadow_jitter_overblur = 0`, `shadow_maximum_resolution = .008`, `eevee.shadow_ray_count = 2`.
+- **Steam, breath and powder snow only add light:** Transparent plus Emission, the emission scaled by thickness.
+- **Fog you can stand in, without a volume:** march it once for a camera's window at 48 distances into an atlas, and let each
+  far surface look up its own direction and distance (`blender/films/ghosti/assets/hill_air/`).
+- **Heavy `.blend` files in git:** round coordinates to a power of two well under a pixel, then give each big array its own
+  `.xz` stream with a delta filter as long as its stride. Joined streams are one valid `.xz`; a 1 GB scene came to 87 MB
+  where Blender's own compression gave 233.

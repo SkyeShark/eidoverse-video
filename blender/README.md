@@ -26,6 +26,7 @@ blender/
     harness/                    the runner, the audits, the asset loaders (the pipeline family)
     characters/ course/ fabrication/ flora/ fx/ look/ materials/ media/ placement/
     props/ sdf/ sets/ sky/ terrain/ trees/ weather/ xr/     one subpackage per family (18 with harness/)
+  films/ghosti/                 a whole film with its sets, props, acting, sound and tools (films/ghosti/README.md)
   tests/<family>/               each family's headless tests; renders land in out/ (git-ignored)
   tests/run_all.py              every family's tests in one run, PASS / FAIL per test
 eidoverse/                      the WebGPU engine (the port's reference) and the shared assets

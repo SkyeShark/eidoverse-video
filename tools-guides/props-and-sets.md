@@ -24,6 +24,13 @@ The set of the WAKE ANOTHER ONE music video is native to this edition as
 well: an automated factory hall whose machines run on keyed controls ([the
 hall](#the-wake-another-one-hall)).
 
+The film [*ghosti](../blender/films/ghosti/README.md) keeps its things with it,
+as `.blend` files with small Python modules beside them: a joiner's workshop at
+night, a bench for two with real joints, hand tools and shavings, a snowed-on
+hill and valley, octahedral impostor woods, marched fog and clouds, snow that
+settles and is shaken off, a tea set, a robin, a figure in knitwear and a sewn
+coat, a handkerchief ghost.
+
 | Piece | Blender module | Section | WebGPU source | Assets (shared) |
 | --- | --- | --- | --- | --- |
 | The funeral: a bridge in fog, a warehouse vigil | `eidoblend.sets.daisy.funeral`, `.bridge` | [the funeral](#the-funeral), [the bridge](#the-bridge-in-fog) | [`sets/funeral.js`](../eidoverse/sets/funeral.js), [`funeral/bridge.js`](../eidoverse/sets/funeral/bridge.js) | [`sets/funeral/`](../eidoverse/assets/sets/funeral/README.md), `models/funeral_*.glb` |
