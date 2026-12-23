@@ -4,6 +4,9 @@
 # Tier 1 — asset fetchers (fetch_hdri.py / fetch_texture.py on the host):
 requests
 #
+# Tier 1b: binding a PDF as a book (openPdf, eidoverse/book_pdf.py):
+# pymupdf
+#
 # Tier 2 — TTS narration + lipsync chain (or run these in the container
 # via `eido.py shell` and skip installing them locally):
 # edge-tts

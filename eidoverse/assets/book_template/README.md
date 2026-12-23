@@ -23,7 +23,8 @@ const book = await globalThis.makeBookFromSpec({
 No cover art at all works too: `cover: { title: 'Moby-Dick', color: '#23323f',
 finish: 'leather' }` stamps the name on front and spine.
 
-A book holds up to 1,000 pages. `book.maxPage` is the last opening one can turn
+Leave `size` out and the book is as large as the PDF's own paper. A book holds up
+to 1,000 pages. `book.maxPage` is the last opening one can turn
 to; a longer document isn't fully reachable. `pdfPageHeight` (1200 px unless you
 say otherwise) sets how sharply the pages are drawn.
 
@@ -64,8 +65,11 @@ book.riffle(t, { start: 5, secondsPerPage: 1.2 }); // or turns timed by the film
 `cover: { wrap: ASSETS.wrap }` takes the whole cover as one picture instead: back,
 spine and front as printed flat, the spine as wide as it is round the book.
 
-[The book guide](../../../tools-guides/books.md) has the rest: finishes and metal
-leaf, turning many pages at once, having pages ready before a shot.
+No art yet? Every slot also takes a function that draws it, and a cover can carry
+raised patterns and whole 3D models.
+
+[The book guide](../../../tools-guides/books.md) has the rest: covers of your own,
+finishes and metal leaf, looking into a PDF, turning many pages at once, having pages ready before a shot.
 
 ## Looking a new book over
 

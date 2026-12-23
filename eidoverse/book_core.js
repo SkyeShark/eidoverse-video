@@ -2130,13 +2130,13 @@
     }
     /** One covering material over the case's own coordinates (attributes `cloth`: metres along it; `tangent`; `plain`: 0 where the picture lies, 1 turned in, 2
      *  a board's very edge). map: the cover's picture over the whole wrap (composeWrapTexture's: its alpha is metal leaf), or none: plain `color`, as on
-     *  its rims. orm, relief: an authored wrap's own occlusion/roughness/metal and slope maps. finish: 'cloth' | 'leather' | 'paper'. seed: any number;
+     *  its rims. orm, relief: an authored wrap's own occlusion/roughness/metal and slope maps; `raised`: the relief is only what stands up from the cloth. finish: 'cloth' | 'leather' | 'paper'. seed: any number;
      *  no two books are dyed and rubbed alike. */
-    function coverMaterial(THREE, T, { map = null, color = '#8a1420', finish = 'cloth', orm = null, relief = null, imageUp = 1, seed = 0 } = {}) {
-        const m = new THREE.MeshStandardNodeMaterial(), woven = finish === 'cloth', board = finish === 'paper', foil = !!map?.userData.leaf, painted = !!relief || !!map?.userData.painted;
+    function coverMaterial(THREE, T, { map = null, color = '#8a1420', finish = 'cloth', orm = null, relief = null, raised = false, imageUp = 1, seed = 0 } = {}) {
+        const m = new THREE.MeshStandardNodeMaterial(), woven = finish === 'cloth', board = finish === 'paper', foil = !!map?.userData.leaf, authored = !!relief && !raised, painted = authored || !!map?.userData.painted;
         const off = (k) => { const v = Math.sin((seed + 1) * k) * 43758.5453; return v - Math.floor(v); };
         m.userData.trims = true; m.userData.book = { map, orm, relief, cloth: new THREE.Color(color), seed: new THREE.Vector2(off(12.9898), off(78.233)), span: new THREE.Vector4(9, 9, 9, 9) };      // (span: the rig says how large the case is)
-        const look = kindOf(['cover', finish, !!map, foil, painted, !!orm, !!relief, imageUp].join(), () => {
+        const look = kindOf(['cover', finish, !!map, foil, painted, !!orm, !!relief, raised, imageUp].join(), () => {
             const uv = T.uv(), at = T.attribute('cloth', 'vec2'), where = T.varying(T.attribute('plain', 'float')), seeds = ownValue(T, 'seed', 'vec2'), span = ownValue(T, 'span', 'vec4');
             const big = T.texture(clouds(THREE), at.div(0.23).add(seeds)).r.toVar(), small = T.texture(clouds(THREE), at.div(0.051).add(seeds.yx)).g.toVar(), uneven = big.sub(0.5).toVar();
             // the threads wander a little, or the weave would be a grid
@@ -2187,15 +2187,15 @@
             const gloss = T.float(0.22).add(high.oneMinus().mul(0.16)).add(crinkle.b.oneMinus().mul(0.30)).add(small.mul(0.12)).add(uneven.mul(0.10)), roughness = T.mix(ormAt ? T.mix(ormAt.g, matt, T.max(rim, 0.35)) : matt, gloss, leaf).clamp(0.12, 1);
 
             // ITS RELIEF
-            let slope = weave.xy.mul(2).sub(1).mul(board ? 0.8 : relief ? 0.45 : painted ? T.mix(0.55, 1, leafAll) : 1).mul(leaf.mul(woven ? -0.84 : -0.55).add(1)).mul(T.float(1).sub(ring.mul(0.6)));
+            let slope = weave.xy.mul(2).sub(1).mul(board ? 0.8 : authored ? 0.45 : painted ? T.mix(0.55, 1, leafAll) : 1).mul(leaf.mul(woven ? -0.84 : -0.55).add(1)).mul(T.float(1).sub(ring.mul(0.6)));
             if (woven && !painted) {                      // a thick thread stands up
                 const d = 1 / 1024, u = at.add(wander.mul(0.6)).div(TONE).add(seeds), t = (x, y) => T.texture(clothTone(THREE), u.add(T.vec2(x, y))).r;
                 slope = slope.add(T.vec2(t(-d, 0).sub(t(d, 0)), t(0, -d).sub(t(0, d))).mul(1.2).mul(T.float(1).sub(leaf.mul(0.7))));
             }
             if (relief) slope = slope.add(ownTexture(T, 'relief', uv).xy.mul(2).sub(1).mul(T.vec2(1, imageUp)).mul(printed));
             if (threads) slope = slope.add(threads.mul(0.95));
-            if (foil || ormAt) slope = slope.add(crinkle.xy.mul(2).sub(1).mul(leaf).mul(relief ? 0.6 : 2.1));
-            slope = slope.add(press.mul(relief ? 0.22 : 0.42));
+            if (foil || ormAt) slope = slope.add(crinkle.xy.mul(2).sub(1).mul(leaf).mul(authored ? 0.6 : 2.1));
+            slope = slope.add(press.mul(authored ? 0.22 : 0.42));
             // leaf on a cover is no mirror: some of it scatters, so that it reads as metal under a dark sky too
             return { color: T.vec4(T.mix(skin, metal, leaf), 1), roughness, metal: leaf.mul(0.62), normal: T.normalize(T.tangentView.mul(slope.x).add(T.bitangentView.mul(slope.y)).add(T.normalView)) };
         });

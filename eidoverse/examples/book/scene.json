@@ -1,0 +1,9 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "duration": 13.0,
+  "script": "eidoverse/examples/book/scene.js",
+  "outputVideo": "work/example_book_raven.mp4",
+  "assets": { "raven": "eidoverse/examples/book/raven.pdf" }
+}

@@ -45,6 +45,9 @@ to distinguish missing scene APIs from internal implementation functions.
 | [eidoverse/audit_core_test.mjs](../eidoverse/audit_core_test.mjs) | Test suite | [development](../tools-guides/development.md) |
 | [eidoverse/book.js](../eidoverse/book.js) | Injected scene API | [books](../tools-guides/books.md) |
 | [eidoverse/book_core.js](../eidoverse/book_core.js) | System support; see guide for entry point | [books](../tools-guides/books.md) |
+| [eidoverse/book_pdf.py](../eidoverse/book_pdf.py) | CLI: what a PDF holds (pages, size, chapters, words, a sheet of its pages), and the reader behind `openPdf()` | [books](../tools-guides/books.md) |
+| [eidoverse/examples/book/scene.js](../eidoverse/examples/book/scene.js) | Scene example: a PDF bound in a cover with models of its own; `raven_pdf.py` sets its PDF | [books](../tools-guides/books.md) |
+| [eidoverse/examples/book/janus.js](../eidoverse/examples/book/janus.js) | Scene example: "simulacra and simulators" by janus, all 351 pages in its printed cover | [books](../tools-guides/books.md) |
 | [eidoverse/camera_safety.js](../eidoverse/camera_safety.js) | Injected scene API | [camera-lighting](../tools-guides/camera-lighting.md) |
 | [eidoverse/character_controller.js](../eidoverse/character_controller.js) | Injected scene API | [characters](../tools-guides/characters.md) |
 | [eidoverse/claudesona_face.js](../eidoverse/claudesona_face.js) | Dynamic ESM scene API | [characters](../tools-guides/characters.md) |

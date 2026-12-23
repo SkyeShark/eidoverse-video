@@ -1,0 +1,16 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "duration": 13.0,
+  "script": "eidoverse/examples/book/janus.js",
+  "outputVideo": "work/example_book_janus.mp4",
+  "assets": {
+    "pdf": "eidoverse/assets/book_janus/simulacraAndSimulators.pdf",
+    "wrap": "eidoverse/assets/book_janus/wrap_basecolor.jpg",
+    "wrap_normal": "eidoverse/assets/book_janus/wrap_normal.png",
+    "wrap_orm": "eidoverse/assets/book_janus/wrap_orm.png",
+    "lining": "eidoverse/assets/book_janus/lining.jpg",
+    "edges": "eidoverse/assets/book_janus/page_edges.jpg"
+  }
+}
