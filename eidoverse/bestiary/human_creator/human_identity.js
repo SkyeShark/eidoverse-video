@@ -190,6 +190,7 @@ function hats(P) {
 import { EXPRESS_NAMES, fitExpressions, carryHairs } from './human_express.js';
 import { buildOf } from './human_build.js';
 import { fitSpeechTongue, fitSpeechLining, freeSpeechLining } from './human_speech.js';
+import { mixOf, bodyMix, joinMix, mixWeights, hipShare, surveyOf, larynxMove, larynxOf, both, blend, other, MIX_SLOTS } from './human_mix.js';
 export class BodyBasis {
     constructor(json, bytes) {
         const J = this.J = json;
@@ -252,7 +253,7 @@ export class BodyBasis {
                 let v = r.share;
                 for (let i = 0; i < r.f.length; i++) v *= H[r.f[i][0]][r.f[i][1]];
                 w[k] = v;
-            } else w[k] = Math.max(0.0, r.sign * (reg[r.regional] ?? 0.0));
+            } else w[k] = r.sign === 0 ? (reg[r.regional] ?? 0.0) : Math.max(0.0, r.sign * (reg[r.regional] ?? 0.0));
         }
         return w;
     }
@@ -304,7 +305,7 @@ export class BodyBasis {
         }
         const g = this.ground(c);
         for (let i = 1; i < n3; i += 3) mov[i] -= g;
-        if (this.sex === 'M') this.straightThigh(mov);
+        const line = this.sex === 'M' ? 1 - hipShare(regional) : hipShare(regional); if (line > 0) this.straightThigh(mov, line);
         const nj = this.nj, joints = out?.joints || new Float64Array(3 * nj), jd = this.jointDelta;
         joints.fill(0);
         const head = [0, 0, 0];
@@ -320,7 +321,7 @@ export class BodyBasis {
         return { moving: mov, joints, head, ground: g, coeffs: c, active, stature: this.statureBase + head[1] };
     }
 
-    straightThigh(mov) {
+    straightThigh(mov, share = 1) {
         const B = this.volBase;
         if (!this._thigh) {
             const yc = this.probeBase[3 * this.named.measures.crotch.p + 1], j = (n) => { const i = this.names.indexOf(n); return [0, 1, 2].map((k) => this.baseJoints[3 * i + k]); }, hip = j('thigh_L'), knee = j('calf_L');
@@ -335,7 +336,7 @@ export class BodyBasis {
             this._thigh = { ids, w, over, out, reach: 0.15 * lean };
         }
         const T = this._thigh, far = (set, side) => { let m = 0; for (const v of set) { const x = side * (B[3 * v] + mov[3 * v]); if (x > m) m = x; } return m; };
-        const back = [1, -1].map((s) => Math.min(0.024, Math.max(0, far(T.out, s) - far(T.over, s) - T.reach - 0.002)));
+        const back = [1, -1].map((s) => Math.min(0.024, Math.max(0, share * (far(T.out, s) - far(T.over, s) - T.reach - 0.002))));
         for (let i = 0; i < T.ids.length; i++) { const v = T.ids[i], left = B[3 * v] > 0; mov[3 * v] -= (left ? back[0] : -back[1]) * T.w[i]; }
         this.lastThigh = back;
     }
@@ -388,6 +389,7 @@ export class BodyBasis {
         P.muscle = interpGrid(mt.adiposity_nodes, mt.muscle_nodes, mt.muscle, a, muscle);
         const regional = {};
         for (const [name, tab] of Object.entries(cal.regional_tables || {})) regional[name] = interpGrid(Sn, Bn, tab, Stab, bmiL);
+        if (this.extra) this.extra(regional, bmi);
         P.height = this.solveHeight(P, S / 1000.0, regional);
         const kg = bmi * (S / 1000.0) ** 2;
         const vrm = interpGrid(mt.adiposity_nodes, mt.muscle_nodes, mt.volume_ratio, a, muscle);
@@ -446,20 +448,38 @@ export class BodyBasis {
         return s.tape + (s.tape_table ? interpGrid(cal.stature_nodes_mm, cal.bmi_nodes, s.tape_table, S, bmiL) : 0.0);
     }
 
-    now(P, regional, S, bmi, bmiL = null) {
+    lineOf(k, mix = this.mix) {
+        const s = this.named.sliders[k];
+        return (mix && surveyOf(this.sex, k, mix)) || { ...s.survey, lo: s.lo, hi: s.hi };
+    }
+
+    now(P, regional, S, bmi, bmiL = null, mix = null) {
         const N = this.named, m = this.cheap(this.coeffs(P, regional)), out = {};
         for (const k of N.order) {
-            const s = N.sliders[k], sv = s.survey, mean = sv.a + sv.b * S + sv.c * bmi, v = m[s.measure] + this.tapeOf(s, S, bmiL ?? bmi);
-            out[k] = { cm: v / 10.0, pct: interp1(v - mean, sv.q, N.pcts), mean_cm: mean / 10.0, lo_cm: (mean + s.lo) / 10.0,
-                hi_cm: (mean + s.hi) / 10.0 };
+            const s = N.sliders[k], sv = this.lineOf(k, mix), mean = sv.a + sv.b * S + sv.c * bmi, v = m[s.measure] + this.tapeOf(s, S, bmiL ?? bmi);
+            out[k] = { cm: v / 10.0, pct: interp1(v - mean, sv.q, N.pcts), mean_cm: mean / 10.0, lo_cm: (mean + sv.lo) / 10.0,
+                hi_cm: (mean + sv.hi) / 10.0 };
         }
         return out;
     }
+
     paramsFromSliders(sl = {}) {
+        const { mix = null, ...own } = sl;
+        this.mix = mix; this.extra = null;
+        try { return this.solveSliders(own); } finally { this.mix = null; this.extra = null; }
+    }
+    solveSliders(sl) {
         const N = this.named, base = {}, named = {}, dask = {}, dset = {}, drep = {};
         const { seed: buildSeed = null, ...asked } = sl;
         const build = N && buildSeed != null && Number.isFinite(+buildSeed) ? buildOf(+buildSeed, this.sex) : null;
         if (build && this.sex === 'F' && asked.cup == null && this.J.params.cup) { const r = this.J.params.cup.range; asked.cup = Math.min(r[1], Math.max(r[0], build.cup)); }
+        const mix = this.mix;
+        if (mix && this.J.params.cup && sl.cup == null) asked.cup = (asked.cup ?? this.defaults.cup) * (1 - mix.chest);
+        if (this.mixNodes) {
+            const soft = this.J.params.cup ? (mix || sl.cup != null ? asked.cup ?? this.defaults.cup : null) : sl.cup != null ? clampN(+sl.cup, 0, 1) : mix ? mix.chest * (build ? build.cup : 0.6) : 0;
+            if (!this.J.params.cup) delete asked.cup;
+            this.extra = mixWeights(this, mix, soft);
+        }
         for (const [k, v] of Object.entries(asked)) {
             if (N && k in N.sliders) { if (v != null) named[k] = +v; }
             else if (N && N.direct && k in N.direct) { if (v != null) dask[k] = +v; }
@@ -467,7 +487,14 @@ export class BodyBasis {
         }
         let { P, regional, info } = this.mapFromSliders(base);
 
-        if (build) for (const [k, z] of Object.entries(build)) if (!(k in named) && N.sliders[k]) { const sv = N.sliders[k].survey; named[k] = (sv.a + sv.b * info.stature_mm + sv.c * info.bmi + z * sv.sd) / 10; }
+        if (build) for (const [k, z] of Object.entries(build)) if (!(k in named) && N.sliders[k]) { const sv = this.lineOf(k); named[k] = (sv.a + sv.b * info.stature_mm + sv.c * info.bmi + z * sv.sd) / 10; }
+
+        if (mix && mix.neck > 0 && !('neck_girth_cm' in named)) {
+            const was = this.extra; this.extra = null;
+            const q = this.mapFromSliders(base); this.extra = was;
+            const s = N.sliders.neck_girth_cm, a = s.survey, b = surveyOf(this.sex, 'neck_girth_cm', { neck: 1 }), at = (l) => l.a + l.b * info.stature_mm + l.c * info.bmi;
+            named.neck_girth_cm = (this.cheap(this.coeffs(q.P, q.regional)).neck_girth + this.tapeOf(s, info.stature_mm, info.bmi_lookup) + mix.neck * (at(b) - at(a))) / 10;
+        }
         if (!Object.keys(named).length && !Object.keys(dask).length) return { P, regional, info };
         const so = N.solver, S = +info.stature_mm, bmi = +info.bmi, bl0 = +info.bmi_lookup;
         let bl = bl0;
@@ -482,8 +509,8 @@ export class BodyBasis {
             const b0 = +(regional[d.regional] ?? this.regionalDefaults[d.regional] ?? 0.0), g = d.guard;
             let t = 1.0;
             if (g && !(g.slider in named) && v !== 0.0) {
-                const s = N.sliders[g.slider], sv = s.survey, mean = sv.a + sv.b * S + sv.c * bmi, tp = this.tapeOf(s, S, bl0);
-                const lo = mean + s.lo - tp, hi = mean + s.hi - tp, g0 = m0[g.measure];
+                const s = N.sliders[g.slider], sv = this.lineOf(g.slider), mean = sv.a + sv.b * S + sv.c * bmi, tp = this.tapeOf(s, S, bl0);
+                const lo = mean + sv.lo - tp, hi = mean + sv.hi - tp, g0 = m0[g.measure];
                 const g1 = this.cheap(this.coeffs(P, { ...regional, [d.regional]: b0 + v }))[g.measure];
                 const bound = g1 > hi ? hi : (g1 < lo ? lo : null);
                 if (bound !== null) {
@@ -499,8 +526,8 @@ export class BodyBasis {
         const cons = [], rep = {};
         for (const k of N.order) {
             if (!(k in named)) continue;
-            const s = N.sliders[k], sv = s.survey, mean = sv.a + sv.b * S + sv.c * bmi;
-            const lo = mean + s.lo, hi = mean + s.hi, asked = 10.0 * named[k];
+            const s = N.sliders[k], sv = this.lineOf(k), mean = sv.a + sv.b * S + sv.c * bmi;
+            const lo = mean + sv.lo, hi = mean + sv.hi, asked = 10.0 * named[k];
             const val = Math.min(Math.max(asked, lo), hi);
 
             cons.push([s.measure, val, s.driver, k]);
@@ -597,6 +624,146 @@ export class BodyBasis {
         return { P: P2, regional: r2, info: { ...info, named: rep, mass_ratio: ratio, named_iters: iters, bmi_scale: scale, bmi_lookup: bl,
             residual_mm: Math.max(...f.map(Math.abs)), constraints: cons.map((c) => [c[0], c[2]]),
             saturated: cons.filter((c, i) => off[i]).map((c) => c[0]), direct: drep, kg_body: info.kg_body * ratio } };
+    }
+}
+
+const SHEET = { NT: 300, DY: 0.003, ZC: 0.02 };
+
+function sheetOf(X, I, trunk, y0, y1) {
+    const NT = SHEET.NT, NY = Math.max(2, Math.ceil((y1 - y0) / SHEET.DY)), R = new Float32Array(NT * NY), K = NT / (2 * Math.PI), at = (v) => { const x = X[3 * v], z = X[3 * v + 2] - SHEET.ZC; return [Math.atan2(x, z) * K, (X[3 * v + 1] - y0) / SHEET.DY, Math.hypot(x, z)]; };
+    for (let t = 0; t < I.length; t += 3) {
+        const a = I[t], b = I[t + 1], c = I[t + 2];
+        if (!trunk[a] || !trunk[b] || !trunk[c]) continue;
+        const ya = X[3 * a + 1], yb = X[3 * b + 1], yc = X[3 * c + 1];
+        if ((ya < y0 && yb < y0 && yc < y0) || (ya > y1 && yb > y1 && yc > y1)) continue;
+        const A = at(a), B = at(b), C = at(c);
+        for (const Q of [B, C]) { if (Q[0] - A[0] > NT / 2) Q[0] -= NT; else if (Q[0] - A[0] < -NT / 2) Q[0] += NT; }
+        const d = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+        if (Math.abs(d) < 1e-9) continue;
+        const v0 = Math.max(0, Math.ceil(Math.min(A[1], B[1], C[1]) - 1e-6)), v1 = Math.min(NY - 1, Math.floor(Math.max(A[1], B[1], C[1]) + 1e-6)), u0 = Math.ceil(Math.min(A[0], B[0], C[0]) - 1e-6), u1 = Math.floor(Math.max(A[0], B[0], C[0]) + 1e-6);
+        for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
+            const p = ((u - A[0]) * (C[1] - A[1]) - (v - A[1]) * (C[0] - A[0])) / d, q = ((B[0] - A[0]) * (v - A[1]) - (B[1] - A[1]) * (u - A[0])) / d;
+            if (p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue;
+            const r = A[2] + p * (B[2] - A[2]) + q * (C[2] - A[2]), k = v * NT + ((u % NT) + NT) % NT;
+            if (r > R[k]) R[k] = r;
+        }
+    }
+    return { R, NT, NY, y0, K };
+}
+
+function softSheet(S, round, up) {
+    const { NT, NY } = S, blur = (src, cov, sd, across) => {
+        const h = Math.ceil(3 * sd), k = Array.from({ length: 2 * h + 1 }, (_, i) => Math.exp(-0.5 * ((i - h) / sd) ** 2)), out = new Float32Array(NT * NY), oc = new Float32Array(NT * NY);
+        for (let v = 0; v < NY; v++) for (let u = 0; u < NT; u++) {
+            let a = 0, w = 0;
+            for (let i = -h; i <= h; i++) {
+                const y = across ? v : v + i; if (y < 0 || y >= NY) continue;
+                const q = y * NT + (across ? (u + i + NT) % NT : u), c = cov[q] * k[i + h];
+                if (c > 0) { a += c * src[q]; w += c; }
+            }
+            const o = v * NT + u;
+            out[o] = w > 0 ? a / w : 0; oc[o] = cov[o];
+        }
+        return [out, oc];
+    };
+    let R = S.R, c = Float32Array.from(S.R, (r) => (r > 0 ? 1 : 0));
+    if (round > 0) [R, c] = blur(R, c, round / (0.14 * 2 * Math.PI / NT), true);
+    if (up > 0) [R, c] = blur(R, c, up / SHEET.DY, false);
+    return { ...S, R };
+}
+
+const spline3 = (f) => [(1 - f) ** 3 / 6, (3 * f ** 3 - 6 * f * f + 4) / 6, (-3 * f ** 3 + 3 * f * f + 3 * f + 1) / 6, f ** 3 / 6];
+function readSheet(S, th, y) {
+    const { NT, NY } = S, u = th * S.K, v = Math.min(NY - 2.001, Math.max(1, (y - S.y0) / SHEET.DY)), u0 = Math.floor(u), v0 = Math.floor(v), a = spline3(u - u0), b = spline3(v - v0);
+    let r = 0, w = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = S.R[(v0 - 1 + j) * NT + (((u0 - 1 + i) % NT) + NT) % NT], c = a[i] * b[j]; if (x > 0) { r += c * x; w += c; } }
+    return w > 0 ? r / w : 0;
+}
+
+function chestPlan(B, I, X0, arm) {
+    const S = lidStep, W = B.weld, nb = B.J.meshes[0].count, first = new Map(), all = new Map();
+    for (let v = 0; v < nb; v++) { const w = W[v]; if (!first.has(w)) first.set(w, v); (all.get(w) || all.set(w, []).get(w)).push(v); }
+
+    const field = (v) => { const x = Math.abs(X0[3 * v]), y = X0[3 * v + 1], z = X0[3 * v + 2], round = Math.atan2(x, z - SHEET.ZC); return arm[v] > 0.12 ? 0 : S(1.015, 1.06, y) * (1 - S(1.225, 1.268, y)) * S(-0.035, 0.02, z) * (1 - S(1.75, 2.1, round)) * (1 - S(0.03, 0.12, arm[v])); };
+    const inside = [], no = new Map(), k = [];
+    for (const [w, v] of first) { const f = field(v); if (f > 0) { no.set(w, inside.length); inside.push(w); k.push(f); } }
+
+    const side = new Map();
+    for (let t = 0; t < I.length; t += 3) for (const [p, q, r] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+        const a = I[t + p], b = I[t + q], c = I[t + r], wa = W[a], wb = W[b];
+        if (!no.has(wa) && !no.has(wb)) continue;
+        const u = [0, 1, 2].map((i) => X0[3 * a + i] - X0[3 * c + i]), v = [0, 1, 2].map((i) => X0[3 * b + i] - X0[3 * c + i]), dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], cr = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+        const key = wa < wb ? `${wa},${wb}` : `${wb},${wa}`; side.set(key, (side.get(key) || 0) + 0.5 * dot / Math.max(cr, 1e-12));
+    }
+    const rows = inside.map(() => []), rim = new Map();
+    for (const [key, c] of side) { const [a, b] = key.split(',').map(Number), w = Math.min(4, Math.max(0.1, c)); for (const [p, q] of [[a, b], [b, a]]) { const i = no.get(p); if (i === undefined) continue; const j = no.get(q); if (j !== undefined) rows[i].push(j, w); else { if (!rim.has(q)) rim.set(q, rim.size); rows[i].push(-1 - rim.get(q), w); } } }
+
+    const tris = [];
+    for (let t = 0; t < I.length; t += 3) {
+        const e = [0, 1, 2].map((q) => { const w = W[I[t + q]], i = no.get(w); return i !== undefined ? i : rim.has(w) ? -1 - rim.get(w) : null; });
+        if (e.some((x) => x === null) || e.every((x) => x < 0)) continue;
+        const [a, b, c] = [I[t], I[t + 1], I[t + 2]], u = [0, 1, 2].map((i) => X0[3 * b + i] - X0[3 * a + i]), v = [0, 1, 2].map((i) => X0[3 * c + i] - X0[3 * a + i]);
+        tris.push([...e, 0.5 * Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])]);
+    }
+    return { tris, inside: inside.map((w) => first.get(w)), rim: [...rim.keys()].map((w) => first.get(w)), twins: inside.map((w) => all.get(w)), rows: rows.map((r) => Float64Array.from(r)), k: Float64Array.from(k) };
+}
+function evenChest(B, mov, I, arm, share) {
+    const V = B.volBase, nb = B.J.meshes[0].count, P = B._chest || (B._chest = chestPlan(B, I, V, arm)), X = new Float64Array(3 * nb), trunk = B._trunk || (B._trunk = Uint8Array.from({ length: nb }, (_, v) => (arm[v] < 0.5 ? 1 : 0)));
+    let y0 = 9, y1 = 0;
+    for (let i = 0; i < 3 * nb; i++) X[i] = V[i] + mov[i];
+    for (const v of P.inside) { const y = X[3 * v + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const S = softSheet(sheetOf(X, I, trunk, y0 - 0.03, y1 + 0.03), 0.007, 0.007), n = P.inside.length, th = (v) => Math.atan2(X[3 * v], X[3 * v + 2] - SHEET.ZC), R0 = 0.14;
+
+    const val = [(v) => th(v) * R0, (v) => X[3 * v + 1]], G = val.map((f) => Float64Array.from(P.rim, f)), U = val.map((f) => Float64Array.from(P.inside, f)), W = P.rows.map((r) => Float64Array.from(r)), D = new Float64Array(n);
+    const solve = (c) => {
+        const x = U[c], g = G[c], b = new Float64Array(n), mul = (p, o) => { for (let i = 0; i < n; i++) { const r = W[i]; let s = D[i] * p[i]; for (let q = 0; q < r.length; q += 2) if (r[q] >= 0) s -= r[q + 1] * p[r[q]]; o[i] = s; } };
+        for (let i = 0; i < n; i++) { const r = W[i]; for (let q = 0; q < r.length; q += 2) if (r[q] < 0) b[i] += r[q + 1] * g[-1 - r[q]]; }
+        const r = new Float64Array(n), z = new Float64Array(n), p = new Float64Array(n), q = new Float64Array(n); mul(x, q); let rz = 0;
+        for (let i = 0; i < n; i++) { r[i] = b[i] - q[i]; z[i] = r[i] / D[i]; p[i] = z[i]; rz += r[i] * z[i]; }
+        for (let it = 0; it < 300 && rz > 1e-11; it++) { mul(p, q); let pq = 0; for (let i = 0; i < n; i++) pq += p[i] * q[i]; const a = rz / pq; let nx = 0; for (let i = 0; i < n; i++) { x[i] += a * p[i]; r[i] -= a * q[i]; z[i] = r[i] / D[i]; nx += r[i] * z[i]; } const be = nx / rz; rz = nx; for (let i = 0; i < n; i++) p[i] = z[i] + be * p[i]; }
+    };
+
+    const crowd = new Float64Array(n), size = new Float64Array(n), at = (i, c) => (i >= 0 ? U[c][i] : G[c][-1 - i]);
+    for (const again of [false, true]) {
+        if (again) {
+            for (const [a, b, c, A] of P.tris) { const q = 0.5 * Math.abs((at(b, 0) - at(a, 0)) * (at(c, 1) - at(a, 1)) - (at(b, 1) - at(a, 1)) * (at(c, 0) - at(a, 0))); for (const i of [a, b, c]) if (i >= 0) { crowd[i] += A; size[i] += q; } }
+            for (let i = 0; i < n; i++) crowd[i] = Math.sqrt(crowd[i] / Math.max(size[i], 1e-3 * crowd[i]));
+            for (let i = 0; i < n; i++) { const r = W[i]; for (let q = 0; q < r.length; q += 2) r[q + 1] /= Math.sqrt(crowd[i] * (r[q] >= 0 ? crowd[r[q]] : 1)); }
+        }
+        for (let i = 0; i < n; i++) { let d = 0; const r = W[i]; for (let q = 0; q < r.length; q += 2) d += r[q + 1]; D[i] = d; }
+        solve(0); solve(1);
+    }
+
+    const N = new Float32Array(3 * n), HT = 1 / S.K, HY = SHEET.DY;
+    for (let i = 0; i < n; i++) {
+        const v = P.inside[i], k = P.k[i] * share, t0 = th(v), y0v = X[3 * v + 1], r0 = Math.hypot(X[3 * v], X[3 * v + 2] - SHEET.ZC), t = t0 + k * (U[0][i] / R0 - t0), y = y0v + k * (U[1][i] - y0v), here = readSheet(S, t0, y0v), there = readSheet(S, t, y);
+        if (!(here > 0) || !(there > 0)) continue;
+        const r = there + (1 - k) * (r0 - here), to = [Math.sin(t) * r, y, Math.cos(t) * r + SHEET.ZC];
+        for (const w of P.twins[i]) for (let a = 0; a < 3; a++) mov[3 * w + a] += to[a] - X[3 * v + a];
+        const s = Math.sin(t), c = Math.cos(t), rt = (readSheet(S, t + HT, y) - readSheet(S, t - HT, y)) / (2 * HT), ry = (readSheet(S, t, y + HY) - readSheet(S, t, y - HY)) / (2 * HY), nx = there * s - c * rt, nz = there * c + s * rt, ny = -there * ry, l = Math.hypot(nx, ny, nz) || 1;
+        N[3 * i] = nx / l; N[3 * i + 1] = ny / l; N[3 * i + 2] = nz / l;
+    }
+    return { share, plan: P, N };
+}
+
+const lessChest = (sex, cup) => (sex === 'F' && cup != null && cup < 0.75 ? 1 - lidStep(0.45, 0.75, cup) : 0);
+
+const CREST = { FROM: 22, FULL: 19.5, UP: 0.042, WAIST: 0.05, SIDE: [0.45, 0.80], AT: { F: [0.745, 0.835, 1.03, 1.10], M: [0.81, 0.91, 1.125, 1.20] } };
+function softCrest(B, mov, I, arm, share) {
+    const V = B.volBase, nb = B.J.meshes[0].count, [a, b, c, d] = CREST.AT[B.sex], X = new Float64Array(3 * nb), trunk = B._trunk || (B._trunk = Uint8Array.from({ length: nb }, (_, v) => (arm[v] < 0.5 ? 1 : 0)));
+    for (let i = 0; i < 3 * nb; i++) X[i] = V[i] + mov[i];
+    const ids = B._crest || (B._crest = Int32Array.from({ length: nb }, (_, v) => v).filter((v) => trunk[v] && V[3 * v + 1] > a && V[3 * v + 1] < d));
+    let y0 = 9, y1 = 0, w0 = 9, w1 = 0;
+    for (const v of ids) { const y = X[3 * v + 1], yb = V[3 * v + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; if (yb > b + 0.05 && yb < c + 0.03) { if (y < w0) w0 = y; if (y > w1) w1 = y; } }
+    const S = sheetOf(X, I, trunk, y0 - 0.15, y1 + 0.15), Q = softSheet(S, 0, CREST.UP), QQ = softSheet(Q, 0, CREST.UP), soft = { ...S, R: S.R.map((_, i) => 2 * Q.R[i] - QQ.R[i]) };
+    const flank = Array.from({ length: S.NT }, (_, u) => u).filter((u) => Math.abs(Math.sin(u / S.K)) > 0.8), breadth = (Z, y) => flank.reduce((s, u) => s + readSheet(Z, u / S.K, y), 0) / flank.length;
+    let was = 9, now = 9, waist = w0; for (let y = w0; y <= w1; y += SHEET.DY) { const p = breadth(S, y), q = breadth(soft, y); if (p < was) was = p; if (q < now) { now = q; waist = y; } }
+    const filled = Math.max(0, now - was);
+    for (const v of ids) {
+        const x = X[3 * v], y = X[3 * v + 1], z = X[3 * v + 2] - SHEET.ZC, r = Math.hypot(x, z), t = Math.atan2(x, z), yb = V[3 * v + 1], own = readSheet(S, t, y);
+        if (!(own > 0) || r < own - 0.02) continue;
+        const k = share * lidStep(a, b, yb) * (1 - lidStep(c, d, yb)) * lidStep(CREST.SIDE[0], CREST.SIDE[1], Math.abs(x) / r), m = k * (readSheet(soft, t, y) - filled * Math.exp(-0.5 * ((y - waist) / CREST.WAIST) ** 2) - own) / r;
+        mov[3 * v] += x * m; mov[3 * v + 2] += z * m;
     }
 }
 
@@ -2003,16 +2170,26 @@ function mergeIdentity(cur, id) {
         for (const k of Object.keys(body)) if (body[k] == null) delete body[k];
     }
     if (id && 'face' in id && id.face !== undefined) face = id.face === null ? null : id.face;
-    return { body, face };
+    return { body, face, mix: id && id.mix !== undefined ? id.mix : cur.mix };
+}
+
+function mixed({ body, face, mix }) {
+    if (mix == null) return { body, face };
+    return { body: body.mix != null ? body : { ...body, mix }, face: face?.mix != null || face?.eye === false ? face : { ...(face || { preset: 'base' }), mix } };
 }
 
 const NAMED_KEYS = ['neck_cm', 'neck_girth_cm', 'shoulders_cm', 'inseam_cm', 'upper_arm_cm', 'forearm_cm', 'hip_breadth_cm',
     'chest_cm', 'waist_cm', 'hips_cm', 'thigh_cm', 'calf_cm', 'hand_cm', 'foot_cm', 'trapezius'];
-const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', ...NAMED_KEYS];
+const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', 'larynx_mm', ...NAMED_KEYS];
 
-function evalBody(st, sliders) {
-    const keys = Object.keys(sliders);
-    if (!keys.length) return null;
+function armShare(mesh) {
+    const on = mesh.skeleton.bones.map((b) => (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|helper_(shoulder|elbow|wrist))/.test(b.name) ? 1 : 0)), J = mesh.geometry.attributes.skinIndex, W = mesh.geometry.attributes.skinWeight;
+    return Float32Array.from({ length: J.count }, (_, v) => { let s = 0, w = 0; for (let k = 0; k < 4; k++) { const q = W.getComponent(v, k); w += q; s += q * on[J.getComponent(v, k)]; } return w > 0 ? s / w : 0; });
+}
+
+function evalBody(st, { mix: mixIn, larynx_mm: _, ...sliders }) {
+    const keys = Object.keys(sliders), mix = bodyMix(mixIn);
+    if (!keys.length && !mix) return null;
     for (const k of keys) {
         if (!BODY_KEYS.includes(k)) throw new Error(`[Bestiary] human body option '${k}' (have: ${BODY_KEYS.join(', ')})`);
         if (!Number.isFinite(+sliders[k])) throw new Error(`[Bestiary] human body option ${k}: ${sliders[k]} is not a number`);
@@ -2038,20 +2215,31 @@ function evalBody(st, sliders) {
     if (ctx.top && !GARMENTS_FOLLOW) {
         throw new Error(`[Bestiary] human: body options are refused with an outfit ('${ctx.top}'): its garments are fitted to the base body`);
     }
-    const s = {};
+    const s = {}, softer = B.J.params.cup ? sliders.cup != null && +sliders.cup < B.defaults.cup : sliders.cup > 0;
     for (const k of keys) {
         const p = B.J.params[k];
         s[k] = p ? clampN(+sliders[k], p.range[0], p.range[1]) : +sliders[k];
     }
+    if (mix || softer) joinMix(B, Deno.readFileSync(MIX_SLOTS.body(st.sex)));
 
     const noNamed = keys.filter((k) => NAMED_KEYS.includes(k) && !(B.named && (k in B.named.sliders || k in (B.named.direct || {}))));
     for (const k of noNamed) delete s[k];
-    const { P, regional, info } = B.paramsFromSliders(s);
+    const { P, regional, info } = B.paramsFromSliders(mix ? { ...s, mix } : s);
+    if (mix) info.mix = mix;
 
-    info.ignored = [...keys.filter((k) => ['proportions', 'cup', 'firmness', 'age'].includes(k) && !(k in B.defaults)), ...noNamed];
+    info.ignored = [...keys.filter((k) => ['proportions', 'cup', 'firmness', 'age'].includes(k) && !(k in B.defaults) && !(k === 'cup' && B.mixNodes)), ...noNamed];
 
-    info.measures = B.named ? B.now(P, regional, info.stature_mm, info.bmi, info.bmi_lookup) : null;
+    info.measures = B.named ? B.now(P, regional, info.stature_mm, info.bmi, info.bmi_lookup, mix) : null;
     const r = B.evaluate(P, regional);
+
+    const less = mix || s.cup != null ? lessChest(st.sex, P.cup) : 0, slim = 1 - lidStep(CREST.FULL, CREST.FROM, info.bmi);
+    if (less > 0 || slim > 0) {
+        const body = st.recOf('skin_BODY'), I = body.geo.index.array, arm = B._arm || (B._arm = armShare(body.mesh));
+        if (slim > 0) softCrest(B, r.moving, I, arm, slim);
+        if (less > 0) info.evenChest = evenChest(B, r.moving, I, arm, less);
+        info.chestLess = less > 0 ? less : 0;
+        info.softCrest = slim;
+    }
 
     const dJ = new Float64Array(3 * st.nj);
     B.names.forEach((n, i) => {
@@ -2064,7 +2252,8 @@ function evalBody(st, sliders) {
 function mouthAtRest(face, sex) {
     if (!face || face.seed == null || face.coeffs || face.sliders?.corner_drop !== undefined || !FACE_SOLVER?.coeffs) return face;
     const z = Math.max(-2, Math.min(2, gaussians(Math.imul((face.seed | 0) + 1, 0x9E3779B1) ^ 0x51ED270B, 1)[0]));
-    const drop = Math.max(-1.4, Math.min(3, (sex === 'F' ? 0.3 : 0.8) + 0.015 * Math.max(0, (+face.age || 30) - 30) + 0.9 * z));
+    const lips = mixOf(face.mix)?.lips ?? 0;
+    const drop = Math.max(-1.4, Math.min(3, (sex === 'F' ? blend(0.3, 0.8, lips) : blend(0.8, 0.3, lips)) + 0.015 * Math.max(0, (+face.age || 30) - 30) + 0.9 * z));
     return { ...face, sliders: { ...(face.sliders || {}), corner_drop: Math.round(100 * drop) / 100 } };
 }
 
@@ -2133,7 +2322,8 @@ export function eyeRestOf(sex, eye = null, age = null) {
 function eyeRest(sex, face, body) {
     if (face && face.eye === false) return null;
     const cal = EYE_REST.cal[sex === 'M' ? 'M' : 'F'];
-    const given = face && typeof face.eye === 'object' ? face.eye : null, r = eyeRestOf(sex, given, face?.age ?? body?.age ?? null);
+    const given = face && typeof face.eye === 'object' ? face.eye : null, age = face?.age ?? body?.age ?? null, r = eyeRestOf(sex, given, age), eyes = mixOf(face?.mix)?.eyes;
+    if (eyes) { const o = eyeRestOf(other(sex), given, age); for (const k of Object.keys(r)) r[k] = blend(r[k], o[k], eyes); }
     if (face?.seed != null && !given) {
         const [a, b] = gaussians((face.seed ^ 0x1B873593) | 0, 2).map((x) => clampN(x, -1.6, 1.6)), E = EYE_REST;
         r.upper_lid_mm = clampN(r.upper_lid_mm + E.own.upper * a, E.range.upper[0], E.range.upper[1]); r.lower_lid_mm = clampN(r.lower_lid_mm + E.own.lower * b, E.range.lower[0], E.range.lower[1]);
@@ -2431,6 +2621,20 @@ function writeLining(st, fev) {
     }
 }
 
+function flatFront(sex, bev) {
+    const cup = bev?.P?.cup, soft = sex === 'M' ? lidStep(0, 0.15, 0.5 * (bev?.regional?.['mix:cup:1'] || 0) + (bev?.regional?.['mix:cup:2'] || 0)) : 0;
+
+    if (soft > 0) return (P, o) => { const d = Math.hypot(Math.abs(P[o]) - 0.106, P[o + 1] - 1.273, P[o + 2] - 0.1495); return d > 0.044 ? 0 : soft * (1 - lidStep(0.026, 0.044, d)); };
+    const E = bev?.info?.evenChest;
+    if (E) {
+        const no = E.plan.no || (E.plan.no = (() => { const m = new Map(); E.plan.twins.forEach((t, i) => t.forEach((v) => m.set(v, i))); return m; })()), f = (P, o) => { const i = no.get(o / 3); return i === undefined ? 0 : E.plan.k[i] * E.share; };
+        f.own = (o, to) => { const i = 3 * no.get(o / 3); to[0] = E.N[i]; to[1] = E.N[i + 1]; to[2] = E.N[i + 2]; };
+        return f;
+    }
+    if (sex !== 'F' || cup == null || cup >= 0.7 || !(bev.info?.mix || bev.sliders?.cup != null)) return null;
+    const all = 1 - lidStep(0.4, 0.7, cup);
+    return (P, o) => { const x = Math.abs(P[o]), y = P[o + 1], z = P[o + 2]; return z < 0.05 || x > 0.19 || y < 1.03 || y > 1.29 ? 0 : all * lidStep(0.05, 0.08, z) * (1 - lidStep(0.15, 0.19, x)) * lidStep(1.03, 1.07, y) * (1 - lidStep(1.23, 1.29, y)); };
+}
 function makeCarrier(st) {
     const body = st.recOf('skin_BODY'), head = st.recOf('skin_HEAD');
     const parts = [];
@@ -2483,7 +2687,8 @@ function carrierOf(parts, nw) {
     ns0.set(acc);
     return {
         nw,
-        apply(changed) {
+
+        apply(changed, plain = null) {
             if (!changed) {
                 for (const { r } of parts) {
                     if (r.nrm) { r.nrm.array.set(r.nrm0); r.nrm.needsUpdate = true; }
@@ -2506,6 +2711,8 @@ function carrierOf(parts, nw) {
                         const l = Math.max(Math.hypot(N0[o], N0[o + 1], N0[o + 2]), 1e-30);
                         turnInto(tmp, 0, ax, ay, az, bx, by, bz, N0[o] / l, N0[o + 1] / l, N0[o + 2] / l);
                         N[o] = tmp[0]; N[o + 1] = tmp[1]; N[o + 2] = tmp[2];
+                        const k = plain && r === parts[0].r ? plain(r.pos0, o) : 0;
+                        if (k > 0) { if (plain.own) plain.own(o, tmp); else { tmp[0] = bx; tmp[1] = by; tmp[2] = bz; } const x = N[o] + (tmp[0] - N[o]) * k, y = N[o + 1] + (tmp[1] - N[o + 1]) * k, z = N[o + 2] + (tmp[2] - N[o + 2]) * k, m = Math.hypot(x, y, z) || 1; N[o] = x / m; N[o + 1] = y / m; N[o + 2] = z / m; }
                     }
                     if (T) {
                         const q = 4 * i, l = Math.max(Math.hypot(T0[q], T0[q + 1], T0[q + 2]), 1e-30);
@@ -4507,13 +4714,17 @@ export async function setIdentity(api, ctx, id = {}, o = {}) {
         api.update = (t) => { st.clock = t; if (st.blinkDue) settleBlink(st, t); return update0.call(api, t); };
     }
     if (!solverTried) await faceSolver();
-    const want = mergeIdentity(st.cur, id);
+    const asked = mergeIdentity(st.cur, id), want = mixed(asked);
     const ms = {};
 
-    const bodyKey = JSON.stringify(BODY_KEYS.filter((k) => k in want.body).map((k) => [k, +want.body[k]]));
+    const bodyKey = JSON.stringify([...BODY_KEYS.filter((k) => k in want.body).map((k) => [k, +want.body[k]]), mixOf(want.body.mix)]);
     let bev = st.bodyEv, fev = st.faceEv, t = now();
     const bodyChanged = bodyKey !== st.bodyKey;
-    if (bodyChanged) bev = evalBody(st, want.body);
+    if (bodyChanged) {
+        bev = evalBody(st, want.body);
+        const fold = st.meshes.get('skin_BODY')?.material?.userData?.chestFold;
+        if (fold) fold.value = bev?.info?.chestLess || 0;
+    }
     ms.body = now() - t; t = now();
     const face = resolveFace(st, want, bev);
     const faceChanged = face.key !== st.faceKey;
@@ -4531,7 +4742,7 @@ export async function setIdentity(api, ctx, id = {}, o = {}) {
     ms.bind = now() - t; t = now();
 
     resetNasalRim(st);
-    st.neck = st.bodyOk ? neckMove(st.sex, want.face, want.body, bev?.info || null) : null;
+    st.neck = st.bodyOk ? both(neckMove(st.sex, want.face, want.body, bev?.info || null), larynxMove(st.sex, larynxOf(st.sex, mixOf(want.body.mix), want.body))) : null;
     st.hand = st.bodyOk ? handMove(st.sex, want.face, want.body, bev?.info || null) : null;
     st.neckEase = st.bodyOk ? Math.min(1, Math.max(0, ((want.face?.age ?? want.body?.age ?? 0) - 40) / 10)) : 0;
     writePositions(st, bev, fev);
@@ -4540,7 +4751,7 @@ export async function setIdentity(api, ctx, id = {}, o = {}) {
     ms.write = now() - t; t = now();
     if (bev || fev || st.carrier) {
         if (!st.carrier) st.carrier = makeCarrier(st);
-        st.carrier.apply(!!(bev || fev));
+        st.carrier.apply(!!(bev || fev), flatFront(st.sex, bev));
         if (fev) dryReturn(st.recOf('skin_HEAD'));
     }
     writeLining(st, fev);
@@ -4609,7 +4820,7 @@ export async function setIdentity(api, ctx, id = {}, o = {}) {
     st.open = open;
     const rig = api.controller ? refreshController(st) : null;
     ms.rig = now() - t;
-    st.cur = want; st.bodyKey = bodyKey; st.faceKey = face.key; st.bodyEv = bev; st.faceEv = fev;
+    st.cur = asked; st.bodyKey = bodyKey; st.faceKey = face.key; st.bodyEv = bev; st.faceEv = fev;
     ms.total = now() - t0;
     st.info = { body: { ...want.body }, face: want.face ? { ...want.face, coeffs: want.face.coeffs ? `${want.face.coeffs.length} coefficients` : undefined } : null,
         stature_mm: bev ? bev.info.stature_mm_body : null, kg: bev ? bev.info.kg : null, bmi: bev ? bev.info.bmi : null,

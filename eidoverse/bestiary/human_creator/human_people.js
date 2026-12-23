@@ -1,3 +1,5 @@
+import { BUILDS, buildNamed, mixOf } from './human_mix.js';
+
 function rng(seed) {
     let s = (Math.imul(seed | 0, 0x9e3779b1) ^ 0x85ebca6b) | 0;
     return () => {
@@ -18,6 +20,7 @@ function draw(r, table, have = null) {
 const normal = (r) => Math.sqrt(-2 * Math.log(Math.max(r(), 1e-9))) * Math.cos(6.283185307 * r());
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
+export { BUILDS };
 export const TONES = ['very_fair', 'fair', 'light', 'light_medium', 'medium', 'tan', 'brown', 'deep_brown', 'deep', 'very_deep'];
 const TONE_SHARE = { very_fair: 6, fair: 11, light: 15, light_medium: 15, medium: 13, tan: 11, brown: 10, deep_brown: 8, deep: 7, very_deep: 4 };
 const AGES = [[18, 30, 30], [30, 45, 28], [45, 60, 22], [60, 75, 13], [75, 88, 7]];
@@ -48,6 +51,45 @@ const EYES = (t) => (t <= 2 ? { blue: 26, blue_grey: 14, grey: 6, green: 12, haz
 const UNDER = (t) => (t <= 1 ? { cool: 40, neutral: 40, warm: 20 } : t <= 5 ? { cool: 12, neutral: 38, warm: 30, olive: 20 } : { cool: 15, neutral: 45, warm: 40 });
 const BEARD = (a) => (a < 24 ? { none: 35, shaved: 40, stubble: 15, short: 6, moustache: 2, goatee: 2 } : a < 50 ? { shaved: 40, stubble: 23, short: 24, goatee: 7, moustache: 6 }
     : { shaved: 52, stubble: 12, short: 22, goatee: 5, moustache: 9 });
+
+const WAYS = { all: 40, soft: 36, one: 24 };
+function drawMix(sex, r) {
+    const two = (x) => Math.round(100 * clamp(x, 0, 1)) / 100, n = (m, sd) => two(m + sd * clamp(normal(r), -2, 2)), way = draw(r, WAYS), her = sex === 'F', m = {};
+    if (way === 'all') {
+        const a = 0.46 + 0.13 * clamp(normal(r), -1.6, 1.6), b = a + 0.12 * clamp(normal(r), -1.6, 1.6);
+        Object.assign(m, { face: two(a), jaw: n(a, 0.2), brow: n(a, 0.2), eyes: n(a, 0.18), nose: n(a, 0.2), lips: n(a, 0.2), cheeks: n(a, 0.18), body: two(b), shoulders: n(b, 0.2), hips: n(b, 0.2), waist: n(b, 0.15), neck: n(b, 0.18), hands: n(b, 0.2) });
+    } else if (way === 'soft') {
+        Object.assign(m, her ? { face: n(0.16, 0.07), jaw: n(0.32, 0.14), cheeks: n(0.42, 0.14), brow: n(0.16, 0.1), nose: n(0.14, 0.1), body: n(0.2, 0.08), shoulders: n(0.32, 0.14), hips: n(0.42, 0.16), waist: n(0.36, 0.15), limbs: n(0.42, 0.14), neck: n(0.5, 0.16), hands: n(0.12, 0.08) }
+            : { face: n(0.14, 0.07), jaw: n(0.2, 0.12), cheeks: n(0.5, 0.14), brow: n(0.14, 0.1), lips: n(0.25, 0.14), body: n(0.16, 0.08), shoulders: n(0.18, 0.1), hips: n(0.46, 0.16), waist: n(0.24, 0.12), limbs: n(0.36, 0.14), neck: n(0.22, 0.12), hands: n(0.08, 0.06) });
+    } else {
+        const f = r() < 0.5;
+        Object.assign(m, { face: n(f ? 0.62 : 0.14, 0.14), body: n(f ? 0.14 : 0.62, 0.14) }); m[['jaw', 'brow', 'nose', 'lips', 'shoulders', 'hips'][Math.floor(6 * r())]] = n(0.78, 0.12);
+    }
+
+    m.chest = her ? (r() < 0.56 ? n(0.94, 0.05) : n(0.3, 0.2)) : (r() < 0.62 ? n(0.5, 0.18) : n(0.08, 0.06));
+    return m;
+}
+
+function styleOf(person, m, r, { tone, kind, age, have }) {
+    const her = person.sex === 'F', o = her ? 'M' : 'F', t = mixOf(m) || { face: 0, body: 0, neck: 0, jaw: 0, brow: 0 }, mid = (t.face + t.brow) / 2, look = her ? 1 - mid : mid;
+    if (r() < 0.5) { const T = STYLES[o][kind](age), s = draw(r, T, have) || 'none', c = person.naturalHair || person.hair?.colour; if (s === 'none') { person.hair = 'none'; person.naturalHair = c; } else { person.hair = { style: s, colour: c }; delete person.naturalHair; } }
+    const n2 = (a, b, sd, lo, hi) => Math.round(100 * clamp(a + (b - a) * look + sd * clamp(normal(r), -2, 2), lo, hi)) / 100;
+    person.brows = { shape: draw(r, { soft_arch: 30, straight: 24, rounded: 14, upswept: 10, low_heavy: 14 * (1 - look), high_arch: 12 * look, fine_high: 8 * look }), thickness: n2(0.82, 0.72, 0.11, 0.55, 1.15), density: n2(0.94, 0.88, 0.14, 0.55, 1.3),
+        height: n2(-0.4, 1.1, 0.6, -1.8, 2.6), arch: n2(0.9, 1.08, 0.16, 0.55, 1.5) };
+    delete person.lips; delete person.makeup; delete person.lashes;
+    const lips = draw(r, { natural: her ? 78 : 80, nude: 7, rose: 7, berry: 3, red: 3, coral: 2 }), makeup = draw(r, age < 65 ? { none: lips === 'natural' ? 80 : 40, natural: 11, everyday: 9, evening: 5, gold: 2 } : { none: 90, natural: 8 });
+    if (lips !== 'natural') person.lips = lips;
+    if (makeup !== 'none') { person.makeup = makeup; if (makeup !== 'natural') person.lashes = { colour: 'mascara' }; }
+
+    const grown = her ? (t.neck > 0.36 && r() < 0.62) : r() < 0.5;
+    if (her) { if (grown) person.beard = { style: draw(r, { stubble: 32, short: 26, moustache: 13, goatee: 15, shaved: 14 }), density: Math.round(100 * (0.5 + 0.55 * r())) / 100, patches: Math.round(100 * (0.15 + 0.55 * r())) / 100 }; else delete person.beard; }
+    else person.beard = grown ? draw(r, { shaved: 44, stubble: 24, short: 16, moustache: 9, goatee: 7 }) : 'none';
+    if (/^(short|moustache|goatee)$/.test(person.beard?.style ?? person.beard ?? '') && person.lips && person.lips !== 'nude' && r() < 0.85) delete person.lips;
+    person.brows.arch = Math.min(1.25, person.brows.arch);
+    person.skin.oil = Math.round(100 * clamp((her ? 0.5 + 0.22 * (grown ? 1 : 0.3) : 0.5 - 0.2 * t.cheeks) + 0.06 * normal(r), 0.15, 0.85)) / 100;
+    person.skin.pores = Math.round(100 * clamp((her ? 0.95 + 0.2 * (grown ? 1 : 0.2) : 1.05 - 0.4 * t.cheeks) + 0.08 * normal(r), 0.6, 1.4)) / 100;
+    void tone;
+}
 
 export function randomPerson(seed = 1, given = {}) {
     const r = rng(seed), have = given.have ? new Set([...given.have, 'none']) : null;
@@ -97,6 +139,17 @@ export function randomPerson(seed = 1, given = {}) {
         const e = rng(seed * 31 + 977), bare = lips === 'natural' ? 80 : 45;
         const makeup = draw(e, age < 65 ? { none: bare, natural: 16, everyday: 16, evening: 5, gold: 3 } : { none: bare + 25, natural: 14, everyday: 5 });
         if (makeup !== 'none') { person.makeup = makeup; if (makeup !== 'natural') person.lashes = { colour: 'mascara' }; }
+    }
+
+    const x = rng((seed | 0) * 101 + 7919), some = x() < (given.mixed ?? 0.08), named = given.build != null ? buildNamed(given.build, sex) : null;
+    if (named || given.mix != null || some) {
+        const m = named ? named.mix : given.mix != null ? given.mix : drawMix(sex, x);
+        if (mixOf(m)) {
+            person.mix = m;
+            person.body.height_cm = Math.round(person.body.height_cm + (sex === 'F' ? 1 : -1) * 13 * (named ? 0.25 : 0.55 * x()));
+            if (named) Object.assign(person.body, named.body);
+            styleOf(person, m, x, { tone, kind, age, have });
+        }
     }
     for (const k of ['face', 'skin', 'eyes', 'hair', 'beard', 'body', 'brows', 'lips', 'makeup', 'lashes']) {
         if (given[k] !== undefined) person[k] = given[k] && typeof given[k] === 'object' && typeof person[k] === 'object' ? { ...person[k], ...given[k] } : given[k];

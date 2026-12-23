@@ -61,6 +61,22 @@ The creator makes adults. An age under 18 is refused with an error.
   `inseam_cm`, `upper_arm_cm`, `forearm_cm`, `neck_cm`, `neck_girth_cm`, `hand_cm`, `foot_cm`. A value outside what
   people of that height and weight have is brought back to the range's end; height and weight stay.
 
+## Mixed features
+
+`sex` is the body a person starts from, no more. From there every feature moves freely:
+
+- `mix: 0.5` carries face and body half way toward the other start, by measured averages; `mix: 0` to `1`. What is this person's
+  own stays, so twelve people at one half are twelve different people.
+- `mix: { jaw: 0.8, lips: 0, shoulders: 0.6 }` does it part by part: `face` (or `head`, `jaw`, `brow`, `eyes`, `nose`, `lips`,
+  `cheeks`) and `body` (or `shoulders`, `chest`, `waist`, `hips`, `limbs`, `hands`, `neck`).
+- `build: 'androgynous'`, also `androgynous_slight`, `_broad`, `_curvy`, `_athletic`, `soft_face_strong_frame` and
+  `strong_face_soft_frame`: ready mixtures that come out alike from both starts.
+- `body: { cup: 0 .. 1 }` from a flat chest to a full one and `body: { larynx_mm: 0 .. 9 }`, on both; beards, brows, lashes, make-up
+  and all twenty hairstyles are open to everybody. `skin: { pores: 0.4 .. 1.6 }` from fine to coarse.
+- `await h.setIdentity({ mix: { jaw: 0.4 } })` changes a living person.
+
+About one in twelve of `randomPerson`'s strangers has features of both; `randomPerson(7, { mixed: 1 })` asks for one.
+
 ## Faces
 
 - `face: { seed: 611 }` draws a person about the measured averages of women or men, with a spread a little narrower than

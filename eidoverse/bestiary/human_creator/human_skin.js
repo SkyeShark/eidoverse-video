@@ -308,6 +308,7 @@ export function skinOptions(skinO = {}, opts = {}) {
     if (opts.face && typeof opts.face === 'object') id.skinFace = opts.face;
     if (skinO.lines != null) id.skinLines = skinO.lines;
     if (skinO.oil != null) id.skinOil = skinO.oil;
+    if (skinO.pores != null) id.pores = Math.min(1.6, Math.max(0.4, +skinO.pores || 1));
     if (opts.teeth != null) id.teeth = opts.teeth;
     if (opts.pupil != null) id.pupil = opts.pupil;
 
@@ -459,6 +460,7 @@ export function applySkinOptions(U, skinO = {}) {
     if (skinO.age != null && U.pupilAsked) setPupil(U, U.pupilAsked.mm, skinO.age);
     if (!U.skinWrA) return;
     if (skinO.oil != null) U.skinOil.value = skinO.oil;
+    if (skinO.pores != null && U.pores) U.pores.value = Math.min(1.6, Math.max(0.4, +skinO.pores || 1));
     if (skinO.lines != null) U.skinWrA.lines = skinO.lines;
     if (skinO.age != null) U.skinWrA.age = skinO.age;
     if ('face' in skinO) U.skinWrA.face = skinO.face;
@@ -2418,7 +2420,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
             if (S1.AGE && src.clearcoatNormalMap) {
                 const nm = nOf(texture(src.clearcoatNormalMap, st));
                 const mxy = nm.xy.div(nm.z.max(0.2));
-                xy = mxy.add(xy.sub(mxy).mul(U.skinAgeA.x.mul(S1.AGE.GAIN).add(1.0)));
+                xy = mxy.add(xy.sub(mxy).mul(U.skinAgeA.x.mul(S1.AGE.GAIN).add(1.0).mul(U.pores)));
             }
             let amt = nativeAmt;
             let wxy = wr.rg.sub(0.5).mul(2.0 * WR.SLOPE).mul(nativeAmt);
@@ -2519,6 +2521,13 @@ export function skinMaterial(src, U, lut, opts = {}) {
         nDetail = normalMap(ntB);
         if (src.clearcoatNormalMap) {
             nMacro = normalMap(PK ? (armMacro || nOf(texture(src.clearcoatNormalMap, st))).mul(0.5).add(0.5) : texture(src.clearcoatNormalMap, st));
+        }
+
+        if (src.userData.set === 'BODY' && U.skinMaps?.meta?.sex !== 'M' && nMacro) {
+            const less = m.userData.chestFold = THREE.uniform(0.0), rp = (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).mul(1000.0);
+            const band = THREE.smoothstep(1094.0, 1108.0, rp.y).mul(THREE.smoothstep(1128.0, 1150.0, rp.y).oneMinus()).mul(THREE.smoothstep(22.0, 40.0, rp.x.abs())).mul(THREE.smoothstep(70.0, 95.0, rp.z)).mul(less);
+            nDetail = mix(nDetail, nDetail.sub(nMacro).add(normalView).normalize(), band).normalize();
+            nMacro = mix(nMacro, normalView, band).normalize();
         }
 
         if (K.LID_FOLD && opts.geometry?.attributes?._lidfold) {
@@ -3062,7 +3071,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
 
     if (coolW) alb = alb.mul(mix(vec3(1.0), vec3(...S2.UNDER.COOL), coolW.clamp(0.0, 1.0)));
 
-    if (poreShade) alb = alb.mul(poreShade.mul(S2.PORE.SHADE).mul(dry).oneMinus());
+    if (poreShade) alb = alb.mul(poreShade.mul(S2.PORE.SHADE).mul(dry).mul(U.pores).oneMinus());
     const palmMM=K.MICRO && SM && src.userData.set==='BODY' ? palmDepthMM(pmm,fw,U.skinMaps) : null;
     const thumb=palmMM?thumbRelief(pmm,fw,U.skinMaps):null;
     if(palmMM){

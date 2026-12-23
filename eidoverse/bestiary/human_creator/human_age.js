@@ -1,3 +1,4 @@
+import { mixOf, other } from './human_mix.js';
 export const AGE_SHAPE = {
     FROM: 40,
 
@@ -63,7 +64,7 @@ function fullnessOf(face, age, sex) {
     const F = AGE_SHAPE.FULL, own = face?.sockets;
     if (own != null && Number.isFinite(+own)) return Math.max(-1, Math.min(1.5, +own));
     if (face?.seed == null || !Number.isFinite(age) || !F[sex]) return 0;
-    const k = through(F[sex].map((p) => p[0]), F[sex].map((p) => p[1]), age);
+    const at = (x) => through(F[x].map((p) => p[0]), F[x].map((p) => p[1]), age), eyes = mixOf(face.mix)?.eyes, k = eyes ? at(sex) + eyes * (at(other(sex)) - at(sex)) : at(sex);
     return k > 0 ? Math.max(0, k * (1 + F.SOCKET * draws(face.seed ^ 0x2545F491, 1, 1.6)[0])) : 0;
 }
 

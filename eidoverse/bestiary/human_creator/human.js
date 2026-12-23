@@ -23,6 +23,7 @@ import { parseShared, fileBytes } from './gltf_cache.js';
 import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf } from './human_look.js';
 import * as FB from './human_brows.js';
 import * as BEARD from './human_beard.js';
+import { mixOf } from './human_mix.js';
 import { installCpu } from './human_cpu.js';
 
 const W = 'work/bestiary';
@@ -161,6 +162,8 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
     afro: `${W}/human_creator/hair10/assets/coat_human_afro_short_M.glb`,
     afroDense: `${W}/human_creator/hair4/assets/coat_human_afro_short_M.glb`,
 });
+
+HUMAN_SLOTS.realistic.F.receded = `${W}/human_creator/mix791/assets/coat_human_crop_receded_F.glb`;
 
 const REF_ID = { F: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 3, iris: 0x433a2c, irisInner: [1.95, 1.51, 0.91],
     browHair: [0.50, 0.49, 0.52] },
@@ -456,6 +459,9 @@ export async function createHuman(opts = {}) {
 
     for (const k of ['freckles', 'moles', 'mottle', 'flush', 'wet', 'lip']) if (skinO[k] != null) id[k] = skinO[k];
 
+    const lipOf = (m) => { const t = mixOf(m)?.lips ?? 0; return sex === 'M' ? 0.6 + 0.4 * t : 1 - 0.4 * t; };
+    if (opts.mix != null && skinO.lip == null) id.lip = lipOf(opts.face?.mix ?? opts.mix);
+
     const ageOpt = opts.age != null && Number.isFinite(+opts.age) ? +opts.age : null;
     Object.assign(id, HS.skinOptions(skinO, ageOpt != null ? { ...opts, body: { ...(opts.body || {}), age: ageOpt } } : opts));
 
@@ -580,7 +586,7 @@ export async function createHuman(opts = {}) {
     const hasLids = Object.keys(eyeLids).length > 0;
     const faceCall = hasLids && opts.face && typeof opts.face === 'object' && opts.face.eye === undefined ? { ...opts.face, eye: eyeLids } : opts.face;
     if (hasLids && faceOpt && typeof faceOpt === 'object' && faceOpt.eye === undefined) faceOpt = faceOpt === opts.face ? faceCall : { ...faceOpt, eye: eyeLids };
-    const ID = bodyOpt || faceOpt ? await import('./human_identity.js') : null;
+    const ID = bodyOpt || faceOpt || opts.mix != null ? await import('./human_identity.js') : null;
     if (ID) ID.pinSkin(vscene);
     const partOrder = { eyeshell: 1, eyering: 2, caruncle: 3 };
 
@@ -1033,9 +1039,9 @@ export async function createHuman(opts = {}) {
         }
     }
 
-    if (opts.beard !== false && (sex === 'M' || opts.beard != null)) {
+    if (opts.beard !== false) {
         const have = new Set(bodySkin.skeleton.bones.map((b) => b.name));
-        const wants = opts.beard ?? (skinO.beardShade != null ? { shade: skinO.beardShade / 0.6 } : null);
+        const wants = opts.beard ?? (skinO.beardShade != null ? { style: 'shaved', shade: skinO.beardShade / 0.6 } : null);
         beard = await BEARD.bindBeard({ sex, seed: opts.seed ?? opts.face?.seed ?? 0, vscene, gltf, U, report, have, rideMissing: rideMissingJoints,
             natural: () => faceNatural, naturalName: () => id.naturalHair || BROW_NATURAL[sex],
             age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, greyAtAge: (a) => hairGreyAtAge(a, sex, id.naturalHair),
@@ -1396,6 +1402,7 @@ export async function createHuman(opts = {}) {
             if (idn && idn.body && idn.body.age != null && Number.isFinite(+idn.body.age) && skinO.age == null) {
                 HS.applySkinOptions(U, { age: +idn.body.age });
             }
+            if (idn && idn.mix !== undefined && skinO.lip == null && U.lip) { U.lip.value = lipOf(idn.face?.mix ?? idn.mix); U.lip.byCaller = true; }
 
             if (idn && 'face' in idn) HS.applySkinOptions(U, { face: idn.face || null });
             return r;
@@ -1432,7 +1439,7 @@ export async function createHuman(opts = {}) {
         if (faceOpt != faceCall) tries.push([bodyCall, faceCall, "the kit's face options (the default face, the person's age)"]);
         for (let i = 0; i < tries.length; i++) {
             try {
-                if (tries[i][0] || tries[i][1]) await api.setIdentity({ body: tries[i][0], face: tries[i][1] });
+                if (tries[i][0] || tries[i][1] || opts.mix != null) await api.setIdentity({ body: tries[i][0], face: tries[i][1], ...(opts.mix != null ? { mix: opts.mix } : {}) });
                 break;
             } catch (e) {
                 if (i === tries.length - 1) throw e;

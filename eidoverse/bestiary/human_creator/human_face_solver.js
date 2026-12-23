@@ -1,3 +1,4 @@
+import { mixOf, shareOf, towardOther, otherStat, blend } from './human_mix.js';
 const W = 'work/bestiary';
 export const VERSION = 'face-solver-1';
 export const SOLVER_SLOTS = { data: (sex) => `${W}/human_creator/face2/out/face_solver_${sex}.json` };
@@ -184,7 +185,11 @@ export class FaceSolver {
         return c;
     }
 
-    stat(name, w) {
+    stat(name, w, mix = null) {
+        if (mix) {
+            const t = shareOf(mix, name), [m0, s0] = this.stat(name, w), [m1, s1] = otherStat(this.sex, name, w);
+            return [blend(m0, m1, t), blend(s0, s1, t)];
+        }
         const st = this.stats[name];
         let m = 0.0;
         for (let a = 0; a < this.akeys.length; a++) m += w[a] * st[this.akeys[a]].mean;
@@ -321,9 +326,9 @@ export class FaceSolver {
         return { c, miss, iterations: it };
     }
 
-    clamp(name, value, w, creature, current = null) {
+    clamp(name, value, w, creature, current = null, mix = null) {
         if (creature) return [+value, false];
-        const [m, sd] = this.stat(name, w), z = this.bar.z;
+        const [m, sd] = this.stat(name, w, mix), z = this.bar.z;
         let lo = m - z * sd, hi = m + z * sd;
         if (current !== null) { lo = Math.min(lo, current); hi = Math.max(hi, current); }
         const v = Math.min(hi, Math.max(lo, +value));
@@ -403,6 +408,14 @@ export class FaceSolver {
             for (let k = 0; k < K; k++) c[k] = c[k] + m1[k] - m0[k];
         }
 
+        const mix = mixOf(idn.mix), over = mix ? towardOther(this.sex, w) : null;
+        if (mix && mix.own < 1) {
+            const mu0 = this.mean(w); let a = 0, b = 0;
+            for (let k = 0; k < K; k++) { a += (c[k] - mu0[k]) * over[k]; b += over[k] * over[k]; }
+            for (let k = 0; k < K; k++) c[k] = c[k] - (1 - mix.own) * (a / b) * over[k];
+        }
+        if (mix && mix.face) for (let k = 0; k < K; k++) c[k] = c[k] + mix.face * over[k];
+
         const body = idn.body || null;
         let age = idn.age;
         if (age == null && body) age = body.age;
@@ -416,19 +429,33 @@ export class FaceSolver {
             let s = 0.0;
             for (let i = 0; i < K; i++) s += (c[i] - this.c0[i]) * L.row[i];
             const now = L.v0 + s;
-            const [v, cl] = this.clamp('vertex_to_menton', sl.vertex_to_menton, w, creature, now);
+            const [v, cl] = this.clamp('vertex_to_menton', sl.vertex_to_menton, w, creature, now, mix);
             if (cl) clamped.push('vertex_to_menton');
             const f = v - now;
             for (let k = 0; k < K; k++) c[k] = c[k] + this.S[k] * f;
         }
         let m = this.measuresAt(c);
+        if (mix && mix.head !== mix.face && sl.vertex_to_menton == null) {
+            const f = (mix.head - mix.face) * (otherStat(this.sex, 'vertex_to_menton', w)[0] - this.stat('vertex_to_menton', w)[0]);
+            for (let k = 0; k < K; k++) c[k] = c[k] + this.S[k] * f;
+        }
         const t = new Float64Array(this.sidx.length), skip = new Array(this.sidx.length).fill(false);
         for (let j = 0; j < this.sidx.length; j++) t[j] = m[this.sidx[j]];
         let anySet = false;
+        if (mix) {
+
+            const a = this.measuresAt(this.mean(w)), mu1 = this.mean(w);
+            for (let k = 0; k < K; k++) mu1[k] = mu1[k] + over[k];
+            const b = this.measuresAt(mu1);
+            for (let j = 0; j < this.snames.length; j++) {
+                const f = shareOf(mix, this.snames[j]) - mix.face;
+                if (Math.abs(f) > 1e-9) { t[j] = t[j] + f * (b[this.sidx[j]] - a[this.sidx[j]]); anySet = true; }
+            }
+        }
         for (let j = 0; j < this.snames.length; j++) {
             const name = this.snames[j];
             if (sl[name] == null) continue;
-            const [v, cl] = this.clamp(name, sl[name], w, creature, t[j]);
+            const [v, cl] = this.clamp(name, sl[name], w, creature, t[j], mix);
             if (cl) clamped.push(name);
             t[j] = v;
             anySet = true;
@@ -438,10 +465,12 @@ export class FaceSolver {
         if (anySet) { const r = this.namedSolve(c, t, skip); c = r.c; miss = r.miss; its = r.iterations; }
 
         m = this.measuresAt(c);
-        const mu = this.mean(w), d = this.distance(c, mu), zs = {}, measures = {};
+        const mu = this.mean(w);
+        if (mix) for (let k = 0; k < K; k++) mu[k] = mu[k] + mix.face * over[k];
+        const d = this.distance(c, mu), zs = {}, measures = {};
         let worst = ['', 0.0];
         for (let i = 0; i < this.mname.length; i++) {
-            const name = this.mname[i], [mean, sd] = this.stat(name, w), z = (m[i] - mean) / sd;
+            const name = this.mname[i], [mean, sd] = this.stat(name, w, mix), z = (m[i] - mean) / sd;
             zs[name] = z;
             measures[name] = m[i];
             if (this.barm.has(name) && Math.abs(z) > Math.abs(worst[1])) worst = [name, z];
@@ -494,7 +523,7 @@ export const sliderList = (sex) => solver(sex).sliders;
 export const direction = (sex, name) => solver(sex).direction(name);
 export const dragLine = (sex, identity, name, lo, hi) => solver(sex).dragLine(identity, name, lo, hi);
 
-const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature'];
+const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature', 'mix'];
 
 export function coeffs(face, ctx) {
     if (!face || !MINE.some((k) => face[k] != null)) return null;

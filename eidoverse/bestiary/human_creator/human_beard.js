@@ -4,7 +4,15 @@ import { attachCoat, loadCoat, hairTypeLook, hairColourLook, hairGreyLook, hairC
 import { fileBytes } from './gltf_cache.js';
 
 const A = 'work/bestiary/human_creator/beard/assets';
-export const BEARD_SLOTS = { pack: (sex) => `${A}/beard_${sex}.bdk`, cards: (sex) => `${A}/beard_${sex}.glb`, sexes: ['M'] };
+export const BEARD_SLOTS = { pack: (sex) => `${A}/beard_${sex}.bdk`, cards: (sex) => `${A}/beard_${sex}.glb`, sexes: ['M'],
+
+    seat: { F: 'work/bestiary/human_creator/mix791/assets/beard_seat_F.bin' } };
+
+export function beardFiles(sex, style = 'shaved') {
+    if (!style || style === 'none') return [];
+    const own = BEARD_SLOTS.sexes.includes(sex), from = own ? sex : BEARD_SLOTS.sexes[0];
+    return [BEARD_SLOTS.pack(from), ...(BEARD_STYLES[style]?.cards ? [BEARD_SLOTS.cards(from)] : []), ...(own ? [] : [BEARD_SLOTS.seat[sex]])];
+}
 export const BEARD_STYLES = {
     none: {}, shaved: { shave: 1 }, stubble: { shave: 0.5, paint: 'all', mm: 2.0 }, short: { paint: 'all', cards: 'all', mm: 11.0 },
     moustache: { shave: 1, paint: 'mou', cards: 'mou', mm: 11.5 }, goatee: { shave: 1, paint: 'goat', cards: 'goat', mm: 11.0 },
@@ -41,6 +49,30 @@ export function readBeardPack(bytes, key = null) {
     }
     if (key) packs.set(key, out);
     return out;
+}
+
+const seats = new Map();
+function readSeat(sex) {
+    if (!seats.has(sex)) {
+        const b = fileBytes(BEARD_SLOTS.seat[sex]), u8 = b instanceof Uint8Array ? b : new Uint8Array(b), jl = new DataView(u8.buffer, u8.byteOffset, 8).getUint32(4, true);
+        if (String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== 'BRS1') throw new Error('[human_beard] not a beard seat (BRS1)');
+        const J = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + jl))), at = 8 + jl, get = (T, k) => { const [o, n] = J.blocks[k]; return new T(u8.slice(at + o, at + o + n * T.BYTES_PER_ELEMENT).buffer); };
+        const P = Float32Array.from(get(Int16Array, 'rest'), (v, i) => 1e-3 * (J.mid[i % 3] + v * J.step)), N = Float32Array.from(get(Int16Array, 'normal'), (v) => v / 32767);
+        seats.set(sex, { points: J.points, P, N, foot_v: Uint32Array.from(get(Uint16Array, 'foot_v')), root_v: Uint32Array.from(get(Uint16Array, 'root_v')) });
+    }
+    return seats.get(sex);
+}
+
+function wearSeat(hg, seat) {
+    if (hg.attributes._beardrest) return;
+    const a = hg.attributes._restbase, n = hg.attributes.position.count;
+    if (n !== seat.points) throw new Error(`[human_beard] the seat is for a head of ${seat.points} points, this one has ${n}`);
+    if (!a?.isInterleavedBufferAttribute) { hg.setAttribute('_beardrest', new THREE.BufferAttribute(seat.P.slice(), 3)); return; }
+    const was = a.data, k = was.stride, buf = new Float32Array(n * (k + 3));
+    for (let i = 0; i < n; i++) { for (let c = 0; c < k; c++) buf[i * (k + 3) + c] = was.array[i * k + c]; for (let c = 0; c < 3; c++) buf[i * (k + 3) + k + c] = seat.P[3 * i + c]; }
+    const ib = new THREE.InterleavedBuffer(buf, k + 3);
+    for (const [name, q] of Object.entries(hg.attributes)) if (q.isInterleavedBufferAttribute && q.data === was) hg.setAttribute(name, new THREE.InterleavedBufferAttribute(ib, q.itemSize, q.offset, q.normalized));
+    hg.setAttribute('_beardrest', new THREE.InterleavedBufferAttribute(ib, 3, k));
 }
 
 function ownGrowth(seed) {
@@ -85,10 +117,10 @@ function beardTint(t) {
     return t.map((v, i) => v * k[i]);
 }
 
-function beardLayer(m, pack, U, B) {
+function beardLayer(m, pack, U, B, seated = false) {
     const { texture, vec2, vec3, float, mix, smoothstep, sin, atan } = THREE;
     const ch = pack.meta.chart, R = pack.meta.reserve, V = (a) => vec3(...a);
-    const P = m.skin.combPoint.sub(V(HEAD_MM)).toVar();
+    const P = (seated ? THREE.attribute('_beardrest', 'vec3').mul(1000.0) : m.skin.combPoint).sub(V(HEAD_MM)).toVar();
     const d = P.sub(V(ch.centre)).normalize().toVar();
     const c = d.dot(V(ch.axis)).clamp(-0.99999, 0.99999).toVar();
     const s = c.mul(c).oneMinus().max(1e-9).sqrt();
@@ -229,12 +261,12 @@ function targetTextures(T, g) {
 
 export async function bindBeard(ctx, first) {
     const { sex, vscene, U, report } = ctx;
-    if (!BEARD_SLOTS.sexes.includes(sex)) return null;
+    if (!BEARD_SLOTS.sexes.includes(sex) && !BEARD_SLOTS.seat?.[sex]) return null;
     let head = null;
     vscene.traverse((o) => { if (o.isMesh && o.name === 'skin_HEAD') head = o; });
     if (!head?.material?.skin?.combPoint) { report.push('beard: none (no skin_HEAD of the kit\'s skin)'); return null; }
 
-    const hg = head.geometry, base = { P: plain(hg.attributes._restbase || hg.attributes.position), N: plain(hg.attributes.normal) };
+    const hg = head.geometry, base = BEARD_SLOTS.sexes.includes(sex) ? { P: plain(hg.attributes._restbase || hg.attributes.position), N: plain(hg.attributes.normal) } : null;
     const wish = first == null ? {} : typeof first === 'string' ? { style: first } : { ...first };
     if (beardOptions(wish, sex, ctx.seed).style !== 'none') return growBeard(ctx, wish, head, base);
 
@@ -253,25 +285,29 @@ export async function bindBeard(ctx, first) {
     return bare;
 }
 async function growBeard(ctx, first, head, base) {
-    const { sex, vscene, U, report } = ctx;
-    let pack;
-    try { pack = readBeardPack(fileBytes(BEARD_SLOTS.pack(sex)), BEARD_SLOTS.pack(sex)); } catch (e) { report.push(`beard: none (${e.message})`); return null; }
+    const { sex, vscene, U, report } = ctx, own = BEARD_SLOTS.sexes.includes(sex), from = own ? sex : BEARD_SLOTS.sexes[0];
+    let pack, seat = null;
+    try {
+        pack = readBeardPack(fileBytes(BEARD_SLOTS.pack(from)), BEARD_SLOTS.pack(from));
+        if (!own) { seat = readSeat(sex); base = seat; pack = { ...pack, arr: { ...pack.arr, foot_v: seat.foot_v, root_v: seat.root_v } }; wearSeat(head.geometry, seat); }
+    } catch (e) { report.push(`beard: none (${e.message})`); return null; }
     const hg = head.geometry, R = pack.meta.reserve;
     const u = (v) => THREE.uniform(v);
     const B = { shave: u(0), on: u(0), cards: u(0), far: u(0), len: u(1), part: u(new THREE.Vector3(1, 0, 0)), full: u(1), patch: u(0), ph: u(0.6),
         cheek: u(new THREE.Vector2()), own: u(new THREE.Vector3(1, 1, 1)), tint: u(new THREE.Color(0.026, 0.013, 0.007)), dark: u(1), grey: u(0), dull: u(0.6) };
-    beardLayer(head.material, pack, U, B);
+    beardLayer(head.material, pack, U, B, !!seat);
     if (U.skinBeard) U.skinBeard.value = 0;
     const st = { opt: null, coat: null, T: null, zones: null, drawn: 0, seated: null, said: [] };
 
     async function needCards() {
         if (st.coat) return st.coat;
-        const cg = await loadCoat(fileBytes(BEARD_SLOTS.cards(sex)));
+        const cg = await loadCoat(fileBytes(BEARD_SLOTS.cards(from)));
         ctx.rideMissing?.(cg, ctx.have);
         st.zones = chinFirst(base.P, pack.meta.chart);
         st.coat = await attachCoat({ group: vscene, gltf: ctx.gltf, uniforms: null }, cg, { look: cardLook(), skinLayer: false,
             temporalAA: globalThis._taa === true, receiveAO: false, auto: false, whip: {} });
-        const mesh = st.coat.meshes[0], g = mesh.geometry, man = st.coat.manifest, cd = man.beard.cards, fo = man.beard.form;
+        const mesh = st.coat.meshes[0]; if (seat || mesh.skeleton !== head.skeleton) mesh.bind(head.skeleton, head.bindMatrix);
+        const g = mesh.geometry, man = st.coat.manifest, cd = man.beard.cards, fo = man.beard.form;
         mesh.castShadow = true; mesh.receiveShadow = true;
 
         const n = g.attributes.position.count, nc = cd.rows.length, nr = nc + fo.vertices, pa = pack.arr;
