@@ -71,6 +71,12 @@ export const SPECIES = {
         coat: { path: 'work/bestiary/tarantula/coat_mexican_redknee.glb', asset: 'tarantula_coat', shadows: true } },
     honey_bee: { path: 'work/bestiary/bee/honey_bee_rig.glb', asset: 'honey_bee',
         coat: { path: 'work/bestiary/bee/coat_honey_bee_pile.glb', asset: 'honey_bee_coat', shadows: true } },
+    monarch: { path: 'work/bestiary/animals_in_progress/models/monarch_WIP.glb', asset: 'monarch',
+        coat: { path: 'work/bestiary/animals_in_progress/models/monarch_fur_WIP.glb', asset: 'monarch_coat', shadows: true } },
+    luna: { path: 'work/bestiary/animals_in_progress/models/luna_moth_WIP.glb', asset: 'luna',
+        coat: { path: 'work/bestiary/animals_in_progress/models/luna_moth_fur_WIP.glb', asset: 'luna_coat', shadows: true } },
+    // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
+    tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
     // (A1) the human's glb (H4d, the canonical base) for the runtime's non-VRM path (the limbed biped case; B1 builds the VRM path)
     human: { path: 'work/bestiary/human/h4d/build/glb/human_F.glb', asset: 'human_F',
         variants: { M: { path: 'work/bestiary/human/h4d/build/glb/human_M.glb', asset: 'human_M' } } },

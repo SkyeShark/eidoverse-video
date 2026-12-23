@@ -777,6 +777,27 @@ BASES = {
         head_region=r'chelicera_[LR]|fang_[LR]|palp_(coxa|trochanter|femur|patella|tibia|tarsus)_[LR]',
         head_margin=0.05,          # the head region's half width at x8: 6.5 mm of life
         chain_regions=dict(leg='leg', palp_chain='palp', tail='abdomen')),
+    # two winged insects on one plan of joints
+    'monarch': dict(
+        src='a rig of 124 joints, at twenty times life size',
+        joints=dict(head=r'head', face=r'head', eye=r'head', horn=r'head', antenna=r'head', mouth=r'head', chest=r'body', back=r'body', wing=r'(wing|hinge)_[01]_[LR]', tail_base=r'abdomen_0', abdomen_tip=r'abdomen_4',
+                    foot=r'tibia_[fmh]_[LR]', claw=r'claw_[fmh]_[LR]', growth=r'.+', fx=r'.+'),
+        chains=dict(leg=r'(coxa|trochanter|femur|tibia|tarsus_[1-5]|claw)_[fmh]_[LR]', antenna_chain=r'antenna_[0-2]_[LR]', tail=r'body|abdomen_[0-4]'),      # (body: the abdomen's first joint, so that its root, the waist, is a cut)
+        interfaces=dict(eye='dome'),
+        notes=['four walking legs (m, h): the fore legs are folded brushes and no chain'],
+        head_region=r'head|antenna_[0-2]_[LR]|palp_[LR]|proboscis_\d+',
+        head_margin=0.05,
+        chain_regions=dict(leg='leg', antenna_chain='antenna', tail='abdomen')),
+    'luna': dict(
+        src='a rig of 124 joints, at twenty times life size',
+        joints=dict(head=r'head', face=r'head', eye=r'head', horn=r'head', antenna=r'head', mouth=r'head', chest=r'body', back=r'body', wing=r'(wing|hinge)_[01]_[LR]', tail_base=r'abdomen_0', abdomen_tip=r'abdomen_4',
+                    foot=r'tibia_[fmh]_[LR]', claw=r'claw_[fmh]_[LR]', growth=r'.+', fx=r'.+'),
+        chains=dict(leg=r'(coxa|trochanter|femur|tibia|tarsus_[1-5]|claw)_[fmh]_[LR]', antenna_chain=r'antenna_[0-2]_[LR]', tail=r'body|abdomen_[0-4]'),      # (body: the abdomen's first joint, so that its root, the waist, is a cut)
+        interfaces=dict(eye='dome'),
+        notes=['six walking legs; her feelers\' teeth and all wool are cards of the coat file: a feeler worn by another brings its cards with it'],
+        head_region=r'head|antenna_[0-2]_[LR]|palp_[LR]|proboscis_\d+',
+        head_margin=0.05,
+        chain_regions=dict(leg='leg', antenna_chain='antenna', tail='abdomen')),
 }
 
 # ============================================================================================ the organ half per base
@@ -825,6 +846,10 @@ ORGAN_BASES = dict(
     tarantula=dict(material_class='chitin', rings='records',
                    cut_class=dict(leg=dict(coxa='proximal', knee='mid', foot='distal'), palp_chain=dict(base='proximal'), tail=dict(root='proximal')),
                    graft_joints=dict(leg=r'leg_[1-4]_g\d\d_[LR]', palp_chain=r'palp_g\d\d_[LR]', tail=r'tail_g\d\d')),
+    monarch=dict(material_class='chitin', rings='records', cut_class=dict(leg=dict(hip='proximal', knee='mid', foot='distal'), antenna_chain=dict(root='proximal'), tail=dict(root='proximal')),
+                 graft_joints=dict(leg=r'leg_[fmh]_g\d\d_[LR]', antenna_chain=r'antenna_g\d\d_[LR]', tail=r'tail_g\d\d')),
+    luna=dict(material_class='chitin', rings='records', cut_class=dict(leg=dict(hip='proximal', knee='mid', foot='distal'), antenna_chain=dict(root='proximal'), tail=dict(root='proximal')),
+                 graft_joints=dict(leg=r'leg_[fmh]_g\d\d_[LR]', antenna_chain=r'antenna_g\d\d_[LR]', tail=r'tail_g\d\d')),
 )
 RING_SOURCES = (None, 'records', 'at_cut')
 # the distal socket kinds a grafted part carries at its own end (its claw, foot, paw, tip): they may hang on graft joints

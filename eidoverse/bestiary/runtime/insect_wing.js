@@ -129,6 +129,7 @@ export function wingUniforms(opts = {}) {
         sheen: THREE.uniform(opts.wingSheen ?? 1.0),
         scales: THREE.uniform(opts.wingScales ?? 1.0),                          // 0: the close-range scales off (the map alone)
         shadowLift: THREE.uniform(opts.wingShadowLift ?? 0.6),                  // life mm the shadow is looked up off the sheet, on the sun's side
+        shadowOpen: THREE.uniform(opts.wingShadowOpen ?? 0.0),                  // how much light falls through the wing onto what lies behind it, in sevenths (a luna 2/7, a monarch 1/7): so many texels of its shadow stay open; for a filter wider than three texels
     };
 }
 
@@ -478,7 +479,8 @@ export function scaledWing(src, U) {
     const sideW = select(normalWorld.dot(sun).lessThan(0.0), float(-1.0), float(1.0));
     m.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(sideW).mul(U.shadowLift).mul(mmW));
     // the shadow it throws has the wing's own edge: the margin's scallops, the fringe, the open lens of an eyespot (not the low's chords)
-    m.maskShadowNode = pack.b.greaterThan(0.5);
+    const at = THREE.screenCoordinate.xy.floor(), weave = at.x.add(at.y.mul(3.0)).mod(7.0).div(7.0);         // (a knight's lattice: every seventh texel, never two side by side)
+    m.maskShadowNode = pack.b.greaterThan(0.5).and(weave.add(0.01).greaterThan(U.shadowOpen));
     m.side = THREE.FrontSide;
     m.shadowSide = THREE.DoubleSide;
     m.name = (src.name || 'wing') + '_scaled';

@@ -1,9 +1,9 @@
 # Animals in progress
 
 > **WIP.** These animals are still being made. The files here are the newest usable state of each one; shapes, colours,
-> file names and joints will change. The redknee tarantula, the honey bee, light versions of octopus, axolotl and stag beetle
-> and a cyborg foreleg are in the runtime (see below); all the others are here as WIP model files, exactly as far as they
-> have come.
+> file names and joints will change. Tarantula, honey bee, monarch, luna moth, tiger shark, light versions of octopus,
+> axolotl and stag beetle, and a cyborg foreleg are in the runtime (see below); all the others are here as WIP model files,
+> exactly as far as they have come.
 
 New species for [Creature Creator v2](../../../eidoverse/bestiary/README.md): realistic animals built for real time, on
 the same skeleton and joint conventions as the finished bases, so that limbs, wings, heads and cyborg parts can later be
@@ -11,18 +11,26 @@ exchanged between them.
 
 | | | |
 |---|---|---|
-| ![Mexican redknee tarantula](tarantula.jpg) | ![Honey bee](honey_bee.jpg) | ![Monarch butterfly](monarch.jpg) |
-| Mexican redknee tarantula, `species: 'tarantula'` | Honey bee, `species: 'honey_bee'` | Monarch butterfly: 11,916 triangles with all his hair |
-| ![Luna moth](luna_moth.jpg) | ![Yucca moth on a petal](yucca_moth.jpg) | ![Red-tailed hawk](red_tailed_hawk.jpg) |
-| Luna moth, whole, in the engine: 11,904 triangles with all her wool | Yucca moth at rest on a petal: 7,962 triangles, one draw call | Red-tailed hawk, sitting (his flight is being built again) |
-| ![Grey wolf, sculpt](grey_wolf.jpg) | ![Grey wolf, game version](grey_wolf_game.jpg) | ![Tabby cat](tabby_cat.jpg) |
-| Grey wolf in his winter coat (sculpt); [his face](wolf_head.jpg) | the same wolf as a real-time model in the engine: 42,621 triangles with all his fur, 4 draw calls | A tabby cat as a real-time model: 30,984 triangles with her fur; stripes, tone, coat length and eye colour are numbers ([her face](tabby_cat_face.jpg)) |
-| ![Brown bear](brown_bear.jpg) | ![Four llamas](llama.jpg) | ![Desert bighorn ram](desert_bighorn.jpg) |
-| Brown bear, real-time model in the engine: 40,293 triangles with his fur | Four llamas from one file: each coat is a row of numbers. 39,097 triangles with their wool, 4 draw calls | Desert bighorn ram, real-time model: 26,175 triangles with his fur |
-| ![African elephant](african_elephant.jpg) | ![African elephant, from the front](african_elephant_front.jpg) | ![Tiger shark](tiger_shark.jpg) |
-| African elephant bull in his third skin: 22,854 triangles, 2 draw calls | the same, from the front | Tiger shark, swimming in the engine: 13,800 triangles with her teeth, one draw call |
-| ![Bay horse](horse.jpg) | ![The horse's light mesh](horse_light_mesh.jpg) | ![Red deer stag](red_deer_stag.jpg) |
-| Bay horse in the engine: 30,125 triangles with mane and tail | his light mesh, drawn in loops | Red deer stag in his autumn coat: 39,849 triangles with his fur |
+| ![Grey wolf](grey_wolf_game.jpg) | ![Coyote](coyote.jpg) | ![Brown bear](brown_bear.jpg) |
+| Grey wolf in his winter coat | **New:** coyote | Brown bear |
+| ![Six cats](tabby_cat.jpg) | ![A tabby cat's face](tabby_cat_face.jpg) | ![Cottontail rabbit](cottontail_rabbit.jpg) |
+| Six cats out of one file: fifteen coats, each a row of numbers | the tabby, close | **New:** desert cottontail rabbit |
+| ![Bay horse](horse.jpg) | ![Thirteen coats of the horse](horse_coats.jpg) | ![Desert bighorn ram](desert_bighorn.jpg) |
+| Horse, bay | his coats, painted while the engine runs | Desert bighorn ram ([leaping up his slope](desert_bighorn_leap.jpg)) |
+| ![Red deer stag](red_deer_stag.jpg) | ![The stag's face](red_deer_stag_face.jpg) | ![Red deer calf](red_deer_calf.jpg) |
+| Red deer stag in October | his face | **New:** his calf; the hind is among the models too |
+| ![African elephant](african_elephant.jpg) | ![African elephant, walking](african_elephant_walk.jpg) | ![Llama](llama.jpg) |
+| African elephant bull | in the middle of a step | Llama |
+| ![Desert tortoise](desert_tortoise.jpg) | ![Komodo dragon](komodo_dragon.jpg) | ![Alligator lizard](alligator_lizard.jpg) |
+| **New:** desert tortoise, looking out | **New:** Komodo dragon | **New:** Arizona alligator lizard |
+| ![Platypus](platypus.jpg) | ![Tiger shark](tiger_shark.jpg) | ![Red-tailed hawk](red_tailed_hawk.jpg) |
+| **New:** platypus, frames of her first swim | Tiger shark, in the runtime: `species: 'tiger_shark'` | Red-tailed hawk on his **new wings** |
+| ![Monarch butterfly](monarch.jpg) | ![Luna moth](luna_moth.jpg) | ![Yucca moth](yucca_moth.jpg) |
+| Monarch, in the runtime: `species: 'monarch'` | Luna moth, in the runtime: `species: 'luna'` | Yucca moth gathering pollen |
+| ![Tarantula hawk](tarantula_hawk.jpg) | ![Harvester ants](harvester_ant.jpg) | ![Mexican redknee tarantula](tarantula.jpg) |
+| **New:** tarantula hawk wasp (her model follows: her wings need a kind the runtime does not have yet) | **New:** red harvester ants on their road | Mexican redknee tarantula, `species: 'tarantula'` ([close](tarantula_face.jpg)) |
+| ![Giant desert hairy scorpion](desert_hairy_scorpion.jpg) | ![The scorpion under ultraviolet light](desert_hairy_scorpion_ultraviolet.jpg) | ![Honey bee](honey_bee.jpg) |
+| **New:** giant desert hairy scorpion | she glows under ultraviolet light | Honey bee, `species: 'honey_bee'` |
 
 The mammals are built from the inside out: measured bones, named muscles, fat and fascia, then the hide. A sculpt with
 grown hair is only the master: the game version gets a light mesh drawn over it in quads, baked and painted maps, and a
@@ -30,22 +38,29 @@ coat of alpha cards laid as hanging locks.
 
 ![The horse's legs from the bones to the hide](horse_from_bones_to_skin.jpg)
 
+## An animal that does not exist
+
+![The strobilisk](strobilisk.jpg)
+
+The strobilisk, a little pine cone on four legs: the cone is its ear and its face, and it opens toward what it listens to.
+It is still a sculpt; there is no model file of it yet.
+
 ## Cyborg parts
+
+![A horse on four cyborg legs, standing and trotting](cyborg_horse_on_four_legs.jpg)
+
+A horse on four cyborg legs, standing and trotting, in the engine. The left legs are among the models.
 
 | | | |
 |---|---|---|
-| ![Cyborg foreleg in the middle of a step](cyborg_foreleg_step.jpg) | ![Cyborg leg for people](cyborg_leg_for_people.jpg) | ![Cyborg forearm and hand](cyborg_forearm_and_hand.jpg) |
-| **In the runtime:** a foreleg with a paw for four-legged animals, about 11,900 triangles near, 5,300 and 1,100 farther away, one draw call. Tendons, leaf spring and muscles follow the joints ([the detailed model it is made from](cyborg_foreleg_on_the_wolf.jpg)) | Lower leg with foot for people: standing, on tiptoe, pushing off, sitting. 9,761 triangles; its fine relief is drawn into the maps, there is no sculpt | Forearm and hand for people in studio light, sun and grey daylight: 10,846 triangles, one draw call |
-| ![Cyborg leg with a hoof](cyborg_leg_with_a_hoof.jpg) | ![Where the cyborg leg meets the horse](cyborg_leg_with_a_hoof_cuff.jpg) | |
-| **New:** a foreleg with a hoof for a horse: 11,974 triangles, drawn, no sculpt | where it meets the horse: his short hair lies over the cuff | |
-| ![Cyborg plating on a stag beetle](cyborg_plating_on_a_beetle.jpg) | ![Cyborg plating on a horse](cyborg_plating_on_a_horse.jpg) | ![Cyborg hand](cyborg_hand.jpg) |
-| Plating that fits any back: on the stag beetle it parts along his wing cases. 1,996 triangles, drawn, no sculpt | the same program on a horse's test body, and [on a wolf's](cyborg_plating_on_a_wolf.jpg) | The detailed hand, close |
+| ![Ten looks for every part](cyborg_looks.jpg) | ![Cyborg plates on the wolf](cyborg_plates_on_the_wolf.jpg) | ![Cyborg foreleg in the middle of a step](cyborg_foreleg_step.jpg) |
+| **New:** ten looks for every kind of part, in real metals and paints (pictures only, the runtime gets them next) | Plates that fit any back, every line on them drawn, no sculpt. The sets for the stag beetle and the axolotl are among the models | **In the runtime:** a foreleg with a paw for four-legged animals |
+| ![Cyborg leg with a split hoof](cyborg_leg_with_a_split_hoof.jpg) | ![Cyborg leg with a hoof](cyborg_leg_with_a_hoof.jpg) | ![Cyborg leg for people](cyborg_leg_for_people.jpg) |
+| **New:** a foreleg with a split hoof, on the stag | a foreleg with a hoof for a horse; **new:** the hind leg | Lower leg with foot for people |
+| ![The cyborg hand holds things](cyborg_hand_holds.jpg) | ![Cyborg forearm and hand](cyborg_forearm_and_hand.jpg) | ![Cyborg plating on a stag beetle](cyborg_plating_on_a_beetle.jpg) |
+| Forearm and hand for people, holding a book and a screwdriver beside a living hand | the same in studio light, sun and grey daylight | Plates on the stag beetle |
 
-![The wrist of the cyborg foreleg](cyborg_foreleg_wrist.jpg)
-
-![The redknee tarantula, close](tarantula_face.jpg)
-
-The redknee in the engine, close: 28,446 triangles with every bristle, two draw calls.
+The model files here are left ones; the right ones come next.
 
 The pictures are previews: some from the engine, some from the modelling tools.
 
@@ -59,22 +74,36 @@ All of them are real-time models: a light mesh drawn in quads, lighter levels in
 
 | Model | Files | Triangles | With fur | Joints | MB | State | Still wrong |
 |---|---|---:|---:|---:|---:|---|---|
-| Grey wolf in winter coat | `grey_wolf_WIP.glb`, `grey_wolf_fur_WIP.glb` | 18,969 | 42,621 | 118 | 16.8 | stands and turns his head; walks next | throat fur hangs like a beard, chest and ruff too narrow |
-| Brown bear | `brown_bear_WIP.glb`, `brown_bear_fur_WIP.glb` | 16,733 | 40,293 | 56 | 16.8 | stands, stands up, sits | hide shines through the fur when the sun is behind him, bald edge at the muzzle |
-| Tabby cat | `tabby_cat_WIP.glb`, `tabby_cat_fur_WIP.glb` | 16,292 | 30,984 | 118 | 13.4 | fine fur on the light mesh | rings round the eyes, too brown, paws too simple |
-| Llama, four coats | `llama_WIP.glb`, `llama_fur_WIP.glb` | 19,381 | 39,097 | 69 | 15.9 | stands; his walk and lying down are being finished | the black coat loses the face's shape |
-| Desert bighorn ram | `desert_bighorn_WIP.glb`, `desert_bighorn_fur_WIP.glb` | 21,219 | 26,175 | 58 | 8.9 | whole, painted | eye without lids, small ears, horns too striped, tail only painted on |
-| Bay horse | `horse_WIP.glb`, `horse_fur_WIP.glb` | 19,493 | 30,125 | 60 | 6.8 | red coat, full black mane and tail | body and legs are being baked again |
-| Red deer stag | `red_deer_stag_WIP.glb`, `red_deer_stag_fur_WIP.glb` | 23,541 | 39,849 | 60 | 13.7 | autumn coat with neck mane | haunch a little broad |
-| African elephant bull | `african_elephant_WIP.glb` | 22,854 |  | 64 | 8.4 | third skin: dust, hanging folds; takes his first steps | folds across the trunk crumpled instead of level rings, ear hem too even |
-| Tiger shark | `tiger_shark_WIP.glb` | 13,800 |  | 43 | 1.8 | whole, with teeth; swims in our tests | skin pattern still being painted |
-| Red-tailed hawk | `red_tailed_hawk_WIP.glb` | 19,248 |  | 167 | 17.7 | sits well | DO NOT LET HIM FLY YET: these are his old wings, the new ones fly in clay and are not in this file |
-| Monarch butterfly | `monarch_WIP.glb`, `monarch_fur_WIP.glb` | 7,736 | 11,916 | 110 | 7.8 | whole, at rest and wings open; flies next | flight |
-| Luna moth | `luna_moth_WIP.glb`, `luna_moth_fur_WIP.glb` | 7,988 | 12,428 | 124 | 8.3 | whole, at rest and wings open; flies next | flight |
-| Yucca moth | `yucca_moth_WIP.glb` | 7,958 |  | 137 | 3.9 | whole, satin white, her hair is part of the file | her life at the flower is still being filmed |
-| Cyborg forearm and hand for people | `cyborg_forearm_and_hand_WIP.glb` | 10,846 |  | 43 | 3.4 | whole, grips a mug | not mounted by the runtime yet |
-| Cyborg lower leg for people | `cyborg_lower_leg_WIP.glb` | 9,761 |  | 12 | 3.0 | stands, steps, sits | the runtime moves its parts, but it is not fitted to the Human Creator's people yet |
-| Cyborg foreleg with a hoof, for a horse | `cyborg_leg_with_a_hoof_WIP.glb` | 11,974 |  | 28 | 1.6 | whole, bears weight; drawn, no sculpt | fine lines on the hoof show steps close by; not mounted by the runtime yet |
+| Grey wolf in winter coat | `grey_wolf_WIP.glb`, `grey_wolf_fur_WIP.glb` | 19,061 | 43,617 | 118 | 17.6 | new coat without a beard, snarls with his own teeth; walks and trots in our tests | breast fur too broad; top of the front legs: the elbow leaves the chest in long steps and the skin there steps; being repaired on every walking animal |
+| Coyote | `coyote_WIP.glb`, `coyote_fur_WIP.glb` | 19,061 | 41,545 | 118 | 17.5 | NEW: stands, walks, trots, lopes, howls | coat still grainy; top of the front legs: the elbow leaves the chest in long steps and the skin there steps; being repaired on every walking animal |
+| Brown bear | `brown_bear_WIP.glb`, `brown_bear_fur_WIP.glb` | 23,901 | 47,001 | 67 | 17.0 | long locks, round head, a real mouth inside, stands up | muzzle a little broad, mouth line |
+| Tabby cat, fifteen coats | `tabby_cat_WIP.glb`, `tabby_cat_fur_WIP.glb` | 16,292 | 30,058 | 118 | 12.7 | fifteen coats from one file, yawns, hisses, walks | lifts the hind foot too high in the walk, ear pockets ragged |
+| Desert cottontail rabbit | `cottontail_rabbit_WIP.glb`, `cottontail_rabbit_fur_WIP.glb` | 7,792 | 19,602 | 115 | 7.1 | NEW: feeds, washes, hops, runs | front legs stick in the bound; being repaired |
+| Desert tortoise | `desert_tortoise_WIP.glb` | 9,338 |  | 45 | 5.9 | NEW: walks, draws in, looks out, bites | rings of the shell too flat and brown |
+| Llama, four coats | `llama_WIP.glb`, `llama_fur_WIP.glb` | 20,210 | 39,926 | 76 | 16.2 | walks, kneels, lies down, calls | wool of the neck in broad flakes |
+| Desert bighorn ram | `desert_bighorn_WIP.glb`, `desert_bighorn_fur_WIP.glb` | 21,996 | 26,990 | 65 | 8.6 | climbs and leaps up a slope | horns too white |
+| Horse, sixteen coats | `horse_WIP.glb`, `horse_fur_WIP.glb` | 20,037 | 33,843 | 67 | 9.4 | soft short coat, mouth with teeth and tongue | front legs stick and jump in the trot; top of the front legs: the elbow leaves the chest in long steps and the skin there steps; being repaired on every walking animal |
+| Red deer stag | `red_deer_stag_WIP.glb`, `red_deer_stag_fur_WIP.glb` | 24,045 | 42,829 | 67 | 14.8 | wet October coat, roars; walks, trots, canters in our tests | neck mane too thin; top of the front legs: the elbow leaves the chest in long steps and the skin there steps; being repaired on every walking animal |
+| Red deer hind | `red_deer_hind_WIP.glb`, `red_deer_hind_fur_WIP.glb` | 19,696 | 25,704 | 65 | 8.3 | NEW: red coat, walks in our tests | coat too smooth |
+| Red deer calf | `red_deer_calf_WIP.glb`, `red_deer_calf_fur_WIP.glb` | 19,276 | 24,772 | 65 | 8.0 | NEW: spotted coat, walks in our tests | neck too thick |
+| African elephant bull | `african_elephant_WIP.glb` | 24,282 |  | 81 | 9.7 | wrinkled all over, torn ears, walks in our tests | soles of the feet, pink line at the mouth |
+| Platypus | `platypus_WIP.glb`, `platypus_fur_WIP.glb` | 14,216 | 25,512 | 63 | 9.4 | NEW: dry and wet, swims and dives in our tests, glows under ultraviolet light | grey under water |
+| Komodo dragon | `komodo_dragon_WIP.glb` | 24,064 |  | 143 | 15.3 | NEW: walks, tastes the air, opens his mouth | mouth opens less wide than in life |
+| Arizona alligator lizard | `alligator_lizard_WIP.glb` | 15,248 |  | 93 | 4.7 | NEW: walks, breathes, blinks, threatens | head a little too brown |
+| Tiger shark | `tiger_shark_WIP.glb` | 14,560 |  | 43 | 1.9 | whole; in the runtime as `species: 'tiger_shark'`, swims by herself | gill slits look drawn, tail fin without rays |
+| Red-tailed hawk | `red_tailed_hawk_WIP.glb` | 25,264 |  | 175 | 18.1 | NEW WINGS: flies, turns, lands in our tests | upper side too dark, eyes too yellow, tail one flat plate |
+| Monarch butterfly | `monarch_WIP.glb`, `monarch_fur_WIP.glb` | 7,736 | 11,916 | 124 | 7.7 | whole; in the runtime as `species: 'monarch'`: sits, drinks, flies, lands | cream of the hind wings too yellow |
+| Luna moth | `luna_moth_WIP.glb`, `luna_moth_fur_WIP.glb` | 7,988 | 12,428 | 124 | 8.4 | whole; in the runtime as `species: 'luna'`: rests, warms up, flies | fleece coarse from near |
+| Yucca moth | `yucca_moth_WIP.glb` | 7,958 |  | 137 | 4.0 | whole; gathers pollen and carries it to the next flower in our tests | body too blue |
+| Red harvester ant | `harvester_ant_WIP.glb` | 6,980 |  | 66 | 3.0 | NEW: walks a trail with a seed in our tests, saw jaws | walk over uneven ground next |
+| Giant desert hairy scorpion | `desert_hairy_scorpion_WIP.glb` | 14,744 |  | 89 | 3.7 | NEW: closed joints that bend, glows under ultraviolet light | shell not yet waxy; walk and sting next |
+| Cyborg forearm and hand for people | `cyborg_forearm_and_hand_WIP.glb` | 10,944 |  | 43 | 3.4 | whole, holds a mug, a book, a screwdriver | not mounted by the runtime yet; the right side comes next |
+| Cyborg lower leg for people | `cyborg_lower_leg_WIP.glb` | 9,761 |  | 12 | 3.0 | stands, steps, sits | not fitted to the Human Creator's people yet; the right side comes next |
+| Cyborg foreleg with a hoof, for a horse | `cyborg_leg_with_a_hoof_WIP.glb` | 11,988 |  | 28 | 2.8 | whole, bears weight, trots in our tests; drawn, no sculpt | not mounted by the runtime yet; the right side comes next |
+| Cyborg hind leg with a hoof, for a horse | `cyborg_hind_leg_with_a_hoof_WIP.glb` | 11,962 |  | 31 | 2.8 | NEW: the hock is a lever with two cords; drawn, no sculpt | not mounted by the runtime yet; the right side comes next |
+| Cyborg foreleg with a split hoof, for a stag | `cyborg_leg_with_a_split_hoof_WIP.glb` | 11,982 |  | 30 | 2.8 | NEW: the two claws part under his weight; drawn, no sculpt | not mounted by the runtime yet; the right side comes next |
+| Cyborg plates for the stag beetle | `cyborg_plates_for_the_stag_beetle_WIP.glb` | 2,900 |  | 3 | 0.7 | NEW: `runtime/plating.js` lays them on him; they part along his wing cases | flatten when seen very obliquely |
+| Cyborg plates for the axolotl | `cyborg_plates_for_the_axolotl_WIP.glb` | 2,908 |  | 21 | 0.7 | NEW: `runtime/plating.js` lays them on him | flatten when seen very obliquely |
 
 An animal with its fur, in a scene script of this kit:
 
@@ -85,10 +114,11 @@ const wolf = await create({ path: M + 'grey_wolf_WIP.glb', auto: false,
 scene.add(wolf.group);                                      // life size, in metres; and wolf.update(t) in every frame
 ```
 
-They stand; walking, flying and swimming come next and are not in these files yet. The zero point of the mammals lies on the
-ground between their feet, that of the butterfly and the moths at the roots of their wings, that of the shark in the middle of her body: hang them in air or water, or set them
-down by their own box; a floor at height 0 cuts their wings off. In a plain glTF viewer the body shows with
-its painted fur; the fur cards need the kit ([`coat.js`](../../../eidoverse/bestiary/runtime/coat.js)).
+They stand as they are born. Tiger shark, monarch and luna moth move by themselves, through the runtime by name; how the
+four-legged ones walk is being repaired and comes with a later checkpoint. The zero point of the mammals lies on the ground
+between their feet, that of the butterfly and the moths at the roots of their wings, that of the shark in the middle of her
+body: hang them in air or water, or set them down by their own box. In a plain glTF viewer the body shows with its painted
+fur; the fur cards need the kit ([`coat.js`](../../../eidoverse/bestiary/runtime/coat.js)).
 
 ## Models that are in the runtime by name, and first parts
 
@@ -106,7 +136,8 @@ Paths are under `work/bestiary/`.
 | Octopus, light version | `realtime/octopus/out/octopus_light.glb` | 29,900 / 9,900 / 2,448 | 25 | in the runtime: `species: 'octopus'` is this one now (5, 3 and 2 draw calls, a fifth of the texture memory); the version of 237,880 triangles is `variant: 'cinematic'` |
 | Axolotl, light version | `realtime/axolotl/out/axolotl_light.glb` | 19,874 / 6,597 / 2,448 | 9 | in the runtime: `species: 'axolotl'` is this one now; the version of 77,636 triangles is `variant: 'cinematic'` |
 | Cyborg foreleg with a paw | `cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_L.glb` (brings the maps), `..._R.glb`, `axolotl_sprung_paw_L.glb`, `..._R.glb` | 11,881 / 5,286 / 1,074 and 11,300 / 4,984 / 1,018 | 3 at 2048, shared | in the runtime: any chain of the kind `leg_fore` whose hand stands up or lies flat |
-| Cyborg plating | pictures only | | | being made |
+| Tiger shark | `animals_in_progress/models/tiger_shark_WIP.glb` | 14,560 / 5,168 / 1,526 / 366 | 3 | in the runtime: swims from the numbers in her own file, one draw call (43 joints) |
+| Monarch, luna moth, whole | `animals_in_progress/models/monarch_WIP.glb`, `luna_moth_WIP.glb` and their fur | 11,916 and 12,428 with hair | | in the runtime: sit, drink or warm up, fly, land |
 
 The animals are authored larger than life (the tarantula 8 times, the bee 50 times, the wings 20 times) so that their
 maps and joints keep precision; `extras.bestiary.life_scale` in each file brings them back to life size.
@@ -125,6 +156,10 @@ const spider = await create({ species: 'tarantula', size: 'hero', seed: 7, auto:
 spider.speed(spider.manifest.gait.walkSpeed);        // straight on, at her own pace
 const bare = await create({ species: 'tarantula', coat: false });          // without the bristles
 
+const shark = await create({ species: 'tiger_shark', auto: false });       // she swims: speed, turn, depth, swimTo, circle, bite
+shark.speed(0.9); shark.turn(0.3);
+const moth = await create({ species: 'luna', auto: false });               // or 'monarch': moth.life.sit(4), .fly([...], { land })
+
 const G = 'work/bestiary/cyborg_parts/quadruped_leg/game/build/axolotl_sprung_paw_';
 const cyborg = await create({ species: 'axolotl', auto: false,             // one cyborg foreleg (two: add the _R)
     cyborg: { parts: [{ kind: 'mech_leg', chain: 'leg_fore_L', path: G + 'L.glb' }] } });
@@ -137,8 +172,14 @@ What makes their look, all in `eidoverse/bestiary/runtime/`:
 - [`insect_wing.js`](../../../eidoverse/bestiary/runtime/insect_wing.js): clear wings with interference colours (bee)
   and scaled wings (butterfly, moth) whose single scales are computed close up and which let light through. Any creature
   whose material says `wing: { kind }` wears it.
+- [`wing_life.js`](../../../eidoverse/bestiary/runtime/wing_life.js): how a butterfly or a moth lives: sits, opens its wings,
+  drinks, cleans a feeler, takes off, sails, lands.
+- [`swim.js`](../../../eidoverse/bestiary/runtime/swim.js) and [`shark_skin.js`](../../../eidoverse/bestiary/runtime/shark_skin.js):
+  anything that swims with its body, from numbers in its own file; a skin of tiny teeth, wet or under water.
+- [`plating.js`](../../../eidoverse/bestiary/runtime/plating.js) and [`plate_rest.js`](../../../eidoverse/bestiary/runtime/plate_rest.js):
+  `wearPlating(creature, { path })` lays a set of cyborg plates on an animal; each stays rigid and rests on the moving skin.
 - [`body_lod.js`](../../../eidoverse/bestiary/runtime/body_lod.js): a body's lighter levels, triangle lists over the
-  same points, chosen by the animal's size on the screen.
+  same points, chosen by the animal's size on the screen, where it is now and not where it started.
 - [`coat.js`](../../../eidoverse/bestiary/runtime/coat.js): fur and bristles as alpha cards.
 - [`mech_foreleg.js`](../../../eidoverse/bestiary/runtime/mech_foreleg.js): what follows in a cyborg leg (tendons, leaf
   spring, muscles, kneecap), from the angles of its joints alone: no simulation, nothing runs while it stands still.

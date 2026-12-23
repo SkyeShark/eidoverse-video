@@ -66,7 +66,11 @@ export async function bodyLevels(gltf, group, opts = {}) {
         seen = frame;
         cam = camera.id;
         const s = main.o.matrixWorld.getMaxScaleOnAxis();
-        p.copy(main.g.boundingSphere.center).applyMatrix4(main.o.matrixWorld);
+        // (where the animal IS. A walker or a swimmer is carried by its first joint; the mesh itself never leaves the place its file stood at)
+        const sk = main.o.skeleton;
+        p.copy(main.g.boundingSphere.center);
+        if (sk?.bones[0]) p.applyMatrix4(main.o.bindMatrix).applyMatrix4(sk.boneInverses[0]).applyMatrix4(sk.bones[0].matrixWorld);
+        else p.applyMatrix4(main.o.matrixWorld);
         const half = Math.max(1e-4, p.distanceTo(c.setFromMatrixPosition(camera.matrixWorld))) * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) / (camera.zoom || 1);
         ctl.screen = main.g.boundingSphere.radius * s / half * ctl.bias;
         let lv = 0;

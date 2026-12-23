@@ -61,6 +61,8 @@ import { SPECIES, registerSpecies, manifestOf } from './species.js';
 // (CROSS: the octopus arm's path law lives in locomotion.js now, one piece of code for radialMotion's arms and an arm grafted
 // for a tail: armSeeds, armCoilMul, armCurvature)
 import { hexapodMotion, limbedMotion, armSeeds, armCoilMul, armCurvature, eyeSaccade } from './locomotion.js';
+// whatever swims with its body, from the numbers in its glb: motion.case 'swim' (runtime/swim.js)
+import { swimMotion } from './swim.js';
 // (A1) THE ONE CONTRACT on every creature (runtime/spine.js): speed / turn / walkTo / setHeading / fly / land / anchor / parts /
 // say / talking / setTalkEnvelope / idles, the node-constraint pass; nothing runs until its call is made
 import { attachSpine } from './spine.js';
@@ -68,6 +70,8 @@ import { attachSpine } from './spine.js';
 import { dressWing, wingUniforms } from './insect_wing.js';
 // a body whose short coat is PAINTED into its maps, by its material's extras bestiary 'velvet' (runtime/velvet_cuticle.js)
 import { dressVelvet, velvetUniforms } from './velvet_cuticle.js';
+// a skin of tiny teeth under water or wet, by its material's extras bestiary 'shark_skin' (runtime/shark_skin.js)
+import { dressShark, sharkUniforms } from './shark_skin.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
 import { bodyLevels } from './body_lod.js';
 // where a skinned mesh was a frame ago: three r184 tells the temporal filter twice a travelling creature's step (runtime/true_motion.js)
@@ -2377,6 +2381,7 @@ export async function create(opts = {}) {
         // a painted coat, whatever family the creature's other materials belong to: before the name routing below, which would
         // hand it the octopus's skin
         if (bk === 'velvet') { dressVelvet(o, (U.velvet ??= velvetUniforms(opts, U))); return; }
+        if (bk === 'shark_skin') { dressShark(o, (U.shark ??= sharkUniforms(opts)), { fileAge: o.material.userData?.age, weight: opts.weight }); return; }
         if (U.beetle && (bk === 'cuticle' || bk === 'compound_eye' || bk === 'membrane')) {
             o.material = beetleMaterial(o.material, U.beetle);
             o.castShadow = true;
@@ -2438,11 +2443,12 @@ export async function create(opts = {}) {
     const limbed = opts.motion !== 'none' && (opts.motion === 'limbed' || (sp.motion === 'limbed' && !opts.motion))
         ? limbedMotion(bones, opts.seed ?? 1, group, sp, { ...opts, stand: opts.stand ?? gltf.userData?.bestiary?.stand ?? null },
             sp.chains) : null;
-    const loco = hex || limbed;
+    const swims = sp.motion === 'swim' && !opts.motion ? swimMotion(bones, opts.seed ?? 1, group, sp, opts) : null;
+    const loco = hex || limbed || swims;
     const motion = opts.motion === 'none' ? () => {}
         : limbed ? limbed.motion
         : sp.motion === 'radial' ? radialMotion(bones, opts.seed ?? 1, group, sp, opts.pose, cyb?.mounts, reach, chains)
-        : hex ? hex.motion : () => {};
+        : hex ? hex.motion : swims ? swims.motion : () => {};
     const cables = cyb?.cables || [];
     // C5f (the lead's call 9): the contact shadow's sweep toward the sun. The scene's brightest shadow-casting
     // directional light, looked for from the group's root when the creature joins a scene (the first update can come
@@ -2674,9 +2680,19 @@ export async function create(opts = {}) {
         api.follow = own_;
         api.update = (t) => { inner(t); for (const f of own_) f.update(); };
     }
+    // A WINGED ANIMAL (runtime/wing_life.js), by its own record extras.bestiary.motion, case 'winged': it sits, opens its wings, drinks, flies, sails, lands. api.life: programme([...]),
+    // fly([...], { land }), sit(s), do({ ... }), where(t). Until it is told anything it sits at the group's own zero. opts.motion 'none': its bones stay the caller's
+    if (sp.motion === 'winged' && opts.motion !== 'none') {
+        const { wingLife } = await import('./wing_life.js');
+        api.life = wingLife({ bones, group }, { record: gltf.userData.bestiary.motion, seed: opts.seed ?? 7 });
+        api.life.programme(opts.programme || [{ sit: 1e6, at: { at: [0, 0, 0] } }]);
+        const inner = api.update;
+        api.update = (t) => { inner(t); api.life.update(t); };
+    }
     // (A1) THE SPINE (runtime/spine.js): the one contract over the creature's own motion (its update wrapped; nothing runs until a
     // call is made, so a scene that never calls it renders what it did)
     attachSpine(api, { gltf, sp, opts, bones, sockets, group, locomotion: loco });
+    if (swims) swims.extend(api, U);
     // THE MOTION A WALKER LEAVES IN THE PICTURE is its own again: body, coat and mounted parts (true_motion.js). opts.trueMotion false: as three writes it, twice the step
     if (opts.trueMotion !== false) trueMotionOf(group);
     if (opts.auto !== false) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(api.update);
