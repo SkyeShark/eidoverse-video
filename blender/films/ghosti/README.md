@@ -72,3 +72,5 @@ It needs what this edition needs (Blender 5.2, the VRM add-on, ffmpeg) and, for 
 - **Solve a hand against the real shape**, then check the whole way there, frame by frame, not only the pose where it holds.
 
 Still visible, if you look for it: the disk and the pencil pot leave the bench at 1:24; fine moonlit dots on the bench's rods at 2:21; the swept snow leaves no heap on the ground after 3:45.
+
+Worth more work: the guest's mittens in the tea shot (3:48 to 3:56). The thumbs could be better dialed in, both the rig and the animation: how they bend at the base, and how they close round the cup and the pot's handle. The place to start is [assets/guest/fpv](assets/guest/fpv/NOTES.md) (`src/holds.py`, `cup2.py` and `pot.py` for the grips, `act.py` for the movement, `heel.py` for the wool over the ball of the thumb).
