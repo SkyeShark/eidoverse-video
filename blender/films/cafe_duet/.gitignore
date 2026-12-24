@@ -1,0 +1,10 @@
+# what building leaves behind
+__pycache__/
+*.blend1
+scripts/parts/
+scripts/parts_game/
+scripts/parts_vr/
+scripts/film/scenes/
+scripts/film/frames/
+scripts/realtime/work/
+scripts/realtime/node_modules
