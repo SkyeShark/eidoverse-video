@@ -419,7 +419,8 @@ export function attachSpine(api, ctx) {
 // humanoid bones. Call spine.update(t) BEFORE ctrl.update(t, dt) each frame (its carrot and its expressions; vrm.update applies them)
 export function vrmSpine(vrm, ctrl, loco, opts = {}) {
     const seed = opts.seed ?? 1;
-    let talk = null, now = 0, blink = false;
+    let talk = null, now = 0, blink = false, mine = 0, theirs = 0;                         // mine: the lids as this file set them last; theirs: as somebody else has
+    const lids = (em, w) => { const v = em.getValue?.('blink') ?? 0; if (v !== mine) theirs = v; mine = Math.max(theirs, w); if (mine !== v) em.setValue('blink', mine); };      // a scene's own setValue('blink', 1), or an expression's, was written over with this idle's 0 in every picture
     const sylPhase = 6.2832 * hash01(911, seed);
     const envAt = (t) => {
         if (!talk) return 0;
@@ -445,7 +446,8 @@ export function vrmSpine(vrm, ctrl, loco, opts = {}) {
         set talking(v) { talk = v ? { t0: now, until: Infinity, energy: 0.85, env: null } : null; },
         setTalkEnvelope(fn) { talk = fn ? { t0: -Infinity, until: Infinity, env: fn } : null; return api; },
         get hasJaw() { return true; },
-        idles(o) { if (o == null) return { blink: true, flick: false, tailWhip: false }; blink = !!(o === true || o.blink); return api; },
+        // a word that is not said is no `no`: idles({ glance: false }), the call human_life.js names, stopped the blinking too, and whoever was in the middle of a blink stood there with shut eyes
+        idles(o) { if (o == null) return { blink, flick: false, tailWhip: false }; const was = blink; blink = !!(typeof o === 'object' ? o.blink ?? blink : o); if (was && !blink && vrm.expressionManager) lids(vrm.expressionManager, 0); return api; },
         fly() { console.warn('[Bestiary] fly: the human walks (the controller has no flight)'); },
         land() {},
         update(t) {
@@ -455,12 +457,13 @@ export function vrmSpine(vrm, ctrl, loco, opts = {}) {
             if (!em) return;
             if (talk) { const e = envAt(t); em.setValue('aa', e); em.setValue('oh', e / 3); }
             if (blink) {
+                if (t > 14400) t %= 14400;                                                  // four hours, and over again: the count below gives up after 4,096 blinks, and from about four hours and a half on nobody blinked any more
                 let te = 0.5 + 4 * hash01(1, seed), w = 0;
                 for (let k = 0; k < 4096 && te <= t + 0.13; k++) {
                     if (t >= te && t <= te + 0.2) { const u = t - te; w = u < 0.07 ? smooth(u / 0.07) : 1 - smooth((u - 0.07) / 0.13); break; }
                     te += 2 + 4 * hash01(7919 + k, seed);
                 }
-                em.setValue('blink', w);
+                lids(em, w);
             }
         },
     };

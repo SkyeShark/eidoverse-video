@@ -329,10 +329,12 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
             if (s.W.walk < 0.02 || wet || s.v > P.fastest * 1.05 * P.speed) { const free = footAt(s, k, sd, 0); if (s.W.walk < 0.02) f.at.copy(free); else { f.at.x += s.V[0] * DT; f.at.z += s.V[2] * DT; f.at.y += s.V[1] * DT; f.at.lerp(free, 1 - Math.exp(-DT / 0.10)); } f.H = way(s, k); f.from = null; f.lift *= Math.exp(-DT / 0.06); f.u = 1; continue; }
             const moving = s.v > 0.012, going = moving && q >= P.duty && q < 1 - 0.6 * DT * pace;
             if (!going && f.u >= 1) { f.lift = 0; f.from = null; continue; }                              // it stands
-            if (f.u >= 1) { f.u = 0; f.from = f.at.clone(); }
+            if (f.u >= 1) { f.u = 0; f.from = f.at.clone(); f.goal = null; }
             // in the air: from where it stood to where the body will want it (a step begun late catches up, one she breaks off is ended where she is)
             f.u = going ? Math.min(f.u + 1.7 * DT * P.beat * pace / (1 - P.duty), Math.max(f.u, (q - P.duty) / (1 - P.duty))) : Math.min(1, f.u + DT * 5.5);
-            const u = f.u, e = u * u * u * (u * (u * 6 - 15) + 10), goal = footAt(s, k, sd, !moving ? 0 : T * (going ? P.duty / 2 + 1 - q : P.duty / 2 - (q > P.duty ? q - 1 : q))); f.lift = SIN(Math.PI * u) ** 1.2; f.H += (way(s, k) - f.H) * Math.min(1, 14 * DT);
+            // (the place it aims at glides, 40 cm a second at most: when she stops it lies beneath her instead of a stride ahead, and the arm swung by 60 degrees in one step)
+            const u = f.u, e = u * u * u * (u * (u * 6 - 15) + 10), goal = footAt(s, k, sd, !moving ? 0 : T * (going ? P.duty / 2 + 1 - q : P.duty / 2 - (q > P.duty ? q - 1 : q))), way_ = f.goal ? goal.distanceTo(f.goal) : 0;
+            if (way_ > 0.40 * DT) { goal.lerpVectors(f.goal, goal, 0.40 * DT / way_); goal.y = (s.deep ? s.y : ground(goal.x, goal.z)) + P[k].y; } f.goal = goal; f.lift = SIN(Math.PI * u) ** 1.2; f.H += (way(s, k) - f.H) * Math.min(1, 14 * DT);
             const up = mix(f.from.y, goal.y, e); f.at.lerpVectors(f.from, goal, e); f.at.y = up + P[k].lift * f.lift;
             if (u >= 1) {
                 f.at.copy(goal); f.from = null; f.lift = 0;
@@ -360,10 +362,11 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         const eat = (does === 'float' || (does === 'swim' && s.v < 0.2) || does === 'rest') && !under && s.cheek > 0.02 && s.t > s.upAt + 0.55;
         s.chew += clamp((eat ? 1 : 0) - s.chew, -DT / 0.25, DT / 0.25); if (s.chew > 0.5) s.cheek = Math.max(0, s.cheek - DT * 0.16); s.side += ((SIN(TAU * 0.42 * s.t) > 0 ? 0.92 : 0.08) - s.side) * Math.min(1, 6 * DT);
         // drops off a shake: along the skin as it is thrown over, and outward
-        if (shaking > 0.2 && s.wet > 0.05 && !wet) for (let j = 0; j < 5; j++) {
+        // (j 5: a puff of fine spray, hundreds of specks that hang round her a moment; the drops themselves: many fine ones, a few large)
+        if (shaking > 0.2 && s.wet > 0.05 && !wet) for (let j = 0; j < 6; j++) {
             if (chance(s.t * 911.0 + j, 13) > 0.92 * shaking * ss(0.02, 0.35, s.wet)) continue;
             const c = s.count, r = (k) => chance(c, k), k = Math.floor(9.99 * r(1)), p = placeOf(s, k), a = Math.PI * (r(2) - 0.5) * 1.5, sd = SIN(a), up = COS(a), R = k > 5 ? 0.022 : k < 2 ? 0.026 : 0.044, u = 0.55 + 1.35 * r(3), turn = r(4) < 0.5 ? -1 : 1, lx = COS(s.H), lz = -SIN(s.H);
-            const across = sd * u * 0.75 + turn * up * u, rise = up * u * 0.75 - turn * sd * u * 0.8 + 0.25, along = 0.35 * (r(5) - 0.5); leave(s, 'drop', { x: p.x + lx * sd * R, y: p.y + up * R, z: p.z + lz * sd * R }, [lx * across + SIN(s.H) * along, rise, lz * across + COS(s.H) * along], 0.00038 + 0.00085 * r(6) ** 2.4, 0.9);
+            const across = sd * u * 0.75 + turn * up * u, rise = up * u * 0.75 - turn * sd * u * 0.8 + 0.25, along = 0.35 * (r(5) - 0.5); leave(s, j < 5 ? 'drop' : 'mist', { x: p.x + lx * sd * R, y: p.y + up * R, z: p.z + lz * sd * R }, [lx * across + SIN(s.H) * along, rise, lz * across + COS(s.H) * along], j < 5 ? 0.00024 + 0.00090 * r(6) ** 5 : 0.00023, j < 5 ? 0.9 : 0.50);
         }
         // digging throws earth out behind her
         if (A && A.do === 'dig' && !wet && s.t > A.t0 + 0.1 && s.t < A.t0 + A.long && chance(s.t * 733.0, 17) < 26 * DT) for (let j = 0; j < 2; j++) { const r = (k) => chance(s.count, k), m = r(1) < 0.5 ? -1 : 1, x = m * (0.045 + 0.02 * r(2)), z = 0.045 + 0.03 * r(3), c = COS(s.H), i = SIN(s.H), px = s.x + x * c + z * i, pz = s.z - x * i + z * c, b = -(0.25 + 0.55 * r(4)), o = m * (0.10 + 0.25 * r(5)); leave(s, 'clod', { x: px, y: ground(px, pz) + 0.006, z: pz }, [o * c + b * i, 0.35 + 0.75 * r(6), -o * i + b * c], 0.0011 + 0.0034 * r(7) ** 2.2, 1.6); }
@@ -396,8 +399,28 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         else { p.does = 'below'; next({ do: 'forage' }, 14 + 18 * r(8)); }
     }
 
-    let S = fresh(), last = 0;
-    const to = (t) => { if (t < S.t - 1e-6) { S = fresh(); for (const k in guess) delete guess[k]; } while (S.t < t - 1e-6) step(S); return S; };
+    // HER STATE AT ANY MOMENT. A step is a hundred and twentieth of a second, a picture falls between two of them: the state before the last step is kept, and all the picture reads is laid between the two; what jumps (a stride that begins anew), stamps and commands are the later one's.
+    // (without it her pose stood still for two of three exposures of a film's frame and stuttered on a fast screen, and whoever asked twice for one moment, as the water does, made her live her whole life again: 20 ms after half a minute, more with every minute)
+    let S = fresh(), B = null, mid = null, last = 0;
+    const LINES = ['x', 'y', 'z', 'H', 'v', 'w', 'bend', 'wet', 'gape', 'both', 'lid', 'nose', 'down', 'cheek', 'side', 'chew', 'air'], LISTS = ['V', 'P', 'Y', 'dP', 'rock', 'look', 'dl'], SETS = ['F', 'W'];
+    const keep = (s) => { const o = { t: s.t, feet: {} }; for (const k of LINES) o[k] = s[k]; for (const k of LISTS) o[k] = s[k].slice(); for (const k of SETS) o[k] = { ...s[k] }; for (const k in s.feet) { const q = s.feet[k]; o.feet[k] = { at: q.at.clone(), H: q.H, lift: q.lift, u: q.u }; } return o; };
+    const lay = (a, b, f) => (Math.abs(b - a) < 0.5 ? a + (b - a) * f : b);
+    const between = (t, f) => {
+        const s = { ...S, t, feet: {} }; for (const k of LINES) s[k] = lay(B[k], S[k], f); for (const k of LISTS) s[k] = S[k].map((v, i) => lay(B[k][i], v, f)); for (const k of SETS) { const q = {}; for (const n in S[k]) q[n] = lay(B[k][n] ?? S[k][n], S[k][n], f); s[k] = q; }
+        for (const k in S.feet) { const a = B.feet[k], b = S.feet[k]; s.feet[k] = { ...b, at: a.at.clone().lerp(b.at, f), H: lay(a.H, b.H, f), lift: lay(a.lift, b.lift, f), u: lay(a.u, b.u, f) }; }
+        return s;
+    };
+    // a whole copy of her state, all that a later step changes, every quarter of a second, the last eight: a view a little behind goes on from there and not from her birth (90 ms after five minutes)
+    const whole = (s) => { const o = { ...s, told: { ...s.told }, act: s.act && { ...s.act }, plan: s.plan && { ...s.plan }, born: s.born.slice(), rings: s.rings.slice(), feet: {} }; for (const k of LISTS) o[k] = s[k].slice(); for (const k of SETS) o[k] = { ...s[k] }; for (const k in s.feet) { const q = s.feet[k]; o.feet[k] = { ...q, at: q.at.clone(), from: q.from && q.from.clone(), goal: q.goal && q.goal.clone() }; } return o; };
+    let pages = [], due = 0;
+    const to = (t) => {
+        if (t < (B ? B.t : S.t) - 1e-6) {                             // a moment before that: from the nearest copy, or from the beginning
+            const i = pages.findLastIndex((p) => p.t <= t + 1e-6); if (i < 0) { S = fresh(); pages = []; due = 0; for (const k in guess) delete guess[k]; } else { S = whole(pages[i]); pages.length = i + 1; due = S.t + 0.25; } B = mid = null;
+        }
+        while (S.t < t - 1e-6) { B = S.t + DT >= t - 1e-6 ? keep(S) : null; step(S); mid = null; if (S.t >= due && S.t > t - 2.5) { pages.push(whole(S)); if (pages.length > 8) pages.shift(); due = S.t + 0.25; } }
+        const f = B ? (t - B.t) / (S.t - B.t) : 1; if (f > 1 - 1e-4) return S;
+        return mid?.t === t ? mid : (mid = between(t, f));
+    };
 
     // ---------------------------------------------------------------- a picture
     const I1 = new M4(), I2 = new M4(), sum = new Q(), W2 = name.map(() => new M4());
@@ -418,8 +441,10 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         if (on && wave <= 0.01) calm = Object.fromEntries(Object.keys(N.wave).map((k) => [k, c.uniforms.look[k]]));
         wave = on ? v : 0; c.look(on ? { ...N.wave, wind: N.wave.wind * v, sway: mix(calm.sway ?? 0, N.wave.sway, v) } : calm);
     }
+    let shown = null, began = {};          // the moment shown last, and where the legs' solver began for it: asked again it begins there again, so one moment is one pose to the last bit
     function motion(t) {
-        last = t; const s = to(Math.max(0, t));
+        last = t; const s = to(Math.max(0, t)), copy = (g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.slice()]));
+        if (t === shown) { for (const k in guess) delete guess[k]; Object.assign(guess, copy(began)); } else { shown = t; began = copy(guess); }
         const on = Object.keys(s.W).filter((k) => s.W[k] > 0.001), w = on.map((k) => ss(0, 1, s.W[k])), all = w.reduce((a, b) => a + b, 0), poses = on.map((k) => GAITS[k](s));
         const P = { T: {}, girth: {}, x: 0, y: 0, e: [0, 0, 0] };
         for (let i = 0; i < name.length; i++) {                       // the gaits laid together joint by joint
@@ -522,6 +547,8 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
 
     const say = (o) => { const i = log.findIndex((e) => e[0] > S.t); log.splice(i < 0 ? log.length : i, 0, [S.t, o]); };
     const place = (x, y, z) => { const p = new V3(x, y, z); if (group) { group.updateMatrix(); p.applyMatrix4(group.matrix.clone().invert()); } return p; };
+    // where her trunk is, as balls [x, y, z, radius] in her group's space: a drop on the far side of it from the sun flies in her shadow (runtime/water_life.js)
+    const trunkBalls = () => [['chest', 0.046], ['spine_1', 0.053], ['pelvis', 0.047]].filter(([n]) => bones.get(n)).map(([n, r]) => { const p = group.worldToLocal(bones.get(n).getWorldPosition(new THREE.Vector3())); return [p.x, p.y, p.z, r]; });
     const controls = {
         now: 0, order: say,
         speed(v) { say({ speed: v }); }, turn(w) { say({ turn: w }); }, setHeading(a) { say({ heading: a }); }, rest() { say({ do: 'rest' }); }, walk() { say({ do: 'walk' }); }, stand() { say({ do: 'stand' }); }, swim() { say({ do: 'swim' }); }, float() { say({ do: 'float' }); }, forage() { say({ do: 'forage' }); },
@@ -531,7 +558,7 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         walkTo(x, z, o = {}) { const p = place(x, 0, z); say({ do: S.mode === 'swim' || S.mode === 'dive' ? S.mode : 'walk', to: [p.x, p.z], ...(o.speed != null ? { speed: o.speed } : {}) }); },
         water(y) { say({ water: y }); }, mouth(k) { say({ mouth: k }); }, lids(k = null) { say({ lids: k }); }, blink() { say({ blink: 1 }); },          // (lids: 0 open .. 1 shut, null: as she likes)
         pose(t = last) { const s = to(Math.max(0, t)); return { x: s.x, y: s.y, z: s.z, heading: s.H, speed: s.v, does: s.does }; }, moving() { return S.v > 0.01; },
-        traces(t = last) { const s = to(Math.max(0, t)); return { t: s.t, born: s.born, rings: s.rings, water: s.told.water, ground }; },
+        traces(t = last) { const s = to(Math.max(0, t)); return { t: s.t, born: s.born, rings: s.rings, water: s.told.water, ground, body: trunkBalls() }; },
     };
     return {
         case: 'paddler', motion, controls, numbers: N, probe: () => ({ ...S, feet: Object.fromEntries(Object.entries(S.feet).map(([k, f]) => [k, [...f.at.toArray(), f.lift]])) }),

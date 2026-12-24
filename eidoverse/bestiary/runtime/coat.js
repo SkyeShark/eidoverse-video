@@ -144,6 +144,12 @@ export const COAT_LOOK = {
                                                 // attribute page's depth (strands nearer the skin lie under the others);
                                                 // (g5) 0.35 -> 0.5: it never acted before (the page's depth arrived
                                                 // divided by its alpha, ~0 everywhere)
+    depthScatter: 0.0,                          // (built when > 0) the same depth on the light a coat scatters: x (1 - (depth - the page's mean) x this). Without it
+                                                // all hairs of a card that lies flat in the sun light up alike: white flakes on a pale coat
+    covGain: 1.0, covPow: 1.0, ditherGain: 1.0, // (built when one of them is not 1) the coverage before its test: (covGain x coverage)^covPow x ditherGain; a gain over 1 and
+                                                // a power under 1 let thin hairs and the soft edge of a lock hold instead of breaking up
+    pdo: 0.0,                                   // (metres; built when > 0) every pixel of a card lies up to this much deeper, by its hair's own depth and a grain of noise:
+                                                // where two cards cross, hairs of both show, and no card ends in a hard line on the next (needs TAA or many samples)
     shadowNear: 0.0,                            // (metres; built when > 0) THE COAT'S OWN NEAR LAYERS CAST NO HARD SHADOW ON IT. A
                                                 // directional light's shadow on a card is ignored where its occluder (the
                                                 // nearest surface toward the light at that texel) lies nearer than this along
@@ -357,7 +363,7 @@ export const COAT_LOOK = {
 };
 
 const VEC3_KEYS = ['color', 'tint', 'windDir', 'layerTone', 'cardTone', 'dye'];
-const BUILD_KEYS = ['cut', 'shadowNear'];
+const BUILD_KEYS = ['cut', 'shadowNear', 'depthScatter', 'covGain', 'covPow', 'ditherGain', 'pdo'];
 
 function toColor(v) {
     if (v == null) return null;
@@ -594,7 +600,8 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
         const kd = float(1).sub(sinL.abs());
         const Nf = V.sub(T.mul(sinV)).normalize();
         const NoLf = Nf.dot(L).add(1).div(4).clamp(0, 1);
-        const scat = sqrt(albedo.max(0)).mul(mix(NoLf, kd, 0.33)).mul(1 / Math.PI).mul(c.scatterW).mul(vis);
+        let scat = sqrt(albedo.max(0)).mul(mix(NoLf, kd, 0.33)).mul(1 / Math.PI).mul(c.scatterW).mul(vis);
+        if (c.depthLit) scat = scat.mul(c.depthLit);                          // (look.depthScatter)
         reflectedLight.directDiffuse.addAssign(lightColor.mul(body.mul(float(1).sub(c.scatterW)).add(scat)));
 
         // ---- the three lobes
@@ -910,6 +917,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         const bias = CU.mipBias.add(CU.clipBias.mul(float(1).sub(dz))).add(CU.taaBias.mul(dz));
         const cov = texture(covTex, auv).bias(bias).r;
         frac = cov;
+        if (CU.look.covGain !== 1 || CU.look.covPow !== 1 || CU.look.ditherGain !== 1) frac = frac.mul(Number(CU.look.covGain)).max(1e-6).pow(Number(CU.look.covPow)).mul(Number(CU.look.ditherGain)).clamp(0, 1);
         // (g5) the sub-lock's density against the tile's own (look.lockShade): the same page lockLevels coarser, less
         // the page three levels coarser still, so the term is a modulation about 0 that the mips take to 0 with
         // distance (a lock's core lighter, its thin edges darker, the card's mean kept)
@@ -1209,6 +1217,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         shadowH: mix(CU.selfShadow, float(1), smoothstep(0.0, 0.9, hR))
             .mul(float(1).sub(depth.sub(depthC).mul(CU.depthShadow)).clamp(0.2, 1.3)).mul(layerOcc),
         shadowNear: Number(CU.look.shadowNear) > 0 ? float(Number(CU.look.shadowNear)) : null,      // CoatLightingModel.direct
+        depthLit: Number(CU.look.depthScatter) > 0 ? float(1).sub(depth.sub(depthC).mul(float(Number(CU.look.depthScatter)))).clamp(0.2, 1.3) : null,
         ttMask: smoothstep(0.15, 0.90, hR),
         // the free tips (CoatLightingModel.direct): from a third of the way up to the tip
         free: CU.tipFree.mul(smoothstep(0.30, 0.95, hR)), kkGain: CU.kkGain,
@@ -1281,6 +1290,16 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         }
         return c;
     })();
+    // THE CARD'S PIXELS LIE AS DEEP AS THEIR HAIRS (look.pdo): pushed back only, by the page's depth and a grain of its own (not the coverage test's, else both would be in step). In a shadow map the depth comes out of the
+    // projection matrix of the light that draws: a sun's camera is orthographic, a lamp's is not, and three builds one program for both (the camera's kind is no part of a program's key), so no formula may be chosen by the camera here
+    if (CU.look.pdo > 0) {
+        const grain = THREE.fract(thrD.add(0.5).add(rnd.mul(0.37))), z = THREE.positionView.z.sub(depth.add(grain).sub(0.5).max(0.0).mul(Number(CU.look.pdo)));
+        m.depthNode = THREE.Fn((b) => {
+            if (!b.material.isShadowPassMaterial && !b.camera.isOrthographicCamera) return THREE.viewZToPerspectiveDepth(z, THREE.cameraNear, THREE.cameraFar);
+            const c = THREE.cameraProjectionMatrix.mul(vec4(THREE.positionView.xy, z, 1));
+            return c.z.div(c.w);
+        })();
+    }
     m.normalNode = Nd || THREE.normalViewGeometry;                 // no DoubleSide flip: the root's base normal
                                                                    // ((g5) or its round-lock tilt: the sky's light follows)
     // (g5) THE SKY ON THE SIDE OF THE FIBRE THE EYE SEES (look.envFibre). m.normalNode is what three's environment reads, and a card
@@ -1755,7 +1774,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
         const s = mesh.matrixWorld.getMaxScaleOnAxis();
         tmp.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
         const d = Math.max(1e-4, tmp.distanceTo(camera.getWorldPosition(camP)));
-        const halfH = d * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) / (camera.zoom || 1);
+        const halfH = d * Math.abs(Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / (camera.zoom || 1);      // without its sign: three's CubeCamera sees -90 degrees, and in a mirror ball every coat was at its last level
         ctl.screen = (r0 * s) / halfH * (CU.lodBias?.value ?? 1.0);
         let L = lodAt(man.lod, ctl.screen);
         if (ctl.force != null) L = typeof ctl.force === 'number' ? { cut: ctl.force, width: lodAt(man.lod, 1e6).width } : ctl.force;
@@ -1814,7 +1833,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
         const prev = o.onBeforeRender, prevAfter = o.onAfterRender;
         let swapped = null;                          // (the second restart) the scene whose override this draw set
         o.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-            update(renderer, camera, o);
+            if (!scene?.overrideMaterial?.isShadowPassMaterial) update(renderer, camera, o);      // no light chooses the level (update()'s own word): a spot light's and a lamp's cameras are perspective ones too, and the hair threw the shadow of another level than the one in the picture
             // (round 2) the AO take: is this draw N8AO's transparency pass? (a per-object uniform, so the value holds
             // for this draw only; the scene pass draws with 0)
             const aoNow = renderer?.getRenderTarget?.()?.texture?.name === 'N8AO.TransparencyDepthWriteFalse';
@@ -2105,8 +2124,10 @@ export async function attachCoat(api, coatGltf, opts = {}) {
     const taa = opts.temporalAA ?? (globalThis._taa === true);
     const CU = coatUniforms(man.look, taa ? null : { ditherWalk: 0.0, taaBias: 0.0 }, opts.look);
     const U = api.uniforms || null;
-    let baseSk = null;
-    api.group.traverse((o) => { if (o.isSkinnedMesh && !baseSk && !o.userData?.bestiaryCoat) baseSk = o; });
+    // the coat rides the skin that has most of the joints it asks for; of equals, and for a coat that names none, the first, as ever. The first skinned thing in the creature may be a pair of glasses: whoever wore them got no other brow and no beard, "joints missing"
+    let baseSk = null, most = -1; const asks = new Set();
+    coatGltf.scene.traverse((o) => { if (o.isSkinnedMesh) for (const b of o.skeleton.bones) asks.add(b.name); });
+    api.group.traverse((o) => { if (!o.isSkinnedMesh || o.userData?.bestiaryCoat) return; let n = 0; for (const b of o.skeleton.bones) if (asks.has(b.name)) n++; if (n > most) { most = n; baseSk = o; } });
     if (!baseSk) throw new Error('[coat] the creature has no skinned mesh to ride');
     const boneByName = new Map(baseSk.skeleton.bones.map((b) => [b.name, b]));
     const src = [];

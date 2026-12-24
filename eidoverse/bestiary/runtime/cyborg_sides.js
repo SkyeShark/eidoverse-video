@@ -22,12 +22,13 @@ export const WEARS = {
     llama: { foreleg: { two_toed_pad: HOOF + 'llama_hoofed_fore_%.glb', sprung_paw: HERE + 'llama_sprung_paw_%.glb' }, hindleg: { split_hock: HOOF + 'llama_hoofed_hind_%.glb' } },      // (two soft pads with a nail each, as his own; the paw for the fun of it)
     axolotl: { foreleg: { sprung_paw: HERE + 'axolotl_sprung_paw_%.glb' } },
     stag_beetle: { foreleg: { digging: HERE + 'beetle_digging_leg_%.glb' }, eye: { compound: HERE + 'beetle_eye_dome_%.glb' } },
-    octopus: { eye: { lens: OLD + 'cyborg_c4/eye_implant_lens.glb' }, arm: { knuckled: OLD + 'cyborg_c5/mech_tentacle.glb' } },      // (his foremost arm on that side, from its eighth joint on)
+    octopus: { eye: { lens: OLD + 'cyborg_c4/eye_implant_lens.glb' }, arm: { knuckled: P + 'octopus_arm/live/mech_tentacle_soft.glb' } },      // (his foremost arm on that side, its outer half)
     human: { arm: { braided_hand: { F: ARM + 'braided_hand_F_%.glb', M: ARM + 'braided_hand_M_%.glb' } } },
 };
 const LIMBS = ['foreleg', 'hindleg', 'arm', 'leg', 'eye'];
 const CHAIN = { axolotl: { foreleg: 'leg_fore_', hindleg: 'leg_hind_' }, stag_beetle: { foreleg: 'leg_f_' } };      // (whose chains are not simply called after the limb)
-const ROW = { octopus: { arm: { kind: 'mech_tentacle', cut: 8, on: { L: 'arm7', R: 'arm0' } } } };      // (a part that is mounted in another way than legs and arms are)
+// (older: the tentacle drawn for his older bodies, variants.before and .cinematic: bestiary.js takes it where the animal is not moved by soft_arms.js; the new one is the same design, knuckle for knuckle, laid along his new arm)
+const ROW = { octopus: { arm: { kind: 'mech_tentacle', cut: 8, older: OLD + 'cyborg_c5/mech_tentacle.glb', on: { L: 'arm7', R: 'arm0' } } } };      // (a part that is mounted in another way than legs and arms are)
 const LOOK = { stag_beetle: { foreleg: 'black_gold' } };      // (the look a part has when nobody names one, `family` = white as it was drawn: bare white on a dark beetle shouts)
 const ALSO = { cat: 'house_cat', wolf: 'grey_wolf' };                                // (names people know them by, where the file says another)
 const SIDES = { L: ['L'], R: ['R'], left: ['L'], right: ['R'], both: ['L', 'R'], LR: ['L', 'R'] };

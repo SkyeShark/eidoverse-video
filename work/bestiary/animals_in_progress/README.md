@@ -7,6 +7,11 @@ Realistic animals built for real time, part of [Creature Creator v2](../../../ei
 by name, and it comes with its joints, its coat, lighter versions for the distance and its own way of moving. Wings, horns,
 hides and machine legs can go from one to another.
 
+![All of them, each as create() makes it, under one light and one camera](all_of_them.jpg)
+
+Each as `create()` makes it, under one light and one camera; beneath the name his size and the triangles he is drawn with near by, hair
+included.
+
 ## First steps
 
 In a scene script's `setup()`:
@@ -20,11 +25,12 @@ coyote.speed(0.8);                           // metres a second: 0.8 walks, 2.2 
 ```
 
 Then call its `update(t)` in every frame, `t` in seconds. Without `auto: false` the engine does that by itself.
+In a world whose clock has been running for minutes, say `born: 'first'` to `create()`: the animal's own time then begins with his first
+picture. Otherwise he first lives through all those minutes: an octopus brought into a world three minutes old may take ten
+seconds for it, a llama six.
 `Bestiary.species` lists every name. Small animals come in life size too: `size: 'hero'` shows them large.
 
-Some of the pictures show a checkpoint a few hours older than the file. The grey wolf, the llama and the stag are pictured with a
-newer hair program than the `coat.js` of this repository, which does not read some numbers of their coats (`covGain`, `covPow`,
-`pdo`, `depthScatter`): drawn by these files the wolf's fur is rougher, with white flakes; the other two may differ as well.
+Some of the pictures show a checkpoint a few hours older than the file.
 
 | | | |
 |---|---|---|
@@ -36,30 +42,32 @@ newer hair program than the `coat.js` of this repository, which does not read so
 | Red deer calf | Desert bighorn ram | Llama |
 | ![African elephant](african_elephant.jpg) | ![Entelodont](entelodont.jpg) | ![Platypus, shaking the water off](platypus.jpg) |
 | African elephant | Entelodont | Platypus, shaking the water off |
-| ![Desert cottontail](cottontail_rabbit.jpg) | ![Brown rat](brown_rat.jpg) | ![Red-tailed hawk](red_tailed_hawk.jpg) |
-| Desert cottontail | Brown rat | Red-tailed hawk |
-| ![Greater roadrunner](greater_roadrunner.jpg) | ![Western gull](western_gull.jpg) | ![Domestic pig, a sow](domestic_pig.jpg) |
-| Greater roadrunner | Western gull | Domestic pig, a sow |
-| ![Ground pangolin](ground_pangolin.jpg) | ![Komodo dragon](komodo_dragon.jpg) | ![Desert tortoise](desert_tortoise.jpg) |
-| Ground pangolin | Komodo dragon | Desert tortoise |
-| ![Arizona alligator lizard](alligator_lizard.jpg) | ![Common octopus, startled](octopus.jpg) | ![The octopus creeping](octopus_creeping.jpg) |
-| Arizona alligator lizard | Common octopus, startled | The octopus creeping |
-| ![Tiger shark](tiger_shark.jpg) | ![Mexican redknee tarantula](tarantula.jpg) | ![Bold jumping spider](jumping_spider.jpg) |
-| Tiger shark | Mexican redknee tarantula | Bold jumping spider |
-| ![Giant desert hairy scorpion](desert_hairy_scorpion.jpg) | ![The scorpion under ultraviolet light](desert_hairy_scorpion_ultraviolet.jpg) | ![Tarantula hawk](tarantula_hawk.jpg) |
-| Giant desert hairy scorpion | The scorpion under ultraviolet light | Tarantula hawk |
-| ![Honey bee, bringing pollen](honey_bee.jpg) | ![Stag beetle](stag_beetle.jpg) | ![Red harvester ant with a seed](harvester_ant.jpg) |
-| Honey bee, bringing pollen | Stag beetle | Red harvester ant with a seed |
-| ![Leafcutter ant](leafcutter_ant.jpg) | ![Big-headed ant, a soldier](big_headed_ant.jpg) | ![Monarch](monarch.jpg) |
-| Leafcutter ant | Big-headed ant, a soldier | Monarch |
-| ![Luna moth](luna_moth.jpg) | ![Yucca moth](yucca_moth.jpg) | ![Eastern firefly, the female answers](firefly.jpg) |
-| Luna moth | Yucca moth | Eastern firefly, the female answers |
-| ![Water strider](water_strider.jpg) | ![Earthworm](earthworm.jpg) | ![A dragon: a Komodo dragon with wings of skin and horns](dragon.jpg) |
-| Water strider | Earthworm | A dragon: a Komodo dragon with wings of skin and horns |
-| ![The wolf's five coats](grey_wolf_coats.jpg) | ![A bear with a ram's horns](horned_bear.jpg) | ![A coyote with a hawk's wings](winged_coyote.jpg) |
-| The wolf's five coats | A bear with a ram's horns | A coyote with a hawk's wings |
-| ![Stag, ram and llama on machine legs](machine_legs_with_hooves.jpg) | ![A llama on one machine foreleg](machine_foreleg.jpg) | ![A wolf on a machine foreleg](machine_foreleg_in_the_snow.jpg) |
-| Stag, ram and llama on machine legs | A llama on one machine foreleg | A wolf on a machine foreleg |
+| ![The platypus hunting along the bed](platypus_hunting.jpg) | ![Desert cottontail](cottontail_rabbit.jpg) | ![Brown rat](brown_rat.jpg) |
+| The platypus hunting along the bed | Desert cottontail | Brown rat |
+| ![Red-tailed hawk](red_tailed_hawk.jpg) | ![The hawk from above](red_tailed_hawk_from_above.jpg) | ![Greater roadrunner](greater_roadrunner.jpg) |
+| Red-tailed hawk | The hawk from above | Greater roadrunner |
+| ![Western gull](western_gull.jpg) | ![Domestic pig, a sow](domestic_pig.jpg) | ![Ground pangolin](ground_pangolin.jpg) |
+| Western gull | Domestic pig, a sow | Ground pangolin |
+| ![Komodo dragon](komodo_dragon.jpg) | ![Desert tortoise](desert_tortoise.jpg) | ![Arizona alligator lizard](alligator_lizard.jpg) |
+| Komodo dragon | Desert tortoise | Arizona alligator lizard |
+| ![Common octopus, startled](octopus.jpg) | ![The octopus creeping](octopus_creeping.jpg) | ![Tiger shark](tiger_shark.jpg) |
+| Common octopus, startled | The octopus creeping | Tiger shark |
+| ![Mexican redknee tarantula](tarantula.jpg) | ![Bold jumping spider](jumping_spider.jpg) | ![Giant desert hairy scorpion](desert_hairy_scorpion.jpg) |
+| Mexican redknee tarantula | Bold jumping spider | Giant desert hairy scorpion |
+| ![The scorpion under ultraviolet light](desert_hairy_scorpion_ultraviolet.jpg) | ![Tarantula hawk](tarantula_hawk.jpg) | ![Honey bee, bringing pollen](honey_bee.jpg) |
+| The scorpion under ultraviolet light | Tarantula hawk | Honey bee, bringing pollen |
+| ![Stag beetle](stag_beetle.jpg) | ![Red harvester ant with a seed](harvester_ant.jpg) | ![Leafcutter ant](leafcutter_ant.jpg) |
+| Stag beetle | Red harvester ant with a seed | Leafcutter ant |
+| ![Big-headed ant, a soldier](big_headed_ant.jpg) | ![Monarch](monarch.jpg) | ![Luna moth](luna_moth.jpg) |
+| Big-headed ant, a soldier | Monarch | Luna moth |
+| ![Yucca moth](yucca_moth.jpg) | ![Eastern firefly, the female answers](firefly.jpg) | ![Water strider](water_strider.jpg) |
+| Yucca moth | Eastern firefly, the female answers | Water strider |
+| ![Earthworm](earthworm.jpg) | ![A dragon: a Komodo dragon with wings of skin and horns](dragon.jpg) | ![The wolf's five coats](grey_wolf_coats.jpg) |
+| Earthworm | A dragon: a Komodo dragon with wings of skin and horns | The wolf's five coats |
+| ![A bear with a ram's horns](horned_bear.jpg) | ![A coyote with a hawk's wings](winged_coyote.jpg) | ![Stag, ram and llama on machine legs](machine_legs_with_hooves.jpg) |
+| A bear with a ram's horns | A coyote with a hawk's wings | Stag, ram and llama on machine legs |
+| ![A llama on one machine foreleg](machine_foreleg.jpg) | ![A wolf on a machine foreleg](machine_foreleg_in_the_snow.jpg) | ![An octopus with two machine arms](octopus_machine_arms.jpg) |
+| A llama on one machine foreleg | A wolf on a machine foreleg | An octopus with two machine arms |
 
 ## The animals
 
@@ -67,25 +75,25 @@ newer hair program than the `coat.js` of this repository, which does not read so
 
 | Animal | `species` | What it does | Still wrong |
 |---|---|---|---|
-| Grey wolf | `grey_wolf` | walks, trots, gallops, sits, sniffs, howls, snarls with his whole face, lies down and gets up, curls up to sleep with the tail over his nose | drawn by these files white flakes stand on his neck, shoulder and flank (see the note above the pictures); behind his forelegs the hair hangs like a fringe; the locks of his ruff read a little like strips; near by a fine crease over the corner of his mouth |
-| Coyote | `coyote` | walks, trots, lopes, gallops, sits, sniffs, howls, yawns | near by: torn edges under the paws, a hard black corner in the eye, the root of the raised tail; a dark bar on the shoulder like a badge |
+| Grey wolf | `grey_wolf` | walks, trots, gallops, sits, sniffs, howls, snarls with his whole face, lies down and gets up, curls up to sleep with the tail over his nose | the locks of his ruff read a little like strips; near by a fine crease over the corner of his mouth; howling, his neck swells at its foot |
+| Coyote | `coyote` | walks, trots, lopes, gallops, sits on his haunches, sniffs, howls, yawns | near by: torn edges under the paws, a hard black corner in the eye, the root of the raised tail; a dark bar on the shoulder like a badge |
 | Brown bear | `brown_bear` | walks, ambles, gallops, sits, stands up, sniffs, rubs his back | white glints on the bridge of the nose in low sun; loose hairs on the crown; sitting, the hair of his belly goes into the ground |
 | Desert cottontail | `desert_cottontail` | grazes, hops, bounds, stretches, washes, stands up to look | from in front her half-open lids slant toward the nose and she looks stern; a dull flat tuft stands before the foot of the ear; in the hop the paw is squeezed thin |
 | Brown rat | `brown_rat` | walks, trots, gallops, sniffs, sits up, eats out of his hands, washes | the coat is too even; dark smudges at bent knees and elbows |
 | Llama | `llama` | walks, paces, gallops, grazes, lies down on folded legs and gets up rump first, chews, threatens to spit | near by the eye looks like a glass ball; the white legs look like cotton |
-| Desert bighorn ram | `desert_bighorn` | walks, trots, gallops, climbs, leaps over gaps, grazes, lies down and gets up, threatens | grazing, his neck swells; the horns are too smooth from a distance |
-| Red deer stag | `red_deer` | walks, trots, gallops, grazes, lies down and gets up; his antlers are a mesh of their own | grazing on bare ground his muzzle goes three centimetres into it; from the side the body is a barrel without a clear thigh; antler tips too white |
+| Desert bighorn ram | `desert_bighorn` | walks, trots, gallops, climbs, leaps over gaps, grazes, lies down and gets up, threatens | in low sun his side is calmer than a living ram's; the horns are too smooth from a distance |
+| Red deer stag | `red_deer` | walks, trots, gallops, grazes, lies down and gets up; his antlers are a mesh of their own | from the side the body is a barrel without a clear thigh; antler tips too white; between antler and ear a few hairs stand up like dry grass |
 | Red deer hind | `red_deer_hind` | walks, trots, gallops, grazes, looks up, lies down and gets up | the coat on back and flank lies too combed, without shaggy locks; near by the hair round the eye and on the legs is painted too softly |
 | Red deer calf | `red_deer_calf` | walks, trots, gallops, grazes, looks up, lies down and gets up | the tail has not got its orange yet; the coat as the hind's |
 | African elephant bull | `elephant` | walks, fans his ears, displays, drinks, dozes; the trunk swings, feels, sniffs, reaches | from a distance the face loses its form |
-| Domestic pig | `domestic_pig` | a grown sow: walks, trots, gallops, roots, sniffs, lies on her belly, gets up forefeet first; five coats (`colours`) | no shade behind the jaw and in the armpit; coming up from rooting the toes of one forefoot step two centimetres within one frame |
+| Domestic pig | `domestic_pig` | a grown sow: walks, trots, gallops, roots, sniffs, lies on her belly, gets up forefeet first; five coats (`colours`) | near by the eye is too narrow a slit; no shade behind the jaw |
 | Entelodont | `entelodont` | a beast that died out in the Miocene: walks, trots, gallops, roots, threatens, lies down and gets up | at the height of his threat he stands like a statue; white slivers of gum beside the teeth |
-| Platypus | `platypus` | walks on her knuckles, digs, swims, dives, hunts along the bed, scratches herself, shakes herself dry, glows under ultraviolet light | soaked, the bill looks dry and grey; the pale stripe behind the eye is too long, with a small gap in the corners of the eye |
+| Platypus | `platypus` | walks on her knuckles, digs, swims, dives, hunts along the bed, scratches herself, shakes herself dry, glows under ultraviolet light | soaked, single hairs hardly show in the locks; on land a bent forearm now and then falls to its other side |
 | Ground pangolin | `ground_pangolin` | walks on his hind legs, sniffs, digs, eats with a long tongue, curls up into a ball and opens again | he curls up too fast; closed, some plates at the side show splintered edges and dark gaps, and he does not breathe |
 | Desert tortoise | `desert_tortoise` | walks, draws in and comes out again, looks about, bites | too dark, with a scowling brow |
 | Komodo dragon | `komodo_dragon` | walks low and high, runs, basks, rests, rises, tastes the air | the deepest folds of the neck are too black |
 | Arizona alligator lizard | `alligator_lizard` | walks, flees like a snake, basks, threatens, holds on in twigs, drops her tail and grows another | each scale has one flat colour with a hard edge |
-| Red-tailed hawk | `red_tailed_hawk` | sits, takes off, flaps, glides, circles, lands, folds his wings | in flight his toes stay open; the streaks on his breast run over several feathers; small corners in the outline behind the crown |
+| Red-tailed hawk | `red_tailed_hawk` | sits, takes off, flaps, glides, circles, lands, folds his wings | the streaks on his breast are a little too even; on flat ground his toes curl as round a branch |
 | Greater roadrunner | `greater_roadrunner` | walks, sprints, stops dead, glides a little way, raises his crest, suns his back, calls | with the bill wide open a comb of stiff quills stands under the jaw; thigh and belly are pale and plush; the crest is too blue |
 | Western gull | `western_gull` | walks with a roll, stands on one leg, calls, takes off, flies, lands on her feet, rides on the water | with the head turned far, two dark specks between neck and shoulder; when she throws her head up to call, the feathers of the shoulder stand off the neck |
 | Tiger shark | `tiger_shark` | swims, turns, dives, circles, follows with her eye, bites | the shut mouth is one clean line; the lower jaw is too smooth |
@@ -107,7 +115,7 @@ newer hair program than the `coat.js` of this repository, which does not read so
 | Axolotl | `axolotl` | stands, walks, swims | the legs bend at too sharp an angle |
 | Stag beetle | `stag_beetle` | a new shape: walks, lifts his jaws; the variants in crystal, ice and armour (`variant: 'crystal'`, `'ice'`, `'cyborg'`) keep the older one | the golden brush before the neck shield ends too straight in front |
 
-Still being made, and not public yet: house cat, horse, hen, rooster, chick, carpenter ant, ant queen, strobilisk (an animal that does not exist). `create()` says so when you ask for one of them.
+Still being made, and not public yet: house cat, horse, red-crowned crane, hen, rooster, chick, carpenter ant, ant queen, strobilisk (an animal that does not exist). `create()` says so when you ask for one of them.
 
 ## Telling them what to do
 
@@ -125,7 +133,7 @@ reached step by step.
 | **small lives**: monarch, luna moth, yucca moth, firefly, water strider, jumping spider, earthworm | `c.life.programme([...])`, a list of acts; one act more for firefly, water strider, jumping spider, earthworm: `c.life.do(act, t)`; for monarch, luna moth: `c.life.fly([[x, y, z]], { land })` (without `land` it flies home) and `c.life.sit(seconds)`; the yucca moth only follows a programme; the acts stand at the heads of `wing_life.js`, `flower_life.js`, `firefly_life.js`, `strider_life.js`, `jumper_life.js`, `crawl.js` |
 | **on eight arms**: octopus | `c.speed(0.08)`, `c.turn(rad/s)`, `c.walkTo(x, z)`; `c.animal.pose("rest")`, `.jet({ heading, speed })`, `.alarm()`, `.feel(2, 3)`, `.stand(3)`, `.flatten(1)`, `.colour({ dark: 0.8, spots: 0.6 }, 2)`, `.skin(1)` |
 | **the others**: tarantula, scorpion, harvester ant, big-headed ant, leafcutter ant, stag beetle, axolotl | `speed`, `turn`, `walkTo`; scorpion `c.gait.controls.play("sting")`, `("guard")` |
-| **stances** for `c.animal.pose(...)`, besides `stand` | wolf `sit`, `watch`, `sniff`, `howl`, `snarl`, `curl`, `lie`; coyote `watch`, `low`, `sniff`, `howl`, `yawn`, `sit`, `sit_howl`; bear `watch`, `sniff`, `up`, `sit`, `rub`; rabbit `watch`, `sit`, `graze`, `stretch`, `rest`, `up`, `wash`; rat `alert`, `sniff`, `sit`, `rest`, `up`, `eat`, `wash`, `grip`; llama `watch`, `graze`, `flank`, `spit`, `lie`; bighorn `watch`, `graze`, `flank`, `lie`, `flehmen`, `threat`, `gather`, `perch`, `rear`, `lunge`; stag `watch`, `graze`, `rise`, `lie`; hind `watch`, `graze`, `rise`, `look_up`, `lie`; calf `watch`, `graze`, `rise`, `look_up`, `lie`; elephant `alert`, `display`, `drink`, `doze`; pig `watch`, `root`, `lie`, `sniff`; entelodont `watch`, `threat`, `root`, `lie`, `sniff`; Komodo dragon `bask`, `rest`, `raised`, `upright`; octopus `rest`, `rest2`, `watch` |
+| **stances** for `c.animal.pose(...)`, besides `stand` | wolf `sit`, `watch`, `sniff`, `howl`, `snarl`, `curl`, `lie`; coyote `watch`, `low`, `sniff`, `howl`, `yawn`, `sit`, `sit_howl`; bear `watch`, `sniff`, `up`, `sit`, `rub`; rabbit `watch`, `sit`, `graze`, `stretch`, `rest`, `up`, `wash`; rat `alert`, `sniff`, `sit`, `rest`, `up`, `eat`, `wash`, `grip`; llama `watch`, `graze`, `flank`, `spit`, `lie`; bighorn `watch`, `graze`, `flank`, `lie`, `flehmen`, `threat`, `gather`, `perch`, `rear`, `lunge`, `rise`; stag `watch`, `graze`, `rise`, `lie`; hind `watch`, `graze`, `rise`, `look_up`, `lie`; calf `watch`, `graze`, `rise`, `look_up`, `lie`; elephant `alert`, `display`, `drink`, `doze`; pig `watch`, `root`, `lie`, `sniff`; entelodont `watch`, `threat`, `root`, `lie`, `sniff`; Komodo dragon `bask`, `rest`, `raised`, `upright`; octopus `rest`, `rest2`, `watch` |
 
 ```js
 coyote.animal.pose('howl');                  // and later pose('stand')
@@ -223,12 +231,14 @@ Ask for a limb and a side: `'L'`, `'R'` or `'both'`, the wearer's own left and r
 | Legs with hooves | `foreleg`, `hindleg` | stag, hind, ram, llama | 12,000 each | the short hair at the collar is cut too evenly |
 | Digging legs and lens eyes | `foreleg`, `eye` | stag beetle | 8,000 each | nothing we know of |
 | Forearm with hand | `arm` | grown people | 10,900 each | the thumb points stiffly forward |
+| Tentacle, the outer half of an arm | `arm` | octopus | 13,800 each | the looks leave it white; as he shoots off, a neighbouring arm touches the metal for a moment |
 
 ```js
 const half = await create({ species: 'grey_wolf', cyborg: { foreleg: 'L' }, auto: false });
 const stag = await create({ species: 'red_deer', cyborg: { foreleg: 'both', hindleg: 'both', style: 'black_gold' }, auto: false });
 stag.cyborg({ style: 'copper' });                      // another look later on
 const digger = await create({ species: 'stag_beetle', cyborg: { foreleg: 'both', eye: 'both' }, auto: false });
+const diver = await create({ species: 'octopus', cyborg: { arm: 'both' }, auto: false });
 const woman = await create({ species: 'human', sex: 'F', age: 30, cyborg: { arm: 'R' }, auto: false });
 ```
 
@@ -245,24 +255,24 @@ graphics card with their smaller copies, uncompressed.
 | Animal | Triangles | Lighter versions | Draw calls | Pictures, MB | Joints | Files, MB |
 |---|---:|---|---:|---:|---:|---:|
 | Grey wolf | 44,000 | 6,875 / 2,828 / 736 | 4 | 151 | 135 | 17.1 |
-| Coyote | 41,581 | 6,884 / 2,854 / 738 | 4 | 151 | 118 | 16.1 |
+| Coyote | 41,581 | 6,884 / 2,854 / 738 | 4 | 151 | 120 | 16.1 |
 | Brown bear | 45,741 | 5,472 / 2,278 / 930 | 4 | 151 | 67 | 17.7 |
 | Desert cottontail | 16,902 | 3,154 / 1,052 | 3 | 83 | 117 | 7.5 |
 | Brown rat | 17,794 | 3,034 / 748 / 504 | 3 | 60 | 138 | 6.9 |
 | Llama | 44,664 | 7,880 / 2,226 / 1,086 | 4 | 148 | 76 | 16.3 |
-| Desert bighorn ram | 26,994 | 9,060 / 3,364 / 768 | 5 | 140 | 69 | 9.6 |
-| Red deer stag | 36,497 | 11,122 / 3,210 | 5 | 151 | 75 | 13.2 |
+| Desert bighorn ram | 26,994 | 9,060 / 3,364 / 768 | 5 | 140 | 75 | 9.6 |
+| Red deer stag | 36,497 | 11,122 / 3,210 | 5 | 151 | 75 | 13.3 |
 | Red deer hind | 27,616 | 7,358 / 2,350 | 4 | 144 | 71 | 7.9 |
 | Red deer calf | 25,864 | 7,358 / 2,350 | 4 | 144 | 71 | 7.4 |
 | African elephant bull | 23,966 | 15,200 / 4,370 / 1,142 | 2 | 143 | 93 | 12.2 |
-| Domestic pig | 28,570 | 10,832 / 3,336 / 528 | 4 | 107 | 74 | 6.3 |
+| Domestic pig | 28,102 | 9,752 / 2,926 / 528 | 4 | 107 | 74 | 6.2 |
 | Entelodont | 31,024 | 13,250 / 4,296 / 540 | 4 | 107 | 74 | 6.7 |
-| Platypus | 26,276 | 6,472 / 1,976 / 468 | 4 | 131 | 67 | 9.6 |
+| Platypus | 26,340 | 6,536 / 2,040 / 468 | 4 | 131 | 67 | 9.6 |
 | Ground pangolin | 19,286 | 5,929 / 2,799 / 1,777 | 3 | 84 | 78 | 5.2 |
 | Desert tortoise | 10,810 | 4,988 / 1,540 / 610 | 3 | 84 | 45 | 6.3 |
 | Komodo dragon | 24,064 | 8,288 / 2,404 / 684 | 2 | 134 | 143 | 15.3 |
 | Arizona alligator lizard | 15,440 | 4,162 / 1,380 / 338 | 1 | 67 | 94 | 4.7 |
-| Red-tailed hawk | 24,714 | 9,309 / 2,121 / 615 | 3 | 134 | 175 | 10.8 |
+| Red-tailed hawk | 25,848 | 9,765 / 2,177 / 615 | 3 | 134 | 175 | 10.9 |
 | Greater roadrunner | 25,204 | 8,538 / 3,346 / 2,226 | 3 | 117 | 178 | 12.1 |
 | Western gull | 22,466 | 7,976 / 3,106 / 2,170 | 3 | 117 | 173 | 7.7 |
 | Tiger shark | 14,560 | 5,168 / 1,526 / 366 | 1 | 50 | 43 | 1.9 |
@@ -322,7 +332,7 @@ Everything is in [`eidoverse/bestiary/runtime/`](../../../eidoverse/bestiary/run
   `rat_coat.js`, `coat_colours.js`, `tone_coat.js`; `plates.js` (stiff plates that cannot cut one another); `scaled_skin.js`, `lizard_skin.js`, `horn_scales.js`, `thick_hide.js`, `bristled_hide.js`,
   `scorpion_shell.js`, `steel_pile.js`, `insect_wing.js`, `plumage.js`; `animal_eye.js`.
 - **Worn parts:** `remixes.js` (whole remixes by name), `worn_wings.js`, `skin_wings.js`, `horns.js`, `plated_skin.js`, `cyborg_sides.js`, `cyborg_styles.js`, `cuff_hair.js`, `mech_foreleg.js`,
-  `mech_forearm.js`, `plating.js`.
+  `mech_forearm.js`, `machine_links.js` and `machine_cuff.js` (the octopus' machine arm), `plating.js`.
 - **For every animal:** `body_lod.js` picks the lighter version by the size on the screen; `true_motion.js` keeps a walking
   animal sharp under temporal anti-aliasing.
 

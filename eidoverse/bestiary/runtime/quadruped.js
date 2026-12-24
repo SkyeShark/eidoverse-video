@@ -928,11 +928,13 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                     // (folded at least so far that the toe is clear of the ground; the foot goes up by what the knee folds, the elbow comes back to its place softly, and toward the landing the ground takes over)
                     // (in the first steps from a stand, and in a turn, the one comes on while the other goes: a wider passing over, or the wrist dips between them)
                     // (over uneven ground that holds almost to the landing: a foot that comes down over an edge must not hang below it)
-                    const over_ = opts.ground && !f.F.jump ? smoother(u / 0.32) * smoother((1 - u) / 0.42) : w;
+                    // (the sow, coming up from rooting, steps while her breast is still low; the leg, let out to its own length, put its toes 45 mm into the ground for three pictures. rec.lowStep: 1: in steps out of a stand it is held clear of flat ground, too)
+                    const over_ = opts.ground && !f.F.jump ? smoother(u / 0.32) * smoother((1 - u) / 0.42) : rec.lowStep && !f.F.jump ? mix(smoother(u / 0.32) * smoother((1 - u) / 0.42), w, C.om) : w;
                     const more = above0(L.foldAt(d * (1 - clear / tall)) - f.fold, 0.15 + 0.35 * Math.max(1 - C.om, f.swerve));
                     fold = f.fold + over_ * (opts.ground && !f.F.jump ? hold(more, 0.5) : more);          // (uphill a low-legged animal's wrist had folded as far as it goes and sprung open again: a part of it is the elbow's)
                     to = mix(near, L.lineAt(fold) + off * (1 - smoother(u / 0.38)) + falls * u * Math.exp(-u / 0.08) * (1 - ss(0.2, 0.4, u)), smoother((1 - u) / 0.34));
                     if (opts.ground) to = near - above0(near - to, 0.05 * u * (1 - u));
+                    else if (rec.lowStep) to = mix(near - above0(near - to, 0.05 * u * (1 - u)), to, C.om);
                 }
                 else {
                     // (from nearly straight to as short as it is when it passes under the hip with the foot `rise` off the ground, and back; by its angle, not by its length: near the straight leg a little length is much of an angle)
@@ -1107,11 +1109,13 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         // PLUCKING: rec.pluck = { hz: bites a second, back: degrees the face is torn back, open: degrees the jaw opens before it, aside: degrees the neck wanders between the bites, rest: how many bites he leaves out }. With the
         // lips in the grass, about once a second, never evenly, the muzzle is torn two to four centimetres back toward the feet in an eighth of a second and reaches ahead again over half a second, up and down it hardly moves (the lips stay where the grass is, below), and it wanders
         // a hand's breadth aside meanwhile. While `lips` of his stance is 1; a table without `pluck`: nothing.
-        const PK = rec.pluck, eats = PK && !LQ ? ss(0.80, 1, po.lips) * (1 - lie) : 0, bite = { tear: 0, open: 0 };
+        // ROOTING is the same turned round: back below 0 shoves the snout ahead and up. way: when a tear begins, is full, still is, is over (seconds; she shoves slowly and lets go fast); neck: how much of it each piece of the neck takes (the last is the face; without it the face alone); ears: degrees they are thrown back by it, a little later
+        const PK = rec.pluck, eats = PK && !LQ ? ss(0.80, 1, po.lips) * (1 - lie) : 0, bite = { tear: 0, open: 0, flap: 0 }, PW = PK?.way ?? [0, 0.13, 0.15, 0.62];
         if (eats > 0) for (let k = Math.floor(t * PK.hz) - 1, n = 0; n < 3; n++, k++) {
             if (hash01(910 + k, seed) < (PK.rest ?? 0.15)) continue;
             const p = t - (k + 0.5 + 0.35 * (hash01(930 + k, seed) - 0.5)) / PK.hz;
-            bite.tear += (0.65 + 0.7 * hash01(950 + k, seed)) * ss(0, 0.13, p) * (1 - ss(0.15, 0.62, p));
+            bite.tear += (0.65 + 0.7 * hash01(950 + k, seed)) * ss(PW[0], PW[1], p) * (1 - ss(PW[2], PW[3], p));
+            if (PK.ears) bite.flap += (0.65 + 0.7 * hash01(950 + k, seed)) * ss(PW[0] + 0.05, PW[1] + 0.05, p) * (1 - ss(PW[2] + 0.06, PW[3] + 0.16, p));
             bite.open += ss(-0.28, -0.12, p) * (1 - ss(-0.05, 0.02, p));
         }
         const L0 = clock.near('g', t) >= 0 ? mixGait(C, 'neck', NP) : new Array(NP).fill(0);
@@ -1123,7 +1127,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             // (a short neck turns the head only so far aside; the rest is the body's: neck.most, degrees)
             yaw.push(q.yaw[i] + clamp(lk[0], -(NN.most ?? 180), NN.most ?? 180) * sh_ + curve / R * tr + (0.35 + 0.65 * still) * (1 - lie * 0.4) * (0.8 + 0.30 * i) * D_[5](t - 0.05 * (NP - 1 - i)));
             roll.push(q.roll[i] + lk[0] * (NN.rollIn?.[i] ?? 0));
-            if (eats > 0) { yaw[i] += eats * (PK.aside ?? 0) * D_[7](1.6 * t - 0.06 * (NP - 1 - i)); if (i === NP - 1) el[i] -= eats * PK.back * bite.tear; }
+            if (eats > 0) { yaw[i] += eats * (PK.aside ?? 0) * D_[7](1.6 * t - 0.06 * (NP - 1 - i)); if (i === NP - 1 || PK.neck) el[i] -= eats * PK.back * bite.tear * (PK.neck?.[i] ?? 1); }
         }
         const back = new Q(), P1 = new V3();
         const lay = (extra) => {
@@ -1221,6 +1225,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             const calm = 1 - ss(20, 60, o.back), tw = event(t, 11 + i, 2.2, 7.5, 0.07, 0.26), sg = hash01(97 + tw.k, seed + i) < 0.5 ? -1 : 1, sl = event(t, 21 + i, 3.0, 9.0, 0.45, 1.6), st = hash01(131 + sl.k, seed + i);
             o.turn += calm * (tw.w * sg * 26 + sl.w * (rec.earStray ?? 48) * st + 5 * D_[8 + i](t));     // (quad.earStray, degrees: how far one ear turns by itself now and then; a sow's lobe goes into her cheek beyond 35)
             o.back += runE * calm + tw.w * 7 * calm + C.om * 2.4 * Math.sin(TAU * (2 * C.c - 0.30)); o.out += 2.0 * D_[10](t + 3 * i) + outE * calm;
+            if (bite.flap) o.back += eats * PK.ears * bite.flap;
             const a = J('ear_0_' + sd), z = J('ear_1_' + sd);
             if (!a) continue;
             const De = qz(-s * o.out * R).multiply(qx(-o.back * R)).multiply(qy(s * o.turn * R));
@@ -1271,11 +1276,15 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     // ================================================================================================================================ 7 WHAT HANGS BEHIND
     // the wool of breast, belly and thighs hangs on joints of its own: a heavy fringe that swings after the body. Each is a pendulum with a little spring, driven by how its root is shaken, worked out 60 times a second
     const HZ = 60, hang = (rec.wool || []).filter((h) => K.has(h.joint)).map((h) => ({ ...h, kids: [], sd: h.joint.endsWith('_L') ? 1 : h.joint.endsWith('_R') ? -1 : 0, st: [] }));
-    let wn = 0;
-    function cutWool(t) { wn = Math.min(wn, Math.max(0, Math.floor(t * HZ))); ccache.clear(); nose?.cut(t); }
+    // KEPT ARE THE LAST EIGHT SECONDS OR MORE, in a ring: every step was kept for ever, 20 MB a minute for a walking wolf. And a pendulum forgets: whoever is asked for a moment far ahead, or for one that is no longer kept, begins `settles` steps before it, hanging still,
+    // and not at his birth (a wolf's first picture at minute five took five seconds): after so long nothing of the beginning is left in the slowest of his pendulums but a twenty-thousandth. wa: the step this run began with (0: his birth, then every step is what it always was), wz: the last step it has reached
+    const settles = Math.ceil(10 * HZ / Math.min(99, ...hang.map((h) => TAU * Math.min((h.damp ?? 0.34) * (h.hz ?? 1.7), 0.38 * (h.bounce ?? 3.0))))), RING = 2 ** Math.ceil(Math.log2(settles + 5 * HZ)) - 1;
+    let wn = 0, wa = 0, wz = 0;
+    function cutWool(t) { wn = Math.max(wa, Math.min(wn, Math.max(0, Math.floor(t * HZ)))); ccache.clear(); nose?.cut(t); }
     const root_ = hang.map(() => []);
     function woolTo(t) {
-        const n = Math.ceil(t * HZ) + 1;
+        const n = Math.ceil(t * HZ) + 1, i0 = Math.max(0, Math.floor(t * HZ)), kept = wz - RING;
+        if (n - wn > settles + 4 * HZ || i0 < Math.max(kept, wa && wa + settles) || (wn <= n && wn > wa && wn - 2 < kept)) wn = wa = wz = Math.max(0, n - 2 - settles - HZ);          // (a second more: a view a little behind need not begin anew)
         for (; wn <= n; wn++) {
             const tt = wn / HZ;
             clock.upTo(tt);
@@ -1284,24 +1293,24 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 const j = J(h.joint), pa = K.list[j.parent], p = j.off.clone().applyQuaternion(pa.D).add(pa.p);
                 // how the wool's root stands in the world: its pitch and roll
                 const dn = new V3(0, -1, 0).applyQuaternion(pa.D), th = clock.body(tt).th, f = dn.x * Math.sin(th) + dn.z * Math.cos(th), s = dn.x * Math.cos(th) - dn.z * Math.sin(th);
-                const R_ = root_[i], a = wn >= 1 ? R_[wn - 1] : null, z = wn >= 2 ? R_[wn - 2] : null;
-                R_[wn] = { p, f: Math.atan2(f, -dn.y), s: Math.atan2(s, -dn.y), th };
-                const o = h.st[wn - 1] || { x: 0, xv: 0, z: 0, zv: 0, y: 0, yv: 0 };
+                const R_ = root_[i], a = wn >= wa + 1 ? R_[(wn - 1) & RING] : null, z = wn >= wa + 2 ? R_[(wn - 2) & RING] : null, r = R_[wn & RING] = { p, f: Math.atan2(f, -dn.y), s: Math.atan2(s, -dn.y), th }, still = wa ? h.plumb ?? 0.75 : 0;
+                const o = wn > wa ? h.st[(wn - 1) & RING] : { x: -still * r.s, xv: 0, z: -still * r.f, zv: 0, y: 0, yv: 0 };
                 let ax = 0, ay = 0, az = 0;
                 if (a && z) { const A = p.clone().add(z.p).addScaledVector(a.p, -2).multiplyScalar(HZ * HZ); ax = A.x * Math.cos(th) - A.z * Math.sin(th); az = A.x * Math.sin(th) + A.z * Math.cos(th); ay = A.y; }
                 const lim = (v, m) => m * Math.tanh(v / m), w = TAU * (h.hz ?? 1.7), d = h.damp ?? 0.34, len = h.long ?? 0.30, dt = 1 / HZ, n2 = { ...o };
                 // (x to his left, z forward: the angle by which the ends hang beside the root's own down; + forward, + left)
                 const step = (q, v, goal, push) => { const acc = w * w * (goal - q) - 2 * d * w * v - push / len; const nv = v + acc * dt; return [q + nv * dt, nv]; };
-                [n2.z, n2.zv] = step(o.z, o.zv, -(h.plumb ?? 0.75) * R_[wn].f, lim(az, 9) * (h.take ?? 0.55));
-                [n2.x, n2.xv] = step(o.x, o.xv, -(h.plumb ?? 0.75) * R_[wn].s, lim(ax, 9) * (h.take ?? 0.55));
+                [n2.z, n2.zv] = step(o.z, o.zv, -(h.plumb ?? 0.75) * r.f, lim(az, 9) * (h.take ?? 0.55));
+                [n2.x, n2.xv] = step(o.x, o.xv, -(h.plumb ?? 0.75) * r.s, lim(ax, 9) * (h.take ?? 0.55));
                 const wy = TAU * (h.bounce ?? 3.0), ny = o.yv + (-wy * wy * o.y - 2 * 0.38 * wy * o.yv - lim(ay, 14) * (h.lift ?? 0.6)) * dt;
                 n2.yv = ny; n2.y = clamp(o.y + ny * dt, -0.05, 0.045);
-                h.st[wn] = n2;
+                h.st[wn & RING] = n2;
             });
         }
+        wz = Math.max(wz, wn - 1);
     }
     const woolAt = (t, po) => hang.map((h) => {
-        const u = Math.max(0, t * HZ), i = Math.floor(u), f = u - i, a = h.st[i], b = h.st[i + 1] || a, m = (k) => mix(a[k], b[k], f), lie = po.lie, big = h.most ?? 0.5;
+        const u = Math.max(0, t * HZ), i = Math.floor(u), f = u - i, a = h.st[i & RING], b = h.st[(i + 1) & RING] || a, m = (k) => mix(a[k], b[k], f), lie = po.lie, big = h.most ?? 0.5;
         const soft = (v) => big * Math.tanh(v * (h.show ?? 1) / big), z = soft(m('z')), x = soft(m('x'));                      // (a small swing shows, a great one never flies up)
         const q = qz(x + h.sd * (h.spread ?? 0) * R * lie).multiply(qx(-z + (h.lieBack ?? 0) * R * lie));
         const br = Math.sin(TAU * (rec.breath ?? 0.28) * t + 1.1) * (h.breath ?? 0);

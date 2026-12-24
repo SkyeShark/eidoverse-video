@@ -2,8 +2,8 @@
 //
 // THE TRUNK is a heavy hose hung on the head: sixteen pieces, each a damped pendulum of its own direction (forward and aside, against straight down in the frame of the way he goes). Its muscles pull it toward a wanted bend (a
 // stance: a few rows [joint, fold, side], degrees a joint, + fold curls forward and up); it hears how far the piece above has strayed, and how the head it hangs on is shaken. So the end comes after the root, it swings with the
-// steps and goes on when he stops, and nothing is drawn as a wave. Worked out on a grid of 60 steps a second from the beginning and kept, as quadruped.js does with its hanging wool: a picture reached by a jump is the picture
-// reached step by step.
+// steps and goes on when he stops, and nothing is drawn as a wave. Worked out on a grid of 60 steps a second, the last seconds kept, as quadruped.js does with its hanging wool: a picture reached by a jump is the picture
+// reached step by step (to a thousandth of a millimetre: a jump begins some seconds before, he has forgotten the rest).
 // THE EARS: a slow flap now and then (the root leads, the hem and the lower lobe come after), a little give at every step, wide open when he is told to.
 //          And it lies ON him: when the foreleg goes forward the shoulder comes out under it, and it opens just as far as that takes (Z.touch: places on neck, shoulder, arm; places on the ear's back).
 // THE CUSHION: spreads under his weight and draws in when the foot leaves the ground.
@@ -105,6 +105,10 @@ export function trunkLife(K, rec, x) {
         const sd = h.joint.endsWith('_R') ? -1 : 1, j = K.get(h.joint);
         return { ...h, j, up: K.list[j.parent], sd, hz: three(h.hz, 2.2), pull: (h.pull || []).map(([n, a, u]) => [K.get(sd < 0 && n.endsWith('_L') ? n.slice(0, -1) + 'R' : n), a, u ?? 0]).filter((q) => q[0]), q: [], v: [], p: [] };
     });
+    // KEPT ARE THE LAST SECONDS ONLY, in a ring, and who is asked for a moment far ahead, or for one no longer kept, begins `settles` steps before it and not at his birth: as with the hanging wool (quadruped.js, WHAT HANGS BEHIND). A chain of sixteen rings longer than one
+    // pendulum: more time than its slowest piece alone would need. kn: the step that comes next, ka: the one this run began with (0: his birth), kz: the last one it has reached
+    const settles = Math.ceil(16 * HZ / (TAU * Math.min(DAMP * Math.min(...hz), ...SK.map((h) => (h.damp ?? 0.22) * Math.min(...h.hz))))), RING = 2 ** Math.ceil(Math.log2(settles + 5 * HZ)) - 1;
+    let kn = 0, ka = 0, kz = 0;
     const _c = new V3(), _d = new V3();
     // the feet that came down in the step before t: [fore or hind, side], and how hard: by the pace
     const landed = (t) => {
@@ -113,34 +117,35 @@ export function trunkLife(K, rec, x) {
         return out;
     };
     function shake(k, th) {
-        const c = Math.cos(th), s = Math.sin(th), dt = 1 / HZ, lim = (w, m) => m * Math.tanh(w / m), down = k ? landed(k / HZ) : [];
+        const c = Math.cos(th), s = Math.sin(th), dt = 1 / HZ, lim = (w, m) => m * Math.tanh(w / m), down = k > ka ? landed(k / HZ) : [], k0 = k & RING, k1 = (k - 1) & RING;
         for (const h of SK) {
             const u = h.up, p = h.j.off.clone().applyQuaternion(u.D).add(u.p), g = [0, 0, 0];
-            h.p[k] = p;
+            h.p[k0] = p;
             for (const [a, z, y] of h.pull) { _c.copy(a.p0).sub(u.p0).applyQuaternion(u.D).add(u.p).sub(a.p).negate(); g[0] += (h.side ?? 0) * z * (_c.x * c - _c.z * s); g[1] += y * _c.y; g[2] += z * (_c.x * s + _c.z * c); }
             _d.set(0, -1, 0).applyQuaternion(u.D); const L = (h.plumb ?? 0.4) * (h.long ?? 0.6);
             g[0] -= L * (_d.x * c - _d.z * s); g[2] -= L * (_d.x * s + _d.z * c);
-            if (!k) { h.q[0] = g; h.v[0] = [0, 0, 0]; continue; }
-            const a = h.p[k - 1], z = h.p[Math.max(0, k - 2)], A = _c.copy(p).add(z).addScaledVector(a, -2).multiplyScalar(k > 1 ? HZ * HZ : 0), T = h.take ?? 0.8;
-            const push = [lim(A.x * c - A.z * s, 12) * T, lim(A.y, 12) * T, lim(A.x * s + A.z * c, 12) * T], q = h.q[k - 1].slice(), v = h.v[k - 1].slice();
+            if (k === ka) { h.q[k0] = g; h.v[k0] = [0, 0, 0]; continue; }
+            const a = h.p[k1], z = h.p[Math.max(ka, k - 2) & RING], A = _c.copy(p).add(z).addScaledVector(a, -2).multiplyScalar(k > ka + 1 ? HZ * HZ : 0), T = h.take ?? 0.8;
+            const push = [lim(A.x * c - A.z * s, 12) * T, lim(A.y, 12) * T, lim(A.x * s + A.z * c, 12) * T], q = h.q[k1].slice(), v = h.v[k1].slice();
             for (let d = 0; d < 3; d++) { const w = TAU * h.hz[d]; v[d] += (w * w * (g[d] - q[d]) - 2 * (h.damp ?? 0.22) * w * v[d] - push[d]) * dt; q[d] += v[d] * dt; }
             if (h.thump) for (const [f, sd, hard] of down) if (h.thump[f] && (!h.own || sd === h.sd)) h.thump[f].forEach((m, d) => { v[d] += 1e-3 * m * TAU * h.hz[d] * hard * (d ? 1 : sd); });
-            h.q[k] = q; h.v[k] = v;
+            h.q[k0] = q; h.v[k0] = v;
         }
     }
     function upTo(t, solve) {
-        const n = Math.ceil(t * HZ) + 1, h = 1 / (HZ * SUB);
-        while (kept.length <= n) {
-            const k = kept.length, tt = k / HZ;
+        const n = Math.ceil(t * HZ) + 1, h = 1 / (HZ * SUB), i0 = Math.max(0, Math.floor(t * HZ)), old = kz - RING;
+        if (n - kn > settles + 4 * HZ || i0 < Math.max(old, ka && ka + settles) || (kn <= n && kn > ka && kn - 2 < old)) kn = ka = kz = Math.max(0, n - 2 - settles - HZ);
+        for (; kn <= n; kn++) {
+            const k = kn, k0 = k & RING, k1 = (k - 1) & RING, tt = k / HZ;
             solve(tt);
             const H = headNow(), G = goal(tt, H);
             if (SK.length) shake(k, H.th);
-            heads[k] = H;
-            if (!k) { kept.push(Float64Array.from(G.flat())); quick.push(new Float64Array(2 * N)); continue; }
-            const q = kept[k - 1].slice(), v = quick[k - 1].slice(), a = heads[k - 1].p0, z = heads[Math.max(0, k - 2)].p0;
+            heads[k0] = H;
+            if (k === ka) { kept[k0] = Float64Array.from(G.flat()); quick[k0] = new Float64Array(2 * N); continue; }
+            const q = kept[k1].slice(), v = quick[k1].slice(), a = heads[k1].p0, z = heads[Math.max(ka, k - 2) & RING].p0;
             // how the head shakes it: forward and to his left
-            const A = H.p0.clone().add(z).addScaledVector(a, -2).multiplyScalar(k > 1 ? HZ * HZ : 0), c = Math.cos(H.th), s = Math.sin(H.th), lim = (w) => 5 * Math.tanh(w / 5);
-            const push = [lim(A.x * s + A.z * c), lim(A.x * c - A.z * s)], P0 = heads[k - 1].G || G;
+            const A = H.p0.clone().add(z).addScaledVector(a, -2).multiplyScalar(k > ka + 1 ? HZ * HZ : 0), c = Math.cos(H.th), s = Math.sin(H.th), lim = (w) => 5 * Math.tanh(w / 5);
+            const push = [lim(A.x * s + A.z * c), lim(A.x * c - A.z * s)], P0 = heads[k1].G || G;
             for (let m = 1; m <= SUB; m++) {
                 const u = m / SUB;
                 for (let i = 0; i < N; i++) {
@@ -153,10 +158,11 @@ export function trunkLife(K, rec, x) {
                 }
             }
             H.G = G;
-            kept.push(q); quick.push(v);
+            kept[k0] = q; quick[k0] = v;
         }
+        kz = Math.max(kz, kn - 1);
     }
-    function cut(t) { const n = Math.max(0, Math.floor(t * HZ)); if (kept.length > n) { kept.length = quick.length = heads.length = n; for (const h of SK) h.q.length = h.v.length = h.p.length = Math.min(h.q.length, n); } }
+    function cut(t) { kn = Math.max(ka, Math.min(kn, Math.max(0, Math.floor(t * HZ)))); }
 
     // ---------------------------------------------------------------- the ears
     const EAR = { rest: 0, half: 20, spread: Z.earsOpen ?? 44, back: -10, ...(Z.ears || {}) }, FL = Z.flap || { every: [3.5, 8], size: [15, 27], up: 0.55, down: 1.05 };
@@ -348,8 +354,8 @@ export function trunkLife(K, rec, x) {
     }
     const thick = Z.thick ?? 0.05, dirOf = (th, f, s) => new V3(Math.sin(s), -Math.cos(f) * Math.cos(s), Math.sin(f) * Math.cos(s)).applyAxisAngle(new V3(0, 1, 0), th);
     function lay(t, feet) {
-        if (kept.length < 2) return;                                              // (hanging wool is worked out before the trunk: it asks for the animal without one)
-        const u = Math.max(0, t * HZ), i0 = Math.min(kept.length - 2, Math.floor(u)), w = clamp(u - i0, 0, 1), a = kept[i0], b = kept[i0 + 1], H = headNow();
+        if (kn - ka < 2) return;                                             // (hanging wool is worked out before the trunk: it asks for the animal without one)
+        const u = Math.max(0, t * HZ), i0 = Math.min(kn - 2, Math.floor(u)), w = clamp(u - i0, 0, 1), a = kept[i0 & RING], b = kept[(i0 + 1) & RING], H = headNow();
         const A = names.map((_, i) => [mix(a[2 * i], b[2 * i], w), mix(a[2 * i + 1], b[2 * i + 1], w)]);
         if (Z.soles) for (const f_ of feet || []) if (!f_.down) clearGround(f_.leg, f_.x, f_.side || 0);
         // its end does not touch the ground by itself: the trunk's middle bows forward as much as it takes, softly
@@ -374,7 +380,7 @@ export function trunkLife(K, rec, x) {
         if (SK.length) {
             const c = Math.cos(H.th), s = Math.sin(H.th), br = Math.sin(TAU * (rec.breath ?? 0.2) * t + 1.1);
             for (const h of SK) {
-                const a = h.q[i0], b = h.q[i0 + 1], m = h.most ?? 0.25, q = [0, 1, 2].map((d) => m * Math.tanh((mix(a[d], b[d], w) + 1e-3 * br * (h.breath?.[d] ?? 0) * (d ? 1 : h.sd)) / m));
+                const a = h.q[i0 & RING], b = h.q[(i0 + 1) & RING], m = h.most ?? 0.25, q = [0, 1, 2].map((d) => m * Math.tanh((mix(a[d], b[d], w) + 1e-3 * br * (h.breath?.[d] ?? 0) * (d ? 1 : h.sd)) / m));
                 K.set(h.joint, null, new V3(q[0] * c + q[2] * s, q[1], -q[0] * s + q[2] * c));
             }
         }

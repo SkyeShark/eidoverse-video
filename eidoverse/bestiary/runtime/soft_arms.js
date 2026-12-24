@@ -16,6 +16,7 @@
 //     c.animal.alarm()                                                            pale, then dark all over, eyes ringed, warts up: a second and a half
 //     create({ ground: (x, z) => y })                                             the ground he lies on, in the group's parent (default: flat, pose.groundY)
 import { gaitScheduler, eyeSaccade } from './locomotion.js';
+import { machineLinks } from './machine_links.js';
 const THREE = globalThis.THREE;
 const { Vector3: V3, Quaternion: Q, Matrix4: M4 } = THREE;
 const TAU = Math.PI * 2, RAD = Math.PI / 180, DT = 1 / 30;
@@ -109,7 +110,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         for (const q of orders.jet) {
             if (t < q.t) break;
             const a = Math.min(t - q.t, q.seconds + 1.6), d = q.path(a);
-            x += Math.sin(q.dir) * d; z += Math.cos(q.dir) * d; th += q.turn * soft(0, 0.9, a);
+            x += Math.sin(q.dir) * d; z += Math.cos(q.dir) * d; th += q.turn * soft(0, arms.some((b) => b.links) ? 0.9 + 0.30 * Math.abs(q.turn) : 0.9, a);
             if (t < q.t + q.seconds + 1.6) { up = q.climb * soft(0.50, 1.70, a) * (1 - soft(q.seconds - 0.5, q.seconds + 1.55, a)); sw = soft(0.55, 1.60, a) * (1 - soft(q.seconds - 1.4, q.seconds + 0.30, a)); v = q.speedAt(a); dir = q.dir; }
         }
         return { x, z, th, up, sw, v, dir };
@@ -136,12 +137,18 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         a.roam = { T: 4.2 + 2.2 * a.h(63), ph: TAU * a.h(64), n: 1.0 + 0.5 * a.h(65), wide: 2.6 + 1.2 * a.h(66) };      // (how the free end feels about while he goes)
         // a machine's outer part: stiff links of its own lengths, its own thickness, its own stops
         const at = a.mount?.at;
-        a.stiff = nJ;
+        a.stiff = nJ; a.end = M;                                               // (end: where the soft places end)
         if (at && a.machine) {
             const k0 = a.mount.first, n = at.length;
             let d = 0;
             for (let k = k0; k < nJ; k++) { const i = k - k0, l = i < n - 1 ? at[i + 1] - at[i] : at[n - 1] - at[n - 2]; a.l0[k] = l; a.low[k] = a.low0[k] = a.machine.oral(d); a.r[k] = a.r0[k] = Math.max(1.12 * a.low[k], 0.006); d += l; }
             a.low[nJ] = a.low0[nJ] = a.machine.oral(d); a.r[nJ] = a.r0[nJ] = 0.006; a.stiff = k0;
+            if (a.mount.stops) {                                              // a part whose record says how far each of its joints turns: nothing but hinges, hung on place k0 (machine_links.js); hose: how much higher it is on its back than to its sides
+                const m = a.links = machineLinks({ at, stops: a.mount.stops, table: a.mount.table, first: k0, end: a.mount.end });
+                a.end = k0 + 1; a.hose = F64(); a.nod = F64();
+                for (let k = k0; k < M; k++) { const i = k - k0; if (k < nJ) a.l0[k] = m.len[i]; a.low[k] = a.low0[k] = m.oral[i]; a.r[k] = a.r0[k] = Math.max(1.03 * Math.max(m.oral[i], m.side[i]), 0.0035); a.hose[k] = Math.max(0, 1.04 * m.top[i] + 0.001 - a.r[k]); }
+                a.rb = a.r.map((r, k) => r + a.hose[k]);
+            }
         }
     }
     // no place folds tighter than its flesh lets it: a sharp corner is opened from both sides. The radius of a bend in half widths of the arm: the thick part turns in a wide arc over many joints (three joints made a square corner of it, and the thin part came out behind like a hose), the thin end may curl
@@ -172,7 +179,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     }
     const glide = (o, k, to, wn) => { const v = 'v_' + k; o[v] = (o[v] ?? 0) + (wn * wn * (to - o[k]) - 2 * wn * (o[v] ?? 0)) * DT; o[k] += o[v] * DT; };      // toward a value without a jump in place or speed
     const SOFT = ['leanx', 'leanz', 'yaw', 'pitch', 'crawl', 'y', 'sink', 'hang', 'side', 'busy', 'rip', 'flat', 'rise', 'roll', 'bf', 'bl', 'quest', 'tw', 'tall', 'tipk', 'prop', 'deep'];      // what the body needs between two steps
-    const keepLast = (a) => { a.lx.set(a.x); a.ly.set(a.y); a.lz.set(a.z); a.ln0.set(a.nx); a.ln1.set(a.ny); a.ln2.set(a.nz); a.lro.set(a.ro); };
+    const keepLast = (a) => { a.lx.set(a.x); a.ly.set(a.y); a.lz.set(a.z); a.ln0.set(a.nx); a.ln1.set(a.ny); a.ln2.set(a.nz); a.lro.set(a.ro); a.links?.keep(); };
     // EVERY START IS THE FIRST: what an arm holds (each number, each row) is kept as it was before he ever moved and put back whenever time runs back; else he set out from another pose the second time and the same moment of a scene looked different
     let fresh = null;
     function begin() {
@@ -185,7 +192,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         for (const k of SOFT) s.was[k] = s[k];
         // laid out in the pose, then left alone for a moment so that arms that touch find their places
         const C = crownAt(s, W_, 0);
-        for (const a of arms) { a.swims = 0; a.guide = null; a.go = a.vgo = 0; a.kc = KH; layOut(a, s, W_, C); }
+        for (const a of arms) { a.swims = 0; a.guide = null; a.go = a.vgo = 0; a.kc = KH; layOut(a, s, W_, C); a.links?.begin(); }
         overAll();
         for (const a of arms) for (let k = 0; k < M; k++) { a.ox[k] = a.x[k]; a.oy[k] = a.y[k]; a.oz[k] = a.z[k]; a.dx[k] = a.dy[k] = a.dz[k] = 0; a.A[k] = 0; a.L[k] = 1; a.hi[k] = 1.2; }
         for (let i = 0; i < 50; i++) { muscles(s, W_, 0, true); for (let q = 0; q < SUB; q++) press(s, W_, C, true, 0.35); }
@@ -241,7 +248,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         const Y0 = arms.map((a) => Float64Array.from(a.y));
         for (const a of arms) {
             const up = F64();
-            for (let k = KH + 1; k < M; k++) for (const b of arms) { if (b === a) continue; for (let q = 2; q < M; q++) { if (b.u[q] >= a.u[k]) break; const d = hyp(a.x[k] - b.x[q], a.z[k] - b.z[q]), r = 1.05 * (a.r[k] + b.r[q]); if (d < r) up[k] = Math.max(up[k], Y0[b.j][q] + Math.sqrt(r * r - d * d) - Y0[a.j][k]); } }
+            for (let k = KH + 1; k < M; k++) for (const b of arms) { if (b === a) continue; for (let q = 2; q < M; q++) { if (b.u[q] >= a.u[k]) break; const d = hyp(a.x[k] - b.x[q], a.z[k] - b.z[q]), r = 1.05 * (a.r[k] + (b.rb ?? b.r)[q]); if (d < r) up[k] = Math.max(up[k], Y0[b.j][q] + Math.sqrt(r * r - d * d) - Y0[a.j][k]); } }
             for (let k = KH + 1; k < M; k++) up[k] = Math.max(up[k], up[k - 1] - 0.8 * a.l0[k - 1]);
             for (let k = M - 2; k > KH; k--) up[k] = Math.max(up[k], up[k + 1] - 0.8 * a.l0[k]);
             for (let k = KH + 1; k < M; k++) a.y[k] += up[k];
@@ -266,6 +273,8 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             const pu = ((t + w.off) / w.every) % 1, uc = UG - 0.14 + (1.30 - UG) * pu, pa = calm ? 0 : w.turn * Math.sin(Math.PI * pu) * (1 - 0.6 * go) * (1 - 0.6 * a.free), pk_ = Math.abs(pa / w.turn);
             const reach = 1.0 * feel * Math.sin(TAU * 1.2 * ft + a.h(50) * 6);
             // THE REACH: a bend born where the web ends, running out to the tip at an even two fifths of his arm's length a second, lying nearly flat beside the arm, its radius a good thickness of the arm at first and less than one at the thin end
+            if (a.links) glide(a, 'raise', calm ? 0 : Math.max(feel, a.j === s.asks ? s.quest : 0, 0.8 * env) * (1 - sw), a.raise < 0.5 && s.quest + env + feel > 0.1 ? 6.0 : 3.6);
+            const slow = a.links && !calm ? go * (1 - sw) * (0.72 + 0.28 * Math.sin(TAU * t / (2.3 * a.roam.T) + a.roam.ph)) : 0;
             const ub = q ? UG - 0.06 + Math.max(0, tq - 0.10) * q.out : 2, fold = q ? q.fold * soft(0, 0.55, tq) * (1 - soft(0.90, 1.06, ub)) : 0, wide = lerp(0.115, 0.050, soft(0.40, 0.90, ub)), ro = a.roam;
             a.ub = ub;
             for (let k = 1; k < nJ; k++) {
@@ -280,13 +289,16 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
                     c += reach * (1 + 3.0 * u) * Math.sin(5.2 * u - TAU * ft * 1.4 + a.h(52) * 6);
                     c += light * (1 - env) * soft(UG, UG + 0.3, u) * ro.wide * Math.sin(TAU * (t / ro.T - u * ro.n) + ro.ph);      // (the arms ahead feel their way, slowly)
                 }
-                const most = k >= a.stiff ? 0.36 : Math.min(0.80 * a.cap[k], l / lerp(1.06 * a.w[k] + 0.0022, 1.75 * a.w[k] + 0.0038, soft(0.62, 0.78, u)));    // no tighter than its own thickness lets it (a machine's: no more than its hinges give)
+                const row = a.links && k >= a.stiff ? k - a.stiff : -1;
+                const most = row >= 0 ? a.links.easy[row] : k >= a.stiff ? 0.36 : Math.min(0.80 * a.cap[k], l / lerp(1.06 * a.w[k] + 0.0022, 1.75 * a.w[k] + 0.0038, soft(0.62, 0.78, u)));    // no tighter than its own thickness lets it (a machine's: no more than its hinges give)
                 let y = most * Math.tanh(c * du / most), f = 0;
-                if (fold) { const d = fold * (sig((a.mu[k] - ub) / wide) - sig((a.mu[k - 1] - ub) / wide)), m2 = k >= a.stiff ? 0.36 : Math.min(0.90 * a.cap[k], l / (2 * a.w[k] * lerp(1.25, 0.70, soft(0.40, 0.90, u)))), e = m2 * Math.tanh(d / m2); f = e * Math.cos(q.tilt); y += q.side * e * Math.sin(q.tilt); }
+                if (a.links) { if (row >= 0) y = most * Math.tanh((1.15 * c * du + (fold ? 0.40 * fold * q.side * (sig((a.mu[k] - ub) / 0.09) - sig((a.mu[k - 1] - ub) / 0.09)) : 0) + slow * side * 6.5 * soft(0.62, 0.80, u) * du) / most); }
+                else if (fold) { const d = fold * (sig((a.mu[k] - ub) / wide) - sig((a.mu[k - 1] - ub) / wide)), m2 = k >= a.stiff ? 0.36 : Math.min(0.90 * a.cap[k], l / (2 * a.w[k] * lerp(1.25, 0.70, soft(0.40, 0.90, u)))), e = m2 * Math.tanh(d / m2); f = e * Math.cos(q.tilt); y += q.side * e * Math.sin(q.tilt); }
                 if (light) f += light * (1 - env) * (0.32 * Math.exp(-(((u - 0.45) / 0.07) ** 2)) - 0.23 * Math.exp(-(((u - 0.64) / 0.08) ** 2)) + 0.05 * Math.sin(TAU * (t / ro.T - 0.8 * u) + ro.ph) * soft(0.4, 0.6, u)) * du / 0.08;      // (a hand's breadth ahead of him, just off the ground)
                 if (s.quest > 0.01 && a.j === s.asks) { const e = s.quest * (1 - env); f += e * (0.55 * Math.exp(-(((u - 0.52) / 0.08) ** 2)) - 0.42 * Math.exp(-(((u - 0.72) / 0.09) ** 2))) * du / 0.10; y += e * 2.6 * Math.sin(TAU * (t / 1.9 - 0.7 * u)) * soft(0.45, 0.65, u) * du; }
                 if (feel) f += feel * (0.42 * Math.exp(-(((u - 0.50) / 0.09) ** 2)) - 0.26 * Math.exp(-(((u - 0.74) / 0.10) ** 2))) * du / 0.10;      // (it comes up from the ground and looks about)
                 a.th[k] = clamp(y, -most, most); a.ph[k] = clamp(f, -most, most);
+                if (row >= 0) { const m = Math.max(a.links.pitch[row], 0.02); const n = clamp(a.raise * f * 1.2 + slow * 0.62 * m * soft(0.80, 0.90, u), -m, m); a.nod[k] += (n - a.nod[k]) * (calm ? 1 : 1 - Math.exp(-DT / 0.20)); a.ph[k] = a.nod[k]; }      // (what he feels ends in one step when he sets out: flesh takes that softly, a hinge must be told to)
             }
             a.th[1] = a.th[2] = 0;
             // the way it runs where the web ends: toward its hold; reaching, toward the new place
@@ -312,7 +324,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
                 if (feel) want *= 1 - feel * soft(0.40, 0.50, u);
                 // let go from the web outward within a third of a second; taken again from the middle outward, the thin end last
                 if (q && tq > (q.fore > 0.5 ? 0.42 * (1 - u) : 0.30 * (u - UG)) / (1 - UG) && !(tq > q.lay + Math.max(0, u - 0.40) / 0.45 && ub > u + 0.03)) want = 0;
-                if (sw > 0.02 || calm) want = 0;
+                if (sw > 0.02 || calm || (a.links && k >= a.stiff)) want = 0;
                 const long = q || go > 0.5 ? hyp(a.x[k] - a.x[k - 1], a.y[k] - a.y[k - 1], a.z[k] - a.z[k - 1]) / a.l0[k - 1] : 1;
                 if (long > 1.30 && k > kn) want = Math.min(want, 0.3);      // (a hold the pull would tear is peeled off before)
                 if (s.quest > 0.01 && a.j === s.asks) want *= 1 - s.quest * (1 - env) * soft(0.40, 0.50, u);      // (what feels about is loose)
@@ -321,7 +333,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
                 a.A[k] += clamp(to - a.A[k], -DT / 0.36 * (1 + 4 * soft(1.22, 1.38, long)), DT / 0.34);
                 const g = soft(0, 1, a.A[k]), loose = a.sand;
                 a.fr[k] = lerp(1, 0.03 + 0.97 * soft(0.0020, 0.0170, a.y[k] - a.g[k] - a.low[k]), loose); a.mg[k] = (1 - g) * (1 - g); a.m[k] = a.mg[k] * a.fr[k];
-                a.off[k] += ((1 - soft(0.25, 0.65, want)) * loose * (0.013 + 0.010 * soft(0.55, 0.9, u)) - a.off[k]) * (1 - Math.exp(-DT / 0.14));      // (what is not to hold is peeled off the sand by a finger's breadth within a tenth of a second; what is to hold comes down)
+                a.off[k] += ((1 - soft(0.25, 0.65, want)) * loose * (0.013 + 0.010 * soft(0.55, 0.9, u)) - a.off[k]) * (1 - Math.exp(-DT / 0.14)); if (a.links && k >= a.stiff) { a.off[k] = a.off[a.stiff - 1]; a.wt[k] = a.wt[a.stiff - 1]; }      // (what is not to hold is peeled off the sand by a finger's breadth within a tenth of a second; what is to hold comes down)
             }
             a.m[1] = 0.9; a.m[2] = 0.95;
             for (let k = 1; k < nJ; k++) { a.cth[k] = Math.cos(a.th[k]); a.sth[k] = Math.sin(a.th[k]); a.cph[k] = Math.cos(a.ph[k]); a.sph[k] = Math.sin(a.ph[k]); a.kb[k] = k >= a.stiff ? 0.5 : stiffAt(a.u[k]); }
@@ -344,7 +356,8 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             for (let k = 1; k < M; k++) {
                 ox[k] = x[k]; oy[k] = y[k]; oz[k] = z[k];
                 a.g[k] = ground(x[k], z[k]);
-                { const q = s.hold[a.j].swing, u = a.u[k], late = Math.max(0, u - 0.44), w = q && !quiet && u > 0.30 ? Math.sin(Math.PI * clamp((q.p - 0.03 - 0.10 * late) / (0.52 + 0.34 * late), 0, 1)) : 0; a.up[k] = Math.max(a.off[k], q ? q.lift * w * w * lerp(Math.exp(-(((u - 0.47) / 0.15) ** 2)) + 0.45 * soft(0.47, 0.70, u), 0.55 * Math.exp(-(((u - 0.50) / 0.16) ** 2)) + 0.62 * soft(0.50, 0.80, u), q.fore) : 0); }
+                if (k >= a.end) continue;
+                { const q = s.hold[a.j].swing, u = a.u[k], late = Math.max(0, u - 0.44), w = q && !quiet && u > 0.30 ? Math.sin(Math.PI * clamp((q.p - 0.03 - 0.10 * late) / (0.52 + 0.34 * late), 0, 1)) : 0; a.up[k] = Math.max(a.off[k], q ? q.lift * w * w * lerp(Math.exp(-(((u - 0.47) / 0.15) ** 2)) + 0.45 * soft(0.47, 0.70, u), 0.55 * Math.exp(-(((u - 0.50) / 0.16) ** 2)) + 0.62 * soft(0.50, 0.80, u), q.fore) : 0); if (a.links && a.raise > 0) a.up[k] = Math.max(a.up[k], a.raise * 0.050 * soft(0.36, 0.56, u)); }
                 // what lies between body and hold is carried along: the body's speed at the root, none at the hold
                 const f = a.f[k] = quiet ? 0 : (a.swims > 0.02 ? 1 : a.hold ? 1 - soft(0.05, uh, a.u[k]) : lerp(1, 0.55, a.u[k])) * a.m[k];
                 x[k] += a.bx * f * H; z[k] += a.bz * f * H; y[k] += (a.by * f - (s.hold[a.j].swing ? 0.13 : 0.06) * (1 - a.swims) * a.m[k]) * H;
@@ -358,11 +371,11 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             if ((it === last - 1 && (second || (live && !cheap && !glides))) || (it === 2 && !cheap && !glides && (quiet || (second && live)))) apart(s, W_, C);
             for (const a of arms) { lengths(a); unfold(a, 1); }
         }
-        if (quiet) return;
+        if (quiet) { for (const a of arms) if (a.links) rowOn(a); return; }
         // FLESH IN WATER: every place follows what muscles, lengths and neighbours ask of it as a weight in syrup does, never faster and never harder pushed than flesh in water can be
         for (const a of arms) {
             const { x, y, z, ox, oy, oz, vx, vy, vz, f } = a, sw = a.swims;
-            for (let k = 1; k < M; k++) {
+            for (let k = 1; k < a.end; k++) {
                 const u = a.u[k], thin = soft(0.55, 0.95, u), wn = lerp(lerp(12, 22, u * u), 16, sw), hold = 1 - a.m[k];
                 const rx = a.bx * f[k], ry = a.by * f[k], rz = a.bz * f[k];
                 let ax = wn * wn * (x[k] - ox[k] - rx * H) - 2 * wn * (vx[k] - rx), ay = wn * wn * (y[k] - oy[k] - ry * H) - 2 * wn * (vy[k] - ry), az = wn * wn * (z[k] - oz[k] - rz * H) - 2 * wn * (vz[k] - rz);
@@ -375,14 +388,44 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
                 const lo = a.g[k] + a.low[k] * (1 - 0.2 * sw); if (y[k] < lo) { y[k] = lo; if (vy[k] < 0) vy[k] = 0; }
             }
             // its measure is kept softly to the last, from the crown outward: the outer place follows the inner one, as a rope does
-            for (let k = 0; k < nJ; k++) {
+            for (let k = 0; k < a.end - 1; k++) {
                 const ex = x[k + 1] - x[k], ey = y[k + 1] - y[k], ez = z[k + 1] - z[k], d = Math.max(hyp(ex, ey, ez), 1e-9), l = a.l0[k], hi = k >= a.stiff ? l : 1.04 * a.hi[k] * l, lo = k >= a.stiff ? l : 0.82 * l;
                 if (d > hi || d < lo) { const g = ((d > hi ? hi : lo) / d - 1) * (k >= a.stiff ? 1 : d < lo ? 0.95 : 0.42) * (0.06 + 0.94 * a.m[k + 1]); x[k + 1] += ex * g; y[k + 1] += ey * g; z[k + 1] += ez * g; }
             }
             comb(a, false);
         }
         if (second && !cheap) { room = 0.40; apart(s, W_, C); room = 1; }      // (making room has nearly the last word, a soft one)
-        for (const a of arms) measure(a);
+        for (const a of arms) { measure(a); if (a.links) rowOn(a); }
+    }
+    // a machine in the place of the outer part: it goes on as its hinges allow, hung on the flange, where the flesh before it leads
+    const lead_ = new V3(), back_ = new V3();
+    function rowOn(a) {
+        const { x, y, z } = a, k = a.stiff;
+        lead_.set(x[k] - x[k - 2], y[k] - y[k - 2], z[k] - z[k - 2]).normalize(); back_.set(a.nx[k], a.ny[k], a.nz[k]);
+        a.links.step(H, { x, y, z, k0: k, dir: lead_, up: back_, th: a.th, ph: a.ph, swims: a.swims, sx: a.sx, sy: a.sy, sz: a.sz, ground, held: clamp(a.raise, 0, 1), tip: a.go * (1 - a.swims), whirl: Math.abs(sim.wr), beneath: a.swims < 0.98 ? (more_, G, X_, Y_, Z_) => beneath(a, more_, G, X_, Y_, Z_) : null });
+        a.links.places(x, y, z, k);
+        for (let i = k + 1; i < M; i++) { a.vx[i] = (x[i] - a.ox[i]) / H; a.vy[i] = (y[i] - a.oy[i]) / H; a.vz[i] = (z[i] - a.oz[i]) / H; }
+    }
+    // what lies under a machine is its ground: the backs of the arms it comes down on (seen from above: where a link crosses an arm and stands higher than the middle of it)
+    function beneath(a, more_, G, X_, Y_, Z_) {
+        const n = a.links.n, much = 1 - a.swims; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let i = 0; i <= n; i++) { x0 = Math.min(x0, X_[i]); x1 = Math.max(x1, X_[i]); z0 = Math.min(z0, Z_[i]); z1 = Math.max(z1, Z_[i]); }
+        for (const b of arms) {
+            const B = box[b.j]; if (b === a || B[0] > x1 || B[1] < x0 || B[4] > z1 || B[5] < z0) continue;
+            const { x, y, z } = b, r = b.rb ?? b.r;
+            for (let k = KH; k < nJ; k++) {
+                const R_ = Math.max(r[k], r[k + 1]), ax = x[k], az = z[k], ux = x[k + 1] - ax, uz = z[k + 1] - az;
+                if (Math.max(ax, x[k + 1]) + R_ < x0 || Math.min(ax, x[k + 1]) - R_ > x1 || Math.max(az, z[k + 1]) + R_ < z0 || Math.min(az, z[k + 1]) - R_ > z1) continue;
+                for (let i = 0; i < n; i++) {
+                    const vx = X_[i + 1] - X_[i], vz = Z_[i + 1] - Z_[i], px = X_[i] - ax, pz = Z_[i] - az; if (Math.abs(px) > 0.12 || Math.abs(pz) > 0.12) continue;
+                    const A_ = vx * vx + vz * vz, E_ = ux * ux + uz * uz, F_ = ux * px + uz * pz, C_ = vx * px + vz * pz, B_ = vx * ux + vz * uz, D_ = A_ * E_ - B_ * B_;
+                    let p = D_ > 1e-12 ? clamp((B_ * F_ - C_ * E_) / D_, 0, 1) : 0; const w = clamp((B_ * p + F_) / Math.max(E_, 1e-9), 0, 1); p = clamp((B_ * w - C_) / Math.max(A_, 1e-9), 0, 1);
+                    const ex = px + vx * p - ux * w, ez = pz + vz * p - uz * w, d2 = ex * ex + ez * ez, R = r[k] + (r[k + 1] - r[k]) * w; if (d2 >= R * R) continue;
+                    const mid = y[k] + (y[k + 1] - y[k]) * w; if (Y_[i] + (Y_[i + 1] - Y_[i]) * p < mid) continue;
+                    const top = mid + Math.sqrt(R * R - d2); more_[i] = Math.max(more_[i], (top - G[i]) * much); more_[i + 1] = Math.max(more_[i + 1], (top - G[i + 1]) * much);
+                }
+            }
+        }
     }
     // the muscles: each piece turns toward the way the piece before it says
     const stiffAt = (u) => lerp(0.14, 0.60, soft(0.35, 0.90, u));
@@ -405,7 +448,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         // gathering for the stream every piece turns to the way the stream runs, from the root outward, and the outer part trails; its place in the bundle it finds when it is nearly there (drawn straight to their places arms were pushed together like a bellows)
         if (sw > 0) {
             const { sx, sy, sz } = a, J = s.jet, sd = Math.sign(a.sn) || 1, mx = 0.75 * sd * (J ? J.bx : 0), my = -0.66, mz = 0.75 * sd * (J ? J.bz : 0);
-            for (let k = 1; k < M; k++) {
+            for (let k = 1; k < a.end; k++) {
                 const g = sw * lerp(0.34, 0.20, a.u[k]); let px = sx[k] - sx[k - 1], py = sy[k] - sy[k - 1], pz = sz[k] - sz[k - 1];
                 const ex = x[k] - x[k - 1], ey = y[k] - y[k - 1], ez = z[k] - z[k - 1], l = Math.max(hyp(ex, ey, ez), 1e-9), t = Math.max(hyp(px, py, pz), 1e-9), c = (ex * px + ey * py + ez * pz) / (l * t);
                 if (c < 0.35) {
@@ -422,7 +465,8 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         let px = x[1] - x[0], py = y[1] - y[0], pz = z[1] - z[0], pl = Math.max(hyp(px, py, pz), 1e-9);
         let tx = px / pl, ty = py / pl, tz = pz / pl, nx = -tx * ty, ny = 1 - ty * ty, nz = -tz * ty;
         { const l = Math.max(hyp(nx, ny, nz), 1e-9); nx /= l; ny /= l; nz /= l; }
-        for (let k = 1; k < nJ; k++) {
+        if (a.links?.look(lead_)) { const k = a.stiff, l = a.l0[k - 1] * a.L[k - 1], f = lerp(0.10, 0.30, sw) * m[k - 1]; x[k - 1] += (x[k] - lead_.x * l - x[k - 1]) * f; y[k - 1] += (y[k] - lead_.y * l - y[k - 1]) * f; z[k - 1] += (z[k] - lead_.z * l - z[k - 1]) * f; }      // (the flesh goes along with the stick it holds)
+        for (let k = 1; k < a.end - 1; k++) {
             const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
             const cy = cth[k], sy = sth[k], cp = cph[k], sp = sph[k];
             const wx = (tx * cy + bx * sy) * cp + nx * sp, wy = (ty * cy + by * sy) * cp + ny * sp, wz = (tz * cy + bz * sy) * cp + nz * sp;
@@ -440,7 +484,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     }
     function lengths(a) {
         const { x, y, z, m } = a;
-        for (let k = 0; k < nJ; k++) {
+        for (let k = 0; k < a.end - 1; k++) {
             const ex = x[k + 1] - x[k], ey = y[k + 1] - y[k], ez = z[k + 1] - z[k], d = Math.max(hyp(ex, ey, ez), 1e-9), l = a.l0[k];
             const want = l * a.L[k], lo = l * 0.86, hi = l * a.hi[k];
             // flesh gives a little; past its measure it does not
@@ -454,7 +498,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     }
     function unfold(a, much) {
         const { x, y, z, m, cm } = a;
-        for (let k = 2; k < nJ; k++) {
+        for (let k = 2; k < a.end - 1; k++) {
             const ax = x[k] - x[k - 1], ay = y[k] - y[k - 1], az = z[k] - z[k - 1], bx = x[k + 1] - x[k], by = y[k + 1] - y[k], bz = z[k + 1] - z[k], c = (ax * bx + ay * by + az * bz) / Math.max(hyp(ax, ay, az) * hyp(bx, by, bz), 1e-12);
             if (c >= cm[k]) continue;
             const e = Math.min(0.7, (cm[k] - c) * 0.8) * much, mx = 0.5 * (x[k - 1] + x[k + 1]) - x[k], my = 0.5 * (y[k - 1] + y[k + 1]) - y[k], mz = 0.5 * (z[k - 1] + z[k + 1]) - z[k], w0 = 0.5 * e * Math.max(m[k], 0.05), w1 = 0.25 * e * m[k - 1], w2 = 0.25 * e * Math.max(m[k + 1], 0.05);
@@ -466,9 +510,13 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     function push(a, i, bx0, by0, bz0, bx1, by1, bz1, r0, r1, give, b, k) {
         const ax = a.x, ay = a.y, az = a.z, dx = bx1 - bx0, dy = by1 - by0, dz = bz1 - bz0, qx = ax[i] - bx0, qy = ay[i] - by0, qz = az[i] - bz0;
         let s = (qx * dx + qy * dy + qz * dz) / (dx * dx + dy * dy + dz * dz + 1e-12); s = s < 0 ? 0 : s > 1 ? 1 : s;
-        const ex = qx - dx * s, ey = qy - dy * s, ez = qz - dz * s, R0 = a.r[i] + r0 + (r1 - r0) * s, d2 = ex * ex + ey * ey + ez * ez, far = R0 * 1.25 + 0.040;
+        const ex = qx - dx * s, ey = qy - dy * s, ez = qz - dz * s, d2 = ex * ex + ey * ey + ez * ez; let R0 = a.r[i] + r0 + (r1 - r0) * s; const far = R0 * 1.25 + 0.040;
         if (d2 >= far * far) return;
         const d = Math.sqrt(d2);
+        if (d > 1e-6) {                                                        // (what lies over a machine lies on the hose on its back)
+            if (b?.links && k >= b.stiff) { const up = (ex * b.nx[k] + ey * b.ny[k] + ez * b.nz[k]) / d; if (up > 0) R0 += (b.hose[k] + (b.hose[k + 1] - b.hose[k]) * s) * up; }
+            if (a.links && i >= a.stiff) { const up = -(ex * a.nx[i] + ey * a.ny[i] + ez * a.nz[i]) / d; if (up > 0) R0 += a.hose[i] * up; }
+        }
         let nx = 0, ny = 1, nz = 0;
         if (d > 1e-6) { nx = ex / d; ny = ey / d; nz = ez / d; }
         // (two that come toward one another give way before they meet: a seventh of a second ahead)
@@ -476,10 +524,15 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         const R_ = R0 + (vn < 0 ? Math.min(-vn * 0.15, 0.030) : 0), wide = R_ * 1.22 + 0.003;
         if (d >= wide) return;
         if (b && b !== a && ny > 0.25) a.over[i] = 0.12;                      // (an arm lies under it)
-        const ma = Math.max(a.m[i], 0.03), m0 = b && k ? Math.max(b.m[k], 0.03) * g : 0, m1 = b ? Math.max(b.m[k + 1], 0.03) * s : 0, w = ma + m0 * g + m1 * s;
+        const ra = a.links && i > a.stiff, rb = b?.links ? b.stiff : M;            // (past the flange: a machine, heavier than flesh, and it gives way as a row of hinges)
+        const ma = ra ? 0.35 : Math.max(a.m[i], 0.03), m0 = b && k ? (k > rb ? 0.35 : Math.max(b.m[k], 0.03)) * g : 0, m1 = b ? (k + 1 > rb ? 0.35 : Math.max(b.m[k + 1], 0.03)) * s : 0, w = ma + m0 * g + m1 * s;
         const c = Math.min((d < R_ ? (R_ - d) * give : 0) + (wide - d) * 0.09 * give, (0.0004 + 0.0036 * w) * (b && b !== a ? 1.8 : 1) * room * rush) / w;      // (never thrown: a little at every step, and what holds hardly at all)
-        ax[i] += nx * c * ma; az[i] += nz * c * ma; ay[i] += ny > 0 ? Math.max(ny * c * ma, Math.min(ny * c * a.mg[i], 0.0014 * room * rush)) : ny * c * ma;      // (the sand stops an arm from sliding aside, not from climbing over what it meets)
-        if (b) { b.x[k] -= nx * c * m0; b.y[k] -= ny * c * m0; b.z[k] -= nz * c * m0; b.x[k + 1] -= nx * c * m1; b.y[k + 1] -= ny * c * m1; b.z[k + 1] -= nz * c * m1; }
+        if (ra) a.links.push(i - a.stiff, nx * c * ma, ny * c * ma, nz * c * ma);
+        else { ax[i] += nx * c * ma; az[i] += nz * c * ma; ay[i] += ny > 0 ? Math.max(ny * c * ma, Math.min(ny * c * a.mg[i], 0.0014 * room * rush)) : ny * c * ma; }      // (the sand stops an arm from sliding aside, not from climbing over what it meets)
+        if (b) {
+            if (k > rb) b.links.push(k - rb, -nx * c * m0, -ny * c * m0, -nz * c * m0); else { b.x[k] -= nx * c * m0; b.y[k] -= ny * c * m0; b.z[k] -= nz * c * m0; }
+            if (k + 1 > rb) b.links.push(k + 1 - rb, -nx * c * m1, -ny * c * m1, -nz * c * m1); else { b.x[k + 1] -= nx * c * m1; b.y[k + 1] -= ny * c * m1; b.z[k + 1] -= nz * c * m1; }
+        }
     }
     const BAG = ['head', 'mantle_0', 'mantle_1', 'mantle_2', 'mantle_3'].filter((n) => bones.get(n)).map((n) => ({ p: new V3().setFromMatrixPosition(bind.get(n)), r: { head: 0.050, mantle_0: 0.056, mantle_1: 0.066, mantle_2: 0.066, mantle_3: 0.048 }[n] }));
     const webs = Array.from({ length: 16 }, () => new Float64Array(3)), bagAt = BAG.map(() => new Float64Array(3)), bagIn = BAG.map((b) => b.p.clone()), CUM = [0, 0.34, 0.62, 0.84, 1];
@@ -491,9 +544,10 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     }
     let turn_ = 0;
     function apart(s, W_, C) {
+        for (const a of arms) if (a.links) a.links.places(a.x, a.y, a.z, a.stiff);
         turn_ ^= 1;                                                          // (every pair once, now from the one side, now from the other)
         for (let j = 0; j < 8; j++) {
-            const a = arms[j], b = box[j], x = a.x, y = a.y, z = a.z, r = a.r; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+            const a = arms[j], b = box[j], x = a.x, y = a.y, z = a.z, r = a.rb ?? a.r; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
             for (let k = 1; k < M; k++) { const e = r[k]; if (x[k] - e < x0) x0 = x[k] - e; if (x[k] + e > x1) x1 = x[k] + e; if (y[k] - e < y0) y0 = y[k] - e; if (y[k] + e > y1) y1 = y[k] + e; if (z[k] - e < z0) z0 = z[k] - e; if (z[k] + e > z1) z1 = z[k] + e; }
             b[0] = x0; b[1] = x1; b[2] = y0; b[3] = y1; b[4] = z0; b[5] = z1;
         }
@@ -543,7 +597,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
                 for (let m = 0; m < BAG.length; m++) { const w = bagAt[m], r = BAG[m].r, l = 1.25 * (r + a.r[i]) + 0.041; if ((x - w[0]) ** 2 + (y - w[1]) ** 2 + (z - w[2]) ** 2 < l * l) push(a, i, w[0], w[1], w[2], w[0], w[1] + 1e-5, w[2], r, r, 0.8, null, 0); }
             }
         }
-        for (let j = 0; j < 8; j++) { const a = arms[j], y = a.y, f = 1 - 0.2 * a.swims; for (let k = 1; k < M; k++) { const lo = a.g[k] + a.up[k] + a.low[k] * f; if (y[k] < lo) y[k] = lo; } }
+        for (let j = 0; j < 8; j++) { const a = arms[j], y = a.y, f = 1 - 0.2 * a.swims; for (let k = 1; k < a.end; k++) { const lo = a.g[k] + a.up[k] + a.low[k] * f; if (y[k] < lo) y[k] = lo; } }
     }
     // ---- which way its back looks. A frame is carried from the root along the arm without a twist; against it every place is turned by an angle of its own (a.psi), which follows what it wants evenly in time and never differs much from its
     // neighbour's: so an arm can roll over, but never in one step, never two neighbours against one another, never wrung
@@ -588,6 +642,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             const p = Math.max(0, k - 1), q = Math.min(M - 1, k + 1); let ex = x[q] - x[p], ey = y[q] - y[p], ez = z[q] - z[p]; const l = Math.max(hyp(ex, ey, ez), 1e-9); ex /= l; ey /= l; ez /= l;
             const c = Math.cos(psi[k]), g = Math.sin(psi[k]), px = nx[k], py = ny[k], pz = nz[k];
             nx[k] = c * px + g * (ey * pz - ez * py); ny[k] = c * py + g * (ez * px - ex * pz); nz[k] = c * pz + g * (ex * py - ey * px);
+            if (a.links && k > a.stiff) { a.links.back(Math.min(k - a.stiff, a.links.n - 1), back_); nx[k] = back_.x; ny[k] = back_.y; nz[k] = back_.z; }
         }
     }
     // ---- THE THIN END IS COMBED after every small step: what it bends at each joint is smoothed along it and in time, held to what its thickness allows, and it is laid out again in its true length. (Its pieces are a centimetre long and weigh
@@ -665,14 +720,14 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
     function measure(a) {
         const { x, y, z, own } = a, wet = 1 - 0.2 * a.swims;
         // (a sharp corner is opened at the corner itself: its place goes toward the middle between its neighbours, which turns nothing else; what is left after that is turned outward, slowly)
-        for (let r = 0; r < 2; r++) for (let k = 2; k < nJ; k++) {
+        for (let r = 0; r < 2; r++) for (let k = 2; k < a.end - 1; k++) {
             const ax = x[k] - x[k - 1], ay = y[k] - y[k - 1], az = z[k] - z[k - 1], bx = x[k + 1] - x[k], by = y[k + 1] - y[k], bz = z[k + 1] - z[k], c = (ax * bx + ay * by + az * bz) / Math.max(hyp(ax, ay, az) * hyp(bx, by, bz), 1e-12), m = Math.cos(a.cap[k]);
             if (c >= m || k >= a.stiff) continue;
             const e = Math.min(0.45, 0.6 * (m - c)) * (1 - 0.6 * a.A[k]), qx = (0.5 * (x[k - 1] + x[k + 1]) - x[k]) * e, qy = (0.5 * (y[k - 1] + y[k + 1]) - y[k]) * e, qz = (0.5 * (z[k - 1] + z[k + 1]) - z[k]) * e, g = Math.min(1, 0.0035 / Math.max(hyp(qx, qy, qz), 1e-9)), v = 0.5 / H;
             x[k] += qx * g; y[k] = Math.max(y[k] + qy * g, a.g[k] + a.low[k] * wet); z[k] += qz * g; a.vx[k] += qx * g * v; a.vy[k] += qy * g * v; a.vz[k] += qz * g * v;
         }
         let px = x[1] - x[0], py = y[1] - y[0], pz = z[1] - z[0], n = Math.max(hyp(px, py, pz), 1e-9); px /= n; py /= n; pz /= n;
-        for (let k = 1; k < nJ; k++) {
+        for (let k = 1; k < a.end - 1; k++) {
             let ex = x[k + 1] - x[k], ey = y[k + 1] - y[k], ez = z[k + 1] - z[k], d = hyp(ex, ey, ez), moved = false;
             const l = a.l0[k], lo = k >= a.stiff ? l : (k < 7 ? 0.74 : 0.80) * l, hi = k >= a.stiff ? l : Math.max(1.38, 1.04 * a.hi[k]) * l;      // (a.hi shrinks evenly when a leg becomes an ordinary piece again)
             if (d < 0.4 * l) { ex += px * 0.4 * l; ey += py * 0.4 * l; ez += pz * 0.4 * l; d = Math.max(hyp(ex, ey, ez), 1e-9); moved = true; }      // (two places that fell together have no way of their own: the piece before says it)
@@ -783,6 +838,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             // the pull of the body peels the near edge of what lies on the ground; where he comes nearer more of it lies down
             if (moving) h.c = clamp(h.c + (a.leg > 1.10 ? Math.min(0.60 * s.brisk, 2.6 * (a.leg - 1.10)) : a.leg < 0.96 ? Math.max(-0.25, 1.2 * (a.leg - 0.96)) : 0) * DT, 0.36, 1.12);
             else if (a.go < 0.4) h.c += (0.42 - h.c) * DT;
+            if (a.links) h.c = Math.min(h.c, a.u[a.stiff - 1] - 0.035);          // (its suckers end where the machine begins: it holds there and steps the sooner)
             if (h.swing) continue;
             const ex = d.x - a.x[KH], ez = d.z - a.z[KH], dh = Math.abs(wrap(d.h - h.h)), e = moving || h.pose !== s.pose ? hyp(ex, ez) + 0.03 * dh : 0;
             const off = Math.abs(wrap(Math.atan2(a.x[KH] - w1.x, a.z[KH] - w1.z) - Math.atan2(d.x - w1.x, d.z - w1.z))), D = hyp(a.x[KH] - w1.x, a.z[KH] - w1.z);
@@ -852,7 +908,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         const fx = Math.sin(W_.th), fz = Math.cos(W_.th), lx = fz, lz = -fx, c = a.cn, n = a.sn, open = J.open, slow = 1 - Math.min(1, W_.v / 0.5);
         let along = 0, was = 0;
         for (let k = 0; k < M; k++) {
-            const u = a.u[k], r = ROUND * Math.max(a.r[k] / 0.93, halfWidth(Math.max(u, 0.30)) * 0.93) * soft(-0.03, 0.15, u) * (1 + open * (0.16 + 1.0 * u));
+            const u = a.u[k], r = ROUND * Math.max(a.r[k] / 0.93, halfWidth(Math.max(u, 0.30)) * 0.93) * soft(-0.03, 0.15, u) * (1 + open * (0.16 + 1.0 * u)) + a.wider * soft(0.34, 0.52, u) * (1 - soft(0.72, 0.95, u));
             const dl = (u - (k ? a.u[k - 1] : 0)) * L0 * 1.14, dr = r - was; along += Math.sqrt(Math.max(dl * dl - dr * dr, 0.06 * dl * dl)); was = r;
             const uu = u * Math.sqrt(u), side = 0.055 * uu * Math.sin(TAU * (t * 0.62 - 0.95 * u)), rise = 0.036 * uu * Math.sin(TAU * (t * 0.52 - 0.85 * u) + 1) - 0.17 * slow * u * u;
             const own = r + (0.008 + 0.024 * open) * soft(0.4, 1, u) * Math.sin(TAU * (t * 0.85 - 1.3 * u) + a.h(60) * TAU);
@@ -920,8 +976,9 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         }
     }
     // (the arms as objects of one fixed shape: put together name by name as above they are looked up slowly, and everything below took five times as long)
-    class Arm { constructor(a) { this.j = a.j ?? null; this.js = a.js ?? null; this.B = a.B ?? null; this.len = a.len ?? null; this.az = a.az ?? null; this.h = a.h ?? null; this.mount = a.mount ?? null; this.xEnd = a.xEnd ?? null; this.wave = a.wave ?? null; this.sway = a.sway ?? null; this.feelEvery = a.feelEvery ?? null; this.feelOff = a.feelOff ?? null; this.pulse = a.pulse ?? null; this.t = a.t ?? 0; this.swims = a.swims ?? null; this.machine = a.machine ?? null; this.u = a.u ?? null; this.w = a.w ?? null; this.r0 = a.r0 ?? null; this.low0 = a.low0 ?? null; this.r = a.r ?? null; this.low = a.low ?? null; this.l0 = a.l0 ?? null; this.mu = a.mu ?? null; this.x = a.x ?? null; this.y = a.y ?? null; this.z = a.z ?? null; this.ox = a.ox ?? null; this.oy = a.oy ?? null; this.oz = a.oz ?? null; this.dx = a.dx ?? null; this.dy = a.dy ?? null; this.dz = a.dz ?? null; this.lx = a.lx ?? null; this.ly = a.ly ?? null; this.lz = a.lz ?? null; this.nx = a.nx ?? null; this.ny = a.ny ?? null; this.nz = a.nz ?? null; this.ln0 = a.ln0 ?? null; this.ln1 = a.ln1 ?? null; this.ln2 = a.ln2 ?? null; this.A = a.A ?? null; this.m = a.m ?? null; this.th = a.th ?? null; this.ph = a.ph ?? null; this.ro = a.ro ?? null; this.lro = a.lro ?? null; this.L = a.L ?? null; this.sx = a.sx ?? null; this.sy = a.sy ?? null; this.sz = a.sz ?? null; this.g = a.g ?? null; this.hi = a.hi ?? null; this.vx = a.vx ?? null; this.vy = a.vy ?? null; this.vz = a.vz ?? null; this.f = a.f ?? null; this.up = a.up ?? null; this.cth = a.cth ?? null; this.sth = a.sth ?? null; this.cph = a.cph ?? null; this.sph = a.sph ?? null; this.kb = a.kb ?? null; this.thin = a.thin ?? null; this.wv = a.wv ?? null; this.sn = a.sn ?? null; this.cn = a.cn ?? null; this.guide = a.guide ?? null; this.free = a.free ?? null; this.go = a.go ?? null; this.vgo = a.vgo ?? null; this.kc = a.kc ?? null; this.carry = a.carry ?? null; this.steep = a.steep ?? 0; this.fore = a.fore ?? 0; this.off = a.off ?? null; this.wt = a.wt ?? null; this.torn = a.torn ?? null; this.fr = a.fr ?? null; this.mg = a.mg ?? null; this.sand = a.sand ?? 0; this.turned = a.turned ?? 0; this.over = a.over ?? null; this.lax = a.lax ?? 0; this.cmT = a.cmT ?? null; this.capT = a.capT ?? null; this.cmW = a.cmW ?? null; this.capW = a.capW ?? null; this.leg = a.leg ?? null; this.hold = a.hold ?? null; this.ub = a.ub ?? null; this.coil = a.coil ?? null; this.roam = a.roam ?? null; this.stiff = a.stiff ?? null; this.line = a.line ?? null; this.uc = a.uc ?? 0; this.pa = a.pa ?? 0; this.az0 = a.az0 ?? 0; this.bx = a.bx ?? 0; this.by = a.by ?? 0; this.bz = a.bz ?? 0; this.ahead = a.ahead ?? 0; this.cm = a.cm ?? null; this.psi = a.psi ?? null; this.lim = a.lim ?? null; this.own = a.own ?? null; this.cap = a.cap ?? null; this.way = a.way ?? null; this.yw = a.yw ?? null; this.pt = a.pt ?? null; } }
+    class Arm { constructor(a) { this.links = a.links ?? null; this.end = a.end ?? 0; this.hose = a.hose ?? null; this.nod = a.nod ?? null; this.rb = a.rb ?? null; this.part = 0; this.raise = 0; this.v_raise = 0; this.wider = 0; this.j = a.j ?? null; this.js = a.js ?? null; this.B = a.B ?? null; this.len = a.len ?? null; this.az = a.az ?? null; this.h = a.h ?? null; this.mount = a.mount ?? null; this.xEnd = a.xEnd ?? null; this.wave = a.wave ?? null; this.sway = a.sway ?? null; this.feelEvery = a.feelEvery ?? null; this.feelOff = a.feelOff ?? null; this.pulse = a.pulse ?? null; this.t = a.t ?? 0; this.swims = a.swims ?? null; this.machine = a.machine ?? null; this.u = a.u ?? null; this.w = a.w ?? null; this.r0 = a.r0 ?? null; this.low0 = a.low0 ?? null; this.r = a.r ?? null; this.low = a.low ?? null; this.l0 = a.l0 ?? null; this.mu = a.mu ?? null; this.x = a.x ?? null; this.y = a.y ?? null; this.z = a.z ?? null; this.ox = a.ox ?? null; this.oy = a.oy ?? null; this.oz = a.oz ?? null; this.dx = a.dx ?? null; this.dy = a.dy ?? null; this.dz = a.dz ?? null; this.lx = a.lx ?? null; this.ly = a.ly ?? null; this.lz = a.lz ?? null; this.nx = a.nx ?? null; this.ny = a.ny ?? null; this.nz = a.nz ?? null; this.ln0 = a.ln0 ?? null; this.ln1 = a.ln1 ?? null; this.ln2 = a.ln2 ?? null; this.A = a.A ?? null; this.m = a.m ?? null; this.th = a.th ?? null; this.ph = a.ph ?? null; this.ro = a.ro ?? null; this.lro = a.lro ?? null; this.L = a.L ?? null; this.sx = a.sx ?? null; this.sy = a.sy ?? null; this.sz = a.sz ?? null; this.g = a.g ?? null; this.hi = a.hi ?? null; this.vx = a.vx ?? null; this.vy = a.vy ?? null; this.vz = a.vz ?? null; this.f = a.f ?? null; this.up = a.up ?? null; this.cth = a.cth ?? null; this.sth = a.sth ?? null; this.cph = a.cph ?? null; this.sph = a.sph ?? null; this.kb = a.kb ?? null; this.thin = a.thin ?? null; this.wv = a.wv ?? null; this.sn = a.sn ?? null; this.cn = a.cn ?? null; this.guide = a.guide ?? null; this.free = a.free ?? null; this.go = a.go ?? null; this.vgo = a.vgo ?? null; this.kc = a.kc ?? null; this.carry = a.carry ?? null; this.steep = a.steep ?? 0; this.fore = a.fore ?? 0; this.off = a.off ?? null; this.wt = a.wt ?? null; this.torn = a.torn ?? null; this.fr = a.fr ?? null; this.mg = a.mg ?? null; this.sand = a.sand ?? 0; this.turned = a.turned ?? 0; this.over = a.over ?? null; this.lax = a.lax ?? 0; this.cmT = a.cmT ?? null; this.capT = a.capT ?? null; this.cmW = a.cmW ?? null; this.capW = a.capW ?? null; this.leg = a.leg ?? null; this.hold = a.hold ?? null; this.ub = a.ub ?? null; this.coil = a.coil ?? null; this.roam = a.roam ?? null; this.stiff = a.stiff ?? null; this.line = a.line ?? null; this.uc = a.uc ?? 0; this.pa = a.pa ?? 0; this.az0 = a.az0 ?? 0; this.bx = a.bx ?? 0; this.by = a.by ?? 0; this.bz = a.bz ?? 0; this.ahead = a.ahead ?? 0; this.cm = a.cm ?? null; this.psi = a.psi ?? null; this.lim = a.lim ?? null; this.own = a.own ?? null; this.cap = a.cap ?? null; this.way = a.way ?? null; this.yw = a.yw ?? null; this.pt = a.pt ?? null; } }
     for (let j = 0; j < 8; j++) arms[j] = new Arm(arms[j]);
+    for (const a of arms) { const i = RING.indexOf(a.j), by = [a.j, RING[(i + 1) % 8], RING[(i + 7) % 8]].filter((j) => arms[j].links).length; a.wider = by ? 0.018 : 0; }      // (beside a machine, or one himself)
     const thick_ = new Float64Array(nJ);
     let work = 0, flatNow = 0;
     function bend(a, girth) {
@@ -934,11 +991,14 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
             ak[k].set(lerp(AX[i], AX[i + 1], f), lerp(AY[i], AY[i + 1], f), lerp(AZ_[i], AZ_[i + 1], f));
         }
         const at = a.mount?.at, k0 = at ? a.mount.first : nJ;
-        if (at) links(a, k0, at);
+        const row = at ? a.links : null;
+        if (row) { row.draw(a.part); pk[k0].setFromMatrixPosition(row.frame(0)); } else if (at) links(a, k0, at);
         // thickness runs evenly along the arm and changes little: with the whole of what a piece loses or gains in length (a fifth) a pressed piece stood beside a drawn one like a sleeve and a hose
         for (let k = 0; k < nJ; k++) thick_[k] = clamp(1 / Math.sqrt(Math.max(pk[k + 1].distanceTo(pk[k]) / a.len[k], 0.2)), 0.95, 1.07);
+        if (row) for (let k = k0; k < nJ; k++) thick_[k] = 1;                   // (steel: the flesh in its ring keeps its measure)
         for (let r = 0; r < 6; r++) { let pv = thick_[0]; for (let k = 1; k < nJ - 1; k++) { const c = thick_[k]; thick_[k] = 0.25 * pv + 0.5 * c + 0.25 * thick_[k + 1]; pv = c; } }
         for (let k = 0; k < nJ; k++) {
+            if (row && k >= k0) { put(a.js[k], row.frame(k - k0)); continue; }
             ex.subVectors(pk[k + 1], pk[k]);
             if (k >= k0) {                                                     // a machine's link: neither longer nor thicker, and no twist from one to the next
                 ex.normalize();
@@ -1066,7 +1126,7 @@ export function softArms(bones, seed, group, sp, opts = {}, rec, more = {}) {
         }
         // ---- the arms
         work = 0.012 + 0.022 * s.crawl; flatNow = fl;
-        for (const a of arms) { a.t = t; line(a, f); bend(a, 1); probe.near[a.j] = a.L[0]; }
+        for (const a of arms) { a.t = t; a.part = f; line(a, f); bend(a, 1); probe.near[a.j] = a.L[0]; }
         probe.W = W_;
         P.updateMatrixWorld?.(true);
         // ---- the skin: the ripple's two halves, the warts, the net's relief

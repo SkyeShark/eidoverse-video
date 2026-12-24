@@ -175,6 +175,7 @@ SPECIES.wolf = SPECIES.grey_wolf;
 export const NOT_YET = {
     cat: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb',
     horse: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/horse_WIP.glb',
+    red_crowned_crane: '',
     chicken_hen: '',
     chicken_rooster: '',
     chicken_chick: '',

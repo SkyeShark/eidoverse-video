@@ -76,6 +76,8 @@ import { dressJumper, jumperUniforms } from './jumper_skin.js';
 import { crawlMotion } from './crawl.js';
 // eight arms without bones that hold the ground, let go and curl, crawling, resting and streaming through the water: motion.case 'soft_arms' (runtime/soft_arms.js)
 import { softArms } from './soft_arms.js';
+// where a bare soft arm ends in a machine's rubber ring: his flesh seated in it, his own skin over its edge (a part whose record has `cuff`)
+import { seatArm, skinHem } from './machine_cuff.js';
 import { dressRinged, ringedUniforms } from './ringed_skin.js';
 // an animal that rests, walks on its knuckles, rows at the surface and dives: motion.case 'paddler' (runtime/paddler.js)
 import { paddlerMotion } from './paddler.js';
@@ -1753,7 +1755,9 @@ async function mountCyborgParts(api, parts, opts, U) {
         }
         return n;
     };
-    for (const part of parts) {
+    for (const row of parts) {
+        // a part drawn for a new body names the file of its older ones: they still wear that
+        const part = row.older && gltf.userData?.bestiary?.motion?.case !== 'soft_arms' ? { ...row, path: row.older } : row;
         const pg = await loadPart(part);
         const meshes = [];
         pg.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -1848,10 +1852,20 @@ async function mountCyborgParts(api, parts, opts, U) {
             asPart(m, part.kind);
             group.add(m);
             // the replaced arm: its distal triangles and suckers hidden, its cut ring and the ring before pinned
-            const ca = cut?.arms?.[j];
+            const ca = x.cuff ? null : cut?.arms?.[j];
             // this part's own AO floor (C5d: one uniform triple per mech part, in the parts' order)
             const fl = U.aoFloors?.[nMech++];
-            if (ca) {
+            if (x.cuff) {
+                // SEATED IN ITS OWN RING on any body: the hem first (his skin still whole), then the flesh past the ring's middle goes, in every level
+                const to = inv[nb.indexOf(chain[k0])].clone().invert(), skin = primOf('arms', 'octopus_arms'), hem = skin && opts.cuffSkin !== false ? skinHem(skin, chain, k0, to, x.cuff, 1 + chains.indexOf(rec)) : null;
+                if (hem) { group.add(hem); (out.cuffs ??= []).push(hem); }
+                for (const [mesh, gone] of seatArm(hostPrims, chain, k0, to, x.cuff, (o) => kindOfPrim(o) === 'sucker')) {
+                    const old = mesh.geometry.userData.gone;
+                    if (old && old !== gone) for (let i = 0; i < gone.length; i++) gone[i] |= old[i];
+                    mesh.geometry.userData = { ...mesh.geometry.userData, gone };
+                    for (const r of rangesOfGone(mesh, gone)) drop(mesh, r);
+                }
+            } else if (ca) {
                 // (MOUNT: the cut record's primitives and its pinned ring's joint, the chain's cut - 1: chord 7 on an arm)
                 const armsP = primOf('arms', 'octopus_arms'), suckP = primOf('suckers', 'octopus_suckers');
                 const kp = chain.indexOf(bones.get(ca.pin.joint));
@@ -1905,11 +1919,13 @@ async function mountCyborgParts(api, parts, opts, U) {
                         + `at joint ${k0}: its ${rec.kind} stays`);
                 }
             }
-            const mount = { chain: j, table: x.radius_table, cut: x.cut, firstCardan: x.cardan?.knuckles?.[0] ?? 16, helpers, at: x.bind_x, first: k0 };
+            const mount = { chain: j, table: x.radius_table, cut: x.cut, firstCardan: x.cardan?.knuckles?.[0] ?? 16, helpers, at: x.bind_x, first: k0, stops: x.stops ?? null, end: x.end ?? null };
+            const lod = m.geometry.userData?.bestiary_levels?.length && opts.bodyLod !== false ? await bodyLevels(pg, { traverse: (f) => f(m) }, opts.bodyLod || {}) : null;      // (its own lighter levels, as the legs')
+            if (lod) m.geometry.userData = { ...m.geometry.userData, bestiary_levels: undefined };
             out.mounts[chains.indexOf(rec)] = mount;
             // (MOUNT: on a chain radialMotion does not pose, the helpers are posed after the host's own motion: out.post)
             if (!(api.radial && rec.solver)) posts.push({ rec, mount });
-            out.parts.push({ kind: part.kind, chain: j, meshes, helpers: helpers.map((h) => h.bone.name) });
+            out.parts.push({ kind: part.kind, chain: j, meshes, helpers: helpers.map((h) => h.bone.name), lod });
         } else if (HOST_BIND_PARTS.has(part.kind)) {
             // MOUNT: a host-bind chain part (the header above): the cyborg beetle's mech fore leg on its own leg chain,
             // mounted at runtime as ASSEMBLE joined it offline (variants/cyborg_stag_beetle_rig.glb)
@@ -3238,6 +3254,8 @@ export async function create(opts = {}) {
     if (opts.wings) api.wings = await mountWings(api, opts.wings, { species: sp.species, bytes: fileBytes, parse: (b, key) => parseShared(b, key), dress: (o) => dressPlumage(o, (U.plumage ??= plumageUniforms(opts))) });
     // THE PLATES are laid last, when every joint stands where this frame wants it; c.plates.jump() before a cut
     if (plated) { const inner = api.update; plated.levels(api.bodyCtl); api.update = (t) => { inner(t); plated.update(); }; api.plates = plated; }
+    // HIS BIRTH ON THE SCENE'S CLOCK, opts.born: 'first' = the first moment he is asked for after create(), or a number (what a world with several onlookers keeps with him). Nobody says: the clock's zero, as every film expects. api.age(t): his own time
+    if (opts.born != null) { const inner = api.update; let t0 = opts.born === 'first' ? null : opts.born, made = false; api.age = (t) => Math.max(0, t - (t0 ??= t)); api.update = (t) => { if (made) inner(api.age(t)); else { made = true; inner(0); } }; }
     if (opts.auto !== false) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(api.update);
     api.update(0);
     return api;

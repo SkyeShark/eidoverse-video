@@ -8,6 +8,7 @@
 //               tail: { fan, down, yaw, roll, cup }, wings: { L: state, R: state }, crest: 0 .. 1, bill: 0 .. 1 (how far it opens), lids: 0 .. 1 (shut), gaze: [yaw, pitch] }, out)
 //   world: +z where he looks at rest, +y up, +x his left
 import { makeWing, SHAPE, poseTail, TAIL, TAIL_NAMES } from './wing_law.js';
+import { makeLongNeck, softReach, thighGives } from './bird_long.js';
 const RAD = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k;
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(a[0], a[1], a[2]);
@@ -56,6 +57,7 @@ export function makeBody(rest) {
     // the ways at its two ends give way toward the straight line between them: the skull's joint and the chest's first vertebra bend too
     const give = rest.neckGive || [0.55, 0.62], ends = (A, ta, B, tb) => { const c = unit(sub(B, A)); return [unit(add(scale(ta, 1 - give[0]), c, give[0])), unit(add(scale(tb, 1 - give[1]), c, give[1]))]; };
     const E0 = ends(NP[0], ta0, NP[nN], tb0), C0 = curve(NP[0], E0[0], NP[nN], E0[1], lat, lat).map((m, i) => mul(inv(m), W0[ix.get(NECK[i])]));
+    const LONG = rest.neck?.long ? makeLongNeck(NP, rest.neck) : null;                          // (a long bare neck keeps the length of every vertebra: bird_long.js)
     // ---- the legs
     const LEG = {};
     for (const s of ['L', 'R']) {
@@ -87,7 +89,7 @@ export function makeBody(rest) {
         else eye = at(T, eye0);
         const HR = turned(h.yaw ?? yb, h.pitch || 0, h.roll || 0);
         let H = mul(shift(eye), mul(HR, shift(scale(eye0, -1))));
-        const A = at(T, NP[0]), far = neckLen * (rest.neckReach ?? 1.04);
+        const A = at(T, NP[0]), far = neckLen * (LONG ? LONG.far : rest.neckReach ?? 1.04);
         let B = at(H, NP[nN]);
         { const d = sub(B, A), l = len(d); if (l > far) { const k = add(A, d, far / l); H = mul(shift(sub(k, B)), H); B = k; } }                                                                  // (what the neck cannot reach the head does not reach)
         const E_ = ends(A, way(T, ta0), B, way(H, tb0)), C = curve(A, E_[0], B, E_[1], way(T, lat), way(H, lat));
@@ -95,7 +97,7 @@ export function makeBody(rest) {
         // the nape behind the skull and hung a knob behind the chin. So up there every joint goes where chest and skull together would carry it, and turns as evenly between them. On the ground they bend as ever: a head that looks behind
         // him, or is held high on the water, keeps a full neck
         const lay = rest.neckLay ? clamp(S.open || 0, 0, 1) : 0;
-        NECK.forEach((q, i) => {
+        if (LONG) LONG.solve(A, B, T, H).forEach((m, i) => by(NECK[i], m)); else NECK.forEach((q, i) => {
             const m = mul(C[i], C0[i]); if (!(lay > 0)) { put(q, m); return; }
             const w = W0[ix.get(q)], p = w.slice(9), u = rest.neckLay[i], a = at(T, p), b = at(H, p), r = toward(m, mul(toward(T, H, u), w), lay);
             for (let k = 0; k < 3; k++) r[9 + k] = mix(m[9 + k], mix(a[k], b[k], u), lay);
@@ -115,12 +117,13 @@ export function makeBody(rest) {
         }
         // ---- the legs
         for (const s of ['L', 'R']) {
-            const L = LEG[s], l = (S.legs && S.legs[s]) || {}, H_ = at(T, L.H), F = l.foot ? scale(l.foot, mm) : at(T, L.F), yawF = l.yaw ?? yb, up = [0, 1, 0], fwd = way(about(up, yawF), [0, 0, 1]);
+            const L = LEG[s], l = (S.legs && S.legs[s]) || {}, H_ = at(T, L.H), F = l.far ? softReach(H_, scale(l.foot, mm), L.lf + L.lt + L.ls, l.far) : l.foot ? scale(l.foot, mm) : at(T, L.F), yawF = l.yaw ?? yb, up = [0, 1, 0], fwd = way(about(up, yawF), [0, 0, 1]);
             const sideB = way(T, lat);
             let fem = l.femur || 0, K, d;
-            const reach = 0.992 * (L.lt + L.ls), least = Math.abs(L.lt - L.ls) * 1.04;
+            const reach = (l.soft ? Math.max(0.992, l.soft[1]) : 0.992) * (L.lt + L.ls), least = Math.abs(L.lt - L.ls) * 1.04;
             const knee = (a) => at(mul(T, mul(about(lat, -a, L.H), about([0, 0, 1], L.g * (l.splay || 0), L.H))), L.K);
             K = knee(fem);
+            if (rest.legSoft) { fem = thighGives(knee, F, fem, L.lt + L.ls, l.soft ?? rest.legSoft); K = knee(fem); }                                   // (a long leg that stands nearly straight: softly, bird_long.js)
             // the thigh gives way when the foot is out of reach of the two long bones (or too near)
             for (let i = 0; i < 24; i++) { d = len(sub(F, K)); if (d <= reach && d >= least) break; const a = d > reach ? 1 : -1, e1 = len(sub(F, knee(fem + 1))), e2 = len(sub(F, knee(fem - 1))); fem += (a > 0 ? (e1 < e2 ? 1 : -1) : (e1 > e2 ? 1 : -1)) * clamp(Math.abs(d - (a > 0 ? reach : least)) / Math.max(1e-6, Math.abs(e1 - e2)) * 2, 0.4, 9); fem = clamp(fem, -75, 75); K = knee(fem); }
             d = clamp(len(sub(F, K)), least, L.lt + L.ls);

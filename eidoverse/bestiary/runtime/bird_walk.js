@@ -1,12 +1,13 @@
 // bird_walk.js: HOW A BIRD GOES ON ITS TWO LEGS, any bird: it stands, looks about, walks, runs, stops dead, suns itself, beats its prey, glides a little way. The program is one; a bird is a table of numbers in its own file (extras.bestiary.motion.walk),
 // the body behind it is bird_body.js (which reads the lengths off the bird's joints). First worn by the greater roadrunner.
 //
-//   const c = await Bestiary.create({ species: 'greater_roadrunner' });        (the animal follows)
+//   const c = await Bestiary.create({ species: 'greater_roadrunner' });
 //   c.speed(3);  c.turn(0.6);  c.walkTo([2, 1], { speed: 1.2 });  c.speed(0);        m/s of the living bird, radians a second, metres of the scene
 //   c.animal.look(40, 5)      head's turn from straight ahead (degrees, + to his left, + up); look(null) he looks about by himself again
 //   c.animal.crest(1)  .tail({ down, fan, yaw })  .bill(0.5)  .lids(1)  .blink()  .bob(2)  .beat(4)  .sun(6)  .call()  .shake()          .crest(null), .tail(null): as he likes
 //   c.animal.glide({ metres: 2.5, high: 300 })   while he runs: a leap, two or three beats, a glide on open wings, and he runs on
 //   c.animal.fly({ way: [[1, x, y, z], ..], wind: [0, 0.8, -8], land: true })   into the air and down again (bird_air.js; for a bird whose table has `air`)   .oneLeg(6)  .hunch(6)   .swim(true): he rides on the water, whose swell is swell(x, z, t)
+//   c.animal.act('leap', { size: 1.1, slow: 1, ahead: 0.5, turn: 90 })   a word made of states (bird_long.js makeActs; for a bird whose table has `acts`: bow, leap, sky, wide, toss, feed; the first of them, a crane, follows); in a plan: [5, { act: 'bow' }]
 //   create({ walk: { schedule: [[0, 0, 0], [1, 3, 0], [3, 0, 0]] }, life: { schedule: [[0, { look: [30, 0] }], [4, { sun: 5 }]] } })
 //
 // EVERYTHING IS A FUNCTION OF TIME: path, clock, feet, head, tail and crest are worked out on one fixed grid from 0 and kept, so a picture reached by a jump is the picture reached step by step; a command changes only what comes after it.
@@ -16,6 +17,7 @@
 import { makeBody, maths } from './bird_body.js';
 import { HELD, beatState } from './wing_law.js';
 import { makeAir } from './bird_air.js';
+import { longStep, slimBy, makeActs } from './bird_long.js';
 const { mix, clamp, sm, RAD } = maths, DT = 1 / 240, TAU = 2 * Math.PI, SHUT = { fold: 1, up: 0, fore: 0, nose: 0, hand: 0, tips: 0, open: 1 };
 
 // ================================================================================================================================ 1 SMALL TOOLS
@@ -83,6 +85,7 @@ export function makeWalk(table, opts = {}) {
     const hipAt = (b, v) => along(N.v, N.hip, v);
     const air = N.air ? makeAir(N, { body, seed }) : null, leaves = (t) => path.row(Math.max(0, Math.min(path.P.length - 1, Math.round(t / DT))));
     if (air) path.hook.move = (a, b) => air.move(a, b, leaves);
+    const does = N.acts ? makeActs(N) : null; if (does) { const m0 = path.hook.move; path.hook.move = (a, b) => m0?.(a, b) ?? does.move(a, b, leaves); }      // (a bird that dances: words made of states, bird_long.js)
     function first(b = path.at(0)) {
         const h = headGoal(b, 0, 0);
         return { c: 0.0, f: 0, on: 0, owe: 0, feet: LEGS.map(([, s]) => { const p = put(b, s * foot0[0], foot0[1] + s * (N.stand.step ?? 0) * 0.5); return { x: p[0], z: p[1], th: b.th, on: true, s: 0.4, from: null, to: null, du: 0.6, t: -9 }; }), h: { yaw: h.yaw, pitch: h.pitch, roll: h.roll, jump: null, k: 0, at: 0 }, tail: [N.stand.tail, 0, N.stand.fan, 0, 0, 0], crest: [N.crestIdle, 0], up: [0, 0], alert: 0 };
@@ -106,7 +109,7 @@ export function makeWalk(table, opts = {}) {
             const a = p.feet[j], q = { ...a }, c1 = r.c + off, ph = c1 - Math.floor(c1), ph0 = c0 + off - Math.floor(c0 + off);
             if (a.on) {
                 q.s = Math.min(1, ph / du);
-                if (f > 0 && ph >= du && (ph0 < du || p.f === 0) && r.feet?.[1 - j]?.on !== false) {
+                if (f > 0 && ph >= du && (ph0 < du || p.f === 0 || (a.s < 1 && !!N.steps)) && r.feet?.[1 - j]?.on !== false) {
                     const to = place(sd, t + (1 - ph) / f, v), far = [(to[0] - a.x) * Math.sin(b.th) + (to[1] - a.z) * Math.cos(b.th), (to[0] - a.x) * Math.cos(b.th) - (to[1] - a.z) * Math.sin(b.th)];
                     if (moving || Math.abs(far[0]) > N.near[0] || Math.abs(far[1]) > N.near[1] || Math.abs(to[2] - a.th) > 0.3) Object.assign(q, { on: false, from: [a.x, a.z, a.th, hipAt(b, v), b.x, b.z], to, du: ph, s: 0, t });
                 }
@@ -187,7 +190,7 @@ export function makeWalk(table, opts = {}) {
     function at(t) {
         t = Math.max(0, t); upTo(t);
         if (told('swim', t)?.swim) return swims(t);
-        const S = ground(t); if (!air) return S;
+        const S = does ? does.over(t, ground(t), leaves) : ground(t); if (!air) return S;
         const w = told('look', t); return air.over(t, S, leaves, { look: w && w.look });
     }
     // on the water: his keel in it, the swell under him lifts and rocks him, the feet row by turns under the surface
@@ -236,6 +239,7 @@ export function makeWalk(table, opts = {}) {
                 let y = mix(y0, Math.max(sole + 2, hipY + y_), w0), x = mix(lo[0], free[0], w0), z = mix(lo[1], free[1], w0);
                 x = mix(x, to[0], w1); z = mix(z, to[1], w1); y = mix(y, sole, sm((s_ - 0.70) / 0.30));
                 if (calm > 0) { const e_ = sm(s_), y2 = sole + 22 * Math.sin(Math.PI * s_); x = mix(x, mix(a.from[0], to[0], e_), calm); z = mix(z, mix(a.from[1], to[1], e_), calm); y = mix(y, y2, calm); }
+                if (N.steps) [x, y, z] = longStep(N.steps, s_, lo, to, y0, sole, along(N.v, N.steps.lift, v) * mix(0.25, 1, go), (1 - duty(v)) / rate(v) * v * 1000, b.th, v);      // (a long leg's own way from place to place: bird_long.js)
                 L.foot = [x, y, z]; L.yaw = mix(a.from[2], to[2], sm(s_)) / RAD; L.femur = mix(S.femur ?? 0, sw('femur', s_, vv), mix(0.3, 1, go)) - r0;
                 const fist = sm((s_ - 0.02) / 0.22) * (1 - sm((s_ - 0.58) / 0.26)); L.curl = 0.85 * fist; L.palm = sm(s_ / 0.16) * (1 - sm((s_ - 0.66) / 0.32)); L.toes = mix(pl * go, 0, sm(s_ / 0.25)) - N.strike * go * sm((s_ - 0.62) / 0.3); L.rear = 0.35;
             }
@@ -257,7 +261,7 @@ export function makeWalk(table, opts = {}) {
         return {
             at: [hip[0], hipY, hip[1]], yaw, pitch, roll, head: H, legs, wings, crest: clamp(m('crest', 0), 0, 1.15), bill: open, lids: lid, gaze: [clamp(turnTo(hy, hy) * 0.2, -6, 6), 0],
             tail: { fan: mix(N.fanShut ?? S.fanShut ?? 9, N.fanOpen ?? 60, clamp(Math.max(m('tail', 2), (N.sunFan ?? 0.45) * sun, fly ? 0.35 * fly.open + 0.15 * fly.land : 0), 0, 1.1)), cup: mix(N.cup ?? 0, 4, clamp(Math.max(m('tail', 2), sun), 0, 1)), down: Math.min(low, m('tail', 0) + 1.0 * breath + 2.0 * Math.sin(two - mid - 1.0) * wob + 14 * sun - (fly ? 26 * fly.land : 0)), yaw: m('tail', 4) - 1.5 * Math.sin(one - 0.6) * wob, roll: 0.8 * m('tail', 4) },
-            sleek: clamp(mix(S.sleek, along(N.v, N.sleek, v), go) + 0.35 * sm(A.alert) - 0.6 * sun, 0, 1), rouse: Math.max(0.95 * sun, 1.0 * shk), open: sm((0.95 - wings.L.fold) / 0.42),
+            sleek: clamp(mix(S.sleek, along(N.v, N.sleek, v), go) + 0.35 * sm(A.alert) - 0.6 * sun, 0, 1), rouse: Math.max(0.95 * sun, 1.0 * shk), open: sm(((N.spread?.[0] ?? 0.95) - wings.L.fold) / (N.spread?.[1] ?? 0.42)),
             info: { v, c, f: A.f, feet: A.feet.map((q) => q.on && !(fly && fly.legs > 0.5)), s: A.feet.map((q) => q.s), th: deg, x: b.x, z: b.z, hop },
         };
     }
@@ -277,8 +281,8 @@ export function makeWalk(table, opts = {}) {
     const api = {
         N, path, at, upTo, cut, says,
         // a whole plan at once: [[t, speed, turn] | [t, { word .. }] | [t, { to: [x, z] mm, speed }]]
-        plan(list) { for (const [t, a, b] of list) { if (typeof a === 'number') path.say(t, { v: a, w: b || 0 }); else if (a.to) path.say(t, { v: a.speed ?? 1, w: 0, to: a.to, face: a.face }); else if (a.fly) air?.add({ t, ...a }); else says.push({ t, ...a }); } says.sort((x, y) => x.t - y.t); cut(0); },
-        tell(t, word) { cut(t); if (word.fly) { air?.add({ t, ...word }); return; } says.push({ t, ...word }); says.sort((x, y) => x.t - y.t); },
+        plan(list) { for (const [t, a, b] of list) { if (typeof a === 'number') path.say(t, { v: a, w: b || 0 }); else if (a.to) path.say(t, { v: a.speed ?? 1, w: 0, to: a.to, face: a.face }); else if (a.fly) air?.add({ t, ...a }); else if ((a.act || a.dance) && does) does.add({ t, ...a }); else says.push({ t, ...a }); } says.sort((x, y) => x.t - y.t); cut(0); },
+        tell(t, word) { cut(t); if (word.fly) { air?.add({ t, ...word }); return; } if ((word.act || word.dance) && does) { does.add({ t, ...word }); return; } says.push({ t, ...word }); says.sort((x, y) => x.t - y.t); },
         go(t, c) { cut(t); path.say(t, c); },
         rows: R,
     };
@@ -311,7 +315,7 @@ export function birdMotion(bones, seed, group, sp, opts = {}, record = null, ex 
             if (parent[i] < 0) Q.copy(A); else Q.multiplyMatrices(P.copy(mats[parent[i]]).invert(), A);
             Q.decompose(x, q, one); J[i].position.copy(x); J[i].quaternion.copy(q);
         });
-        for (const o of shapes) { const D = o.morphTargetDictionary, F = o.morphTargetInfluences; F[D.sleek] = Math.max(S.sleek ?? 0, S.open ?? 0); if (D.open !== undefined) F[D.open] = S.open ?? 0; if (D.rouse !== undefined) F[D.rouse] = S.rouse ?? 0; }
+        for (const o of shapes) { const D = o.morphTargetDictionary, F = o.morphTargetInfluences; F[D.sleek] = Math.max(S.sleek ?? 0, N.spread ? N.spread[2] * slimBy(S.wings) : S.open ?? 0); if (D.laid !== undefined) F[D.laid] = S.laid ?? 0; if (D.open !== undefined) F[D.open] = S.open ?? 0; if (D.rouse !== undefined) F[D.rouse] = S.rouse ?? 0; }
         const air = host?.uniforms?.plumage?.air; if (air) air.value = S.open ?? 0;                      // (the sun comes through an open wing)
         group.updateMatrixWorld(true);
         return (last = S);
@@ -327,7 +331,7 @@ export function birdMotion(bones, seed, group, sp, opts = {}, record = null, ex 
     const say = (word) => { W.tell(now, word); return animal; };
     const animal = {
         look: (yaw, pitch = 0, roll = 0) => say({ look: yaw == null ? null : [yaw, pitch, roll] }), crest: (k) => say({ crest: k ?? undefined, ...(k == null ? { crest: null } : {}) }), tail: (o) => say({ tail: o }), bill: (k) => say({ bill: k }), lids: (k) => say({ lids: k }),
-        blink: () => say({ blink: 1 }), bob: (n = 1) => say({ bob: n }), beat: (n = 4) => say({ beat: n }), sun: (s = 6) => say({ sun: s }), call: (n = 1) => say({ call: n }), shake: () => say({ shake: 1 }), glide: (o = true) => say({ glide: o }), fly: (o) => say({ fly: o }), oneLeg: (s = 6, foot = 'R') => say({ oneLeg: s, foot }), hunch: (s = 6) => say({ hunch: s }), swim: (on = true) => say({ swim: on ? 1 : 0 }), wings: (o) => say({ wings: o }), pose: (S) => take({ wings: { L: SHUT, R: SHUT }, ...S }), state: () => last, record: N,
+        blink: () => say({ blink: 1 }), bob: (n = 1) => say({ bob: n }), beat: (n = 4) => say({ beat: n }), sun: (s = 6) => say({ sun: s }), call: (n = 1) => say({ call: n }), shake: () => say({ shake: 1 }), glide: (o = true) => say({ glide: o }), fly: (o) => say({ fly: o }), act: (w, o) => say({ act: w, ...o }), oneLeg: (s = 6, foot = 'R') => say({ oneLeg: s, foot }), hunch: (s = 6) => say({ hunch: s }), swim: (on = true) => say({ swim: on ? 1 : 0 }), wings: (o) => say({ wings: o }), pose: (S) => take({ wings: { L: SHUT, R: SHUT }, ...S }), state: () => last, record: N,
     };
     return { motion, controls: ctl, animal, legs: LEGS_OF, probe: () => (last ? ['L', 'R'].map((s, i) => ({ key: s, on: last.info.feet[i], x: last.legs[s].foot[0], y: last.legs[s].foot[1], z: last.legs[s].foot[2] })) : []), case: 'bird', record: N, root, walk: W, body, mount(api) { host = api; } };
 }

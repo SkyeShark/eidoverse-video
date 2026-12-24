@@ -86,7 +86,7 @@ function lampOn(U, n) {
 }
 
 export function wetCoatMaterial(src, U, opts = {}) {
-    const { texture, uv, vec2, vec3, float, mix, normalMap, smoothstep, positionViewDirection } = THREE;
+    const { texture, uv, vec2, vec3, vec4, float, mix, normalMap, smoothstep, positionViewDirection } = THREE;
     const T = THREE.TSL || THREE;
     if (src.map) src.map.colorSpace = THREE.SRGBColorSpace;
     for (const t of [src.normalMap, src.roughnessMap]) if (t) t.colorSpace = THREE.NoColorSpace;
@@ -107,16 +107,20 @@ export function wetCoatMaterial(src, U, opts = {}) {
     const N = src.roughnessMap?.image?.width || 1024, e = 1.0 / N, mm = src.userData?.pack_mm || 0.36;
     // (read a lock at a time, a level softer than the page: with every strand's own slope a soaked back glittered in a thousand fine scratches. In life it is dark, with few broad lights that run along whole locks)
     const SOFT = Math.max(0.0, Math.log2(0.36 / mm)), WIDE = Math.max(1, Math.round(0.42 / mm)), hAt = (dx, dy) => texture(src.roughnessMap, st.add(vec2(dx * e, dy * e).mul(WIDE))).bias(float(SOFT)).b.sub(0.25).div(0.75).clamp(0.0, 1.0);
-    const ridge = smoothstep(0.46, 0.84, hAt(0, 0)).toVar();                                               // 1 on a lock's back, 0 between two
+    const h0 = hAt(0, 0).toVar(), ridge = smoothstep(0.46, 0.84, h0).toVar(), edge = smoothstep(0.60, 0.88, h0).toVar();                       // ridge: 1 on a lock's back, 0 between two; edge: the narrow top of it, where the sky stands as one thin bright line
+    // (the slopes are read from a steeper height: a bundle with a sharp back and a broad dark gap beside it, not a round roll of wax)
+    const hP = (dx, dy) => hAt(dx, dy).pow(1.8), nA = hAt(1, 0.5).toVar(), nB = hAt(-1, -0.5).toVar(), nC = hAt(0.5, 1).toVar(), nD = hAt(-0.5, -1).toVar();
+    // the strands of a lock: light on their backs, dark in the fine grooves between them, on the whole neither brighter nor darker (as slopes they glittered; without them the locks were poured metal)
+    const strand = h0.sub(nA.add(nB).add(nC).add(nD).mul(0.25)).mul(4.8).clamp(-0.55, 0.55).mul(w).add(1.0).toVar();
     // (slopes over four such steps, two readings a side: light runs along a lock; over two it broke into rows of dots)
-    const k = float(1.55 / (6 * mm * WIDE)).mul(U.relief).mul(w).mul(lockV.sub(0.22).div(0.78).clamp(0.0, 1.0)).mul(film.mul(0.86).oneMinus());
-    const sx = hAt(1, 0.5).add(hAt(2, -0.5)).sub(hAt(-1, -0.5)).sub(hAt(-2, 0.5)).mul(k), sy = hAt(0.5, 1).add(hAt(-0.5, 2)).sub(hAt(-0.5, -1)).sub(hAt(0.5, -2)).mul(k);                 // (v runs down the page: the map's green runs up)
+    const k = float(2.32 / (6 * mm * WIDE)).mul(U.relief).mul(w).mul(lockV.sub(0.22).div(0.78).clamp(0.0, 1.0)).mul(film.mul(0.86).oneMinus());
+    const sx = nA.pow(1.8).add(hP(2, -0.5)).sub(nB.pow(1.8)).sub(hP(-2, 0.5)).mul(k), sy = nC.pow(1.8).add(hP(-0.5, 2)).sub(nD.pow(1.8)).sub(hP(0.5, -2)).mul(k);                 // (v runs down the page: the map's green runs up)
     const skinWet = w0.mul(hair.oneMinus()).mul(smoothstep(0.30, 0.92, U.wet).mul(0.72).add(0.28)), open = smoothstep(0.34, 0.86, pk.r);          // (open: inside the mouth and the nostrils no sky is mirrored)
     const hide = hair.oneMinus().mul(smoothstep(0.34, 0.46, pk.g)).toVar();                             // leather drinks the water: a broad dull sheen, never a mirror (as a mirror bill and hands were polished metal)
     // but for the first minute out of the water a film still stands on it: black, the sky in clear broken patches; once she has shaken herself (wet under .55) it is matt slate again
-    const black = hide.mul(smoothstep(0.55, 0.86, U.wet)).mul(air).mul(open).mul(smoothstep(0.52, 0.98, shineV).mul(0.25).add(0.75)).toVar();
+    const black = hide.mul(smoothstep(0.55, 0.86, U.wet)).mul(air).mul(open).mul(smoothstep(0.52, 0.98, shineV).mul(0.25).add(0.75)).mul(smoothstep(0.79, 0.74, pk.g)).toVar();          // (not on the lids, the roughest skin she has: there the sky ran round the eye as a white ring)
     const groove = smoothstep(0.66, 0.86, pk.g).mul(hair);                                                // (round the groove of eye and ear fur stands loose over damp skin: no varnish)
-    const flat = mix(float(1.0), mix(float(0.66), float(0.14), smoothstep(0.38, 0.95, lockV)), w)          // (short velvet keeps its fine hairs when it is wet, or a face near by is clay)
+    const flat = mix(float(1.0), mix(float(0.66), float(0.24), smoothstep(0.38, 0.95, lockV)), w)          // (short velvet keeps its fine hairs when it is wet, or a face near by is clay)
         .mul(mix(float(1.0), mix(float(0.42), float(0.92), hide), skinWet));          // water fills pores and creases where it stands, and lays the single hairs down
     // beads of water, one at most in a cell of 1.7 mm: round, clear, each with its own sky in it
     const cell = 1.7, dq = st.mul((N * mm) / cell), id = dq.floor(), rnd = (o) => THREE.mx_cell_noise_float(vec3(id, o));
@@ -129,9 +133,9 @@ export function wetCoatMaterial(src, U, opts = {}) {
     const nn = n.add(positionViewDirection.mul(float(NV_MIN).sub(n.dot(positionViewDirection)).max(0.0))).normalize();
     // wet hair is darker and richer, darkest in the gaps, where one looks between the locks
     // (the head's short velvet drinks less: wet it stays a rich brown, and the pale patch at the eye stays pale)
-    const deep = mix(mix(col0.mul(0.80), soaked(col0), 0.55), soaked(col0).mul(mix(float(0.10), float(0.80), smoothstep(0.16, 0.74, crest))), smoothstep(0.38, 0.95, lockV));
+    const deep = mix(mix(col0.mul(0.80), soaked(col0), 0.55), soaked(col0).mul(mix(float(0.055), float(1.50), smoothstep(0.26, 0.82, crest)).mul(strand)), smoothstep(0.38, 0.95, lockV));
     const below = hair.mul(wetV).mul(air.oneMinus()).mul(0.72);                                         // (under water no lock, no mirror, but the hair is soaked and dark all the same)
-    const col = mix(mix(col0, soaked(col0).mul(0.92), below), deep, w).mul(mix(vec3(1.0), mix(mix(mix(vec3(0.42, 0.40, 0.405), vec3(0.66, 0.64, 0.645), hide), vec3(0.27, 0.262, 0.275), black), vec3(0.78), smoothstep(0.10, 0.20, col0.dot(vec3(0.30, 0.55, 0.15)))), skinWet));          // (dark leather soaks, horn and the mouth's pale skin hardly)
+    const col = mix(mix(col0, soaked(col0).mul(0.92), below), deep, w).mul(mix(vec3(1.0), mix(mix(mix(vec3(0.42, 0.40, 0.405), vec3(0.66, 0.64, 0.645), hide), vec3(0.200, 0.172, 0.158), black), vec3(0.78), smoothstep(0.10, 0.20, col0.dot(vec3(0.30, 0.55, 0.15)))), skinWet));          // (dark leather soaks, horn and the mouth's pale skin hardly)
     const m = new THREE.MeshPhysicalNodeMaterial();
     m.colorNode = mix(col, col.mul(0.45), U.ultraviolet.mul(hair));
     m.normalNode = nn;
@@ -139,27 +143,34 @@ export function wetCoatMaterial(src, U, opts = {}) {
     const veil = U.silver.mul(air.oneMinus()).mul(hair).mul(smoothstep(0.35, 1.25, shineV).mul(0.75).add(0.25)).mul(smoothstep(0.90, 0.38, nn.dot(positionViewDirection))).mul(mix(float(0.30), float(1.0), smoothstep(0.35, 0.85, crest))).toVar();
     const dx = THREE.dFdx(nn), dy = THREE.dFdy(nn), rl = nt.length().min(1.0);
     const varN = rl.oneMinus().mul(0.7).add(dx.dot(dx).add(dy.dot(dy)).mul(0.3183).min(0.16));
-    const rough = mix(mix(pk.g, mix(float(0.78), float(0.37), ridge).add(groove.mul(0.20)).min(0.95), w), pk.g.mul(mix(mix(float(0.36), float(0.94), hide), float(0.62), black)), skinWet);
+    const rough = mix(mix(pk.g, mix(float(0.78), float(0.38), ridge).sub(edge.mul(0.10)).add(groove.mul(0.20)).min(0.95), w), pk.g.mul(mix(mix(float(0.36), float(0.94), hide), float(0.62), black)), skinWet);
     m.roughnessNode = mix(mix(rough.pow(4.0).add(varN).pow(0.25).min(1.0), float(0.36), veil.mul(0.9)), float(0.07), ball);
     m.metalnessNode = float(0.0);
+    // THE FILM ON SOAKED LEATHER IS TORN: it stands in islands as broad as a fingertip and swells and dips over grain and creases, so the sky lies in it in a few hard bright pieces, and all between them is black (a sixth of the bill is lit, half of that nearly white). As one even sheen the bill looked dry and grey; a closed sheet, just risen from the water, lies smoother. xyz: how it tilts, w: where it stands
+    const torn = THREE.Fn(() => {
+        const r = vec4(0.0).toVar();
+        THREE.If(black.greaterThan(0.01), () => { const q = THREE.positionGeometry, n = THREE.mx_noise_vec3(q.mul(vec3(150.0, 150.0, 105.0)).add(2.3)).toVar(), g = THREE.mx_noise_vec3(q.mul(430.0).add(6.1)).toVar(); r.assign(vec4(n.mul(0.42).add(g.mul(0.13)), smoothstep(-0.08, 0.34, n.z.add(g.z.mul(0.35))).pow(1.6))); });
+        return r;
+    })().toVar();
     // the sheet of water itself: a second, smooth mirror over hair and leather
-    m.clearcoatNode = film.mul(hair).add(skinWet.mul(air).mul(open).mul(thin.mul(0.60).oneMinus()).mul(hide.oneMinus().max(black.mul(mix(float(0.16), float(1.15), smoothstep(0.14, 0.62, nn.dot(positionViewDirection)))))).mul(0.62));          // (seen flat across it the leather's grain breaks the film: a whole mirror there made the bill cream white against a low sun)
-    m.clearcoatRoughnessNode = mix(mix(float(0.15), float(0.10), black), float(0.11), hair);          // (on leather the sky stands in clear broken patches)
+    m.clearcoatNode = film.mul(hair).add(skinWet.mul(air).mul(open).mul(thin.mul(0.60).oneMinus()).mul(hide.oneMinus().max(black.mul(mix(float(0.16), float(14.0), smoothstep(0.20, 0.64, nn.dot(positionViewDirection)))).mul(mix(torn.w, float(1.0), U.film.mul(0.75)).mul(0.93).add(0.07)))).mul(0.62));          // (seen flat across it the leather's grain breaks the film: a whole mirror there made the bill cream white against a low sun)
+    m.clearcoatRoughnessNode = mix(mix(float(0.15), float(0.12), black), float(0.11), hair);          // (on leather the sky stands in clear broken patches)
     // it is never still: slow waves run over it
     const P = THREE.positionWorld, wx = P.x.mul(74.0).add(P.z.mul(47.0).add(1.3).sin().mul(1.9)).sin(), wz = P.z.mul(81.0).add(P.x.mul(53.0).add(0.7).sin().mul(1.9)).sin(), wf = P.x.add(P.z).mul(190.0).add(P.x.sub(P.z).mul(120.0).sin().mul(1.5)).sin();
     const wave = vec3(wx.add(wf.mul(0.45)), wz.mul(0.4), wz.sub(wf.mul(0.45))).mul(hair).mul(0.055);
-    m.clearcoatNormalNode = mix(THREE.normalView, nn, mix(float(0.75), float(0.38), hair)).add(wave).normalize();          // (over fur the sheet is thin: the hair under it breaks every glare)
+    const nf = mix(THREE.normalView, nn, mix(mix(float(0.75), float(0.45), black), float(0.38), hair)).add(wave).add(torn.xyz.mul(black).mul(U.film.mul(0.75).oneMinus())).toVar();
+    m.clearcoatNormalNode = nf.add(positionViewDirection.mul(float(0.06).sub(nf.dot(positionViewDirection)).max(0.0))).normalize();          // (over fur the sheet is thin: the hair under it breaks every glare)
     m.aoNode = pk.r.mul(mix(float(1.0), crest.mul(0.45).add(0.55), w));
     const pile = hair.mul(w.oneMinus());
     m.sheenNode = col.max(0.0).sqrt().mul(vec3(0.97, 0.97, 1.0)).mul(U.sheen).mul(pile).mul(air);
     m.sheenRoughnessNode = float(0.45);
     // one mirror lobe: a dry pile catches its own light, a wet lock has a film of water, skin its own; under water next to nothing
-    const f = mix(float(1.0), float(PILE_SPEC), pile.mul(sunk.oneMinus())), F0 = mix(float(0.0036), mix(float(0.04), float(0.045).mul(shineV).mul(mix(float(0.22), float(1.0), ridge)).mul(groove.mul(0.7).oneMinus()), w).mul(mix(float(1.0), mix(float(0.35), float(0.85), hide), skinWet)).mul(mix(open, float(1.0), hair)), air).add(sunk.mul(0.55));
+    const f = mix(float(1.0), float(PILE_SPEC), pile.mul(sunk.oneMinus())), F0 = mix(float(0.0036), mix(float(0.04), float(0.045).mul(shineV).mul(mix(ridge.mul(1.2).add(edge.mul(4.6)).add(0.10).mul(strand), float(0.25), film)).mul(groove.mul(0.7).oneMinus()), w).mul(mix(float(1.0), mix(float(0.35), float(0.85), hide), skinWet)).mul(black.mul(0.72).oneMinus()).mul(mix(open, float(1.0), hair)), air).add(sunk.mul(0.55));
     m.setupSpecular = function () {
         T.ior.assign(float(1.5));
         T.specularColor.assign(vec3(f.mul(F0)).add(vec3(0.86, 0.90, 0.88).mul(veil).mul(0.62)));
         T.specularColorBlended.assign(T.specularColor);
-        T.specularF90.assign(f.mul(mix(float(0.10), float(1.0), air)).mul(mix(float(1.0), float(0.36), hide)).max(veil));          // (leather is too rough a skin to become a mirror at flat angles)
+        T.specularF90.assign(f.mul(mix(float(0.10), float(1.0), air)).mul(mix(float(1.0), float(0.36), hide)).mul(black.mul(0.6).oneMinus()).max(veil));          // (leather is too rough a skin to become a mirror at flat angles)
     };
     const glowUV = ultravioletGlow(col0).mul(hair).mul(U.ultraviolet).mul(pk.r.mul(0.85).add(0.15));
     m.emissiveNode = glowUV.mul(lampOn(U, nn)).mul(mix(float(1.0), crest.mul(0.6).add(0.4), w));

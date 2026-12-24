@@ -2118,18 +2118,34 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
 // a short step toward the heading (the controller turns as it locomotes; it has no turn-on-the-spot).
 export function vrmLocomotion(ctrl, o = {}) {
     let v = 0, w = 0, head = null, lastT = null;
+    let aim = null;                                                                         // the heading a setHeading() is on its way to
+    // SHE CANNOT WALK A SMALLER CIRCLE THAN PACE / TURNING RATE (0.43 m), and a goal inside it was gone round for ever: anything from 0.3 to 0.8 m to her side. Near such a goal she goes as slowly as the turn asks for (never under
+    // 0.36 m/s: below 0.3 the engine shows somebody who stands; a goal nearer than that is turned to faster), and never further in one picture than the goal is away: one in four was run past and came back for. The engine's own easing brings the pace back
+    let raised = null;                                                                      // [the turning rate as it was, as it is for this goal]
+    const reach = (dt, goal) => {
+        const cc = ctrl.charCtrl; if (raised) { if (cc.maxTurnRate === raised[1]) cc.maxTurnRate = raised[0]; raised = null; }
+        const to = goal && ctrl.waypoints?.[ctrl.waypointIndex], rate = cc?.maxTurnRate; if (!to || !(rate > 0) || !(cc._smoothFwdSpeed > 0)) return;
+        const p = ctrl.getPosition(), dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), side = 2 * Math.abs(Math.sin(Math.atan2(dx, dz) - ctrl.getHeading())), can = 0.8 * rate * d / Math.max(side, 1e-6), pace = Math.max(0.36, Math.min(can, dt > 0 ? d / dt : Infinity));
+        if (can < 0.36) { raised = [rate, Math.min(12, rate * 0.36 / Math.max(can, 1e-3))]; cc.maxTurnRate = raised[1]; }
+        if (pace < cc._smoothFwdSpeed) cc._smoothFwdSpeed = pace;
+    };
     const api = {
         now: 0,
         speed(x) { v = x; if (x > 0 && ctrl.setWalkSpeed) ctrl.setWalkSpeed(x); },
         turn(x) { w = x; },
         walkTo(x, z, oo = {}) {
             if (typeof oo === 'number') oo = { speed: oo };
-            if (oo.speed && ctrl.setWalkSpeed) ctrl.setWalkSpeed(oo.speed);
+            if (oo.speed && oo.run && ctrl.setRunSpeed) ctrl.setRunSpeed(oo.speed);         // { run: true, speed: 2.5 } ran at 3.55 m/s and made 2.5 the pace of the next WALK
+            else if (oo.speed && ctrl.setWalkSpeed) ctrl.setWalkSpeed(oo.speed);
             ctrl.arriveRadius = oo.radius ?? o.radius ?? 0.01;
-            v = 0; w = 0;
+            v = 0; w = 0; aim = null;
             ctrl.setWaypoints([{ x, z, action: oo.run ? 'run' : undefined }]);
         },
+        /** while speed() / turn() drive her: the heading they go on from. false: they do not */
+        steer(a) { if (v === 0 && w === 0) return false; head = a; return true; },
         setHeading(a) {
+            if (api.steer(a)) return;                                                       // she walks on, that way: under speed() the word was overruled in the same picture
+            aim = a;                                                                        // step(), below, keeps the short step ahead of her in that direction until she looks there
             const p = ctrl.getPosition();
             ctrl.arriveRadius = 0.05;
             ctrl.setWaypoints([{ x: p.x + 0.25 * Math.sin(a), z: p.z + 0.25 * Math.cos(a) }]);
@@ -2141,7 +2157,13 @@ export function vrmLocomotion(ctrl, o = {}) {
             const dt = lastT == null ? 0 : t - lastT;
             lastT = t;
             api.now = t;
-            if (v === 0 && w === 0) { head = null; return; }
+            if (v === 0 && w === 0) {
+                head = null;
+                // a quarter of a metre in the new direction was a goal inside her circle too: she walked round it and never looked that way
+                if (aim != null && ctrl.isBusy?.() !== false) { const off = Math.atan2(Math.sin(aim - ctrl.getHeading()), Math.cos(aim - ctrl.getHeading())), p = ctrl.getPosition(); if (Math.abs(off) < 0.03) { aim = null; ctrl.setWaypoints([]); } else ctrl.setWaypoints([{ x: p.x + 0.25 * Math.sin(aim), z: p.z + 0.25 * Math.cos(aim) }]); } else aim = null;
+                reach(dt, true); return;
+            }
+            aim = null; reach(dt, false);
             if (head == null) head = ctrl.getHeading();
             head += w * dt;
             const p = ctrl.getPosition();

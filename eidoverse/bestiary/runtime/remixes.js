@@ -126,7 +126,7 @@ export async function remix(opts, create) {
         recipe = over(recipe, recipe.variants[variant]);
     }
     recipe = over(recipe, asked);
-    const auto = call.auto !== false, said = { ...over(recipe.animal ?? {}, call), auto: false };
+    const auto = call.auto !== false, said = { ...over(recipe.animal ?? {}, call), auto: false, born: undefined };          // (his birth is laid round the finished remix, below)
     if (recipe.animal?.species) said.species = recipe.animal.species;
     // his walking table, changed for what he carries (a copy: the file's own stays as it is for everybody else)
     if (recipe.table && !said.quad && !said.sprawl) {
@@ -149,6 +149,7 @@ export async function remix(opts, create) {
     }
     c.remix = { name: name ?? null, variant: variant ?? null, recipe, life, cost: () => costOf(c.group) };
     if (opts.trueMotion !== false) trueMotionOf(c.group);          // (whatever skinned part came on after the animal was finished)
+    if (opts.born != null) { const inner = c.update; let t0 = opts.born === 'first' ? null : opts.born, made = false; c.age = (t) => Math.max(0, t - (t0 ??= t)); c.update = (t) => { if (made) inner(c.age(t)); else { made = true; inner(0); } }; }          // (his birth on the scene's clock, as in bestiary.js)
     if (auto) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(c.update);
     c.update(0);
     return c;

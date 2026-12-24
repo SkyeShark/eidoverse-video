@@ -54,11 +54,11 @@ export function makeWing(sh = SHAPE) {
             else { const t = (5 - i) / 5.2; Q.push([mix(E[0], sh.quillAtBody[0], t), mix(E[1], sh.quillAtBody[1], t)]); }
         }
         const round = (P, k) => { for (let j = 0; j < k; j++) P = P.map((p, i) => (i === 0 || i === P.length - 1 ? p : [0.25 * P[i - 1][0] + 0.5 * p[0] + 0.25 * P[i + 1][0], 0.25 * P[i - 1][1] + 0.5 * p[1] + 0.25 * P[i + 1][1]])); return P; };
-        Q = round(Q, 5);
+        Q = round(Q, sh.softQ ?? 5);                                                           // (softQ, softF: how often the corners at elbow and wrist are worn round, for the quills' roots and for the front edge: a long wing wants more)
         // the front edge: a taut web from the breast's side to the wrist, then along the hand
         const af = (A[1] + A[2]) / 2, Wf = go(W, af - 90, sh.frontOfWrist), Df = go(D, A[2] - 90, sh.frontOfFinger), Mf = go(go(W, A[2], sh.hand * 0.5), A[2] - 90, sh.frontOfWrist - 1), a = [mix(sh.frontAtBody[0], K.front[0], c), mix(sh.frontAtBody[1], K.front[1], c)], bow = sh.webBow ?? -3;
         let F = [a, ...sh.ribs.map((t) => { const b = bow * 4 * t * (1 - t), dx = Wf[0] - a[0], dz = Wf[1] - a[1], l = hyp(dx, dz) || 1; return [mix(a[0], Wf[0], t) - dz / l * b, mix(a[1], Wf[1], t) + dx / l * b]; }), Mf, Df];
-        F = round(F, 1);
+        F = round(F, sh.softF ?? 1);
         // each quill's way: the fan opens and closes evenly between the innermost, that keeps along the body, and the outermost, that goes with the hand
         const out = A[2] - sh.open[2], way = sh.way.map((w, i) => w + share[i] * out), lead = way[INNER];
         for (let i = 0; i < n; i++) {
@@ -99,7 +99,7 @@ export function makeWing(sh = SHAPE) {
     // a quill from its root: base, outer half, tip. i may lie between two quills
     function quill(S, B, i, o0, o1, o2) {
         const j = Math.min(n - 2, Math.floor(i)), f = i - j, q = [mix(st.Q[j][0], st.Q[j + 1][0], f), mix(st.Q[j][1], st.Q[j + 1][1], f)], L = mix(sh.length[j], sh.length[j + 1], f), w = mix(st.way[j], st.way[j + 1], f) * RAD, d = [cos(w), 0, -sin(w)];
-        const g = sm((st.f - 0.02) / 0.42), under = Math.max(0, i - 17) * sm((st.f + 0.01) / 0.24) * (1 - st.down), p0 = [q[0], -sh.closed.stack * Math.max(0, i - 4) * g - 0.55 * under - sh.closed.deep * st.down, q[1]], k1 = sh.knee * L, [P0, t0] = B(p0, [d, UP]), [P1, t1] = B(add(p0, d, k1), [d, UP]), [P2, t2] = B(add(p0, d, L), [d, UP]);
+        const g = sm((st.f - 0.02) / 0.42), under = Math.max(0, i - 17) * sm((st.f + 0.01) / 0.24) * (1 - st.down), p0 = [q[0], -sh.closed.stack * Math.max(0, i - 4) * g - 0.55 * under - sh.closed.deep * st.down - (sh.closed.tuck ? sh.closed.tuck * sm((i - 14.5) / 4) * sm((st.f - 0.48) / 0.24) * (1 - sm((st.f - 0.955) / 0.045)) : 0), q[1]], k1 = sh.knee * L, [P0, t0] = B(p0, [d, UP]), [P1, t1] = B(add(p0, d, k1), [d, UP]), [P2, t2] = B(add(p0, d, L), [d, UP]);
         const hand = i > INNER - 1 ? clamp((i - INNER + 1) / 10, 0, 1) : 0, tips = (S.tips ?? 0) * RAD, load = (S.load ?? 0) * RAD, x0 = unit(sub(P1, P0)), shut = (a, t) => (st.down > 0 ? unit([0, 1, 2].map((k) => mix(a[k], t[k], st.down))) : a), nn = shut(facing(B, add(p0, d, 0.55 * k1), d, x0), unit(add(t0[1], t1[1])));     // (closed, the quills lie as shingles, each in its own plane)
         const free = sm((i - INNER - 3.6) / 4.6), stiff = mix(1, 0.60, clamp(i - 26, 0, 1)), lift0 = tips * (0.02 + 0.02 * free) + load * 0.18 - 0.38 * RAD * under, shiver = (S.shiver ?? 0) * RAD * (0.34 + 0.66 * free) * (0.62 * Math.sin(6.28319 * (7.1 * (S.clock ?? 0) - 0.13 * i)) + 0.38 * Math.sin(6.28319 * (11.7 * (S.clock ?? 0) - 0.21 * i + 0.3))), lift1 = tips * (0.10 + 0.44 * free) * stiff + load * 0.8 + 0.55 * shiver,            // (what overlaps bends together, only the outer fingers bend alone, and those out where they are free; the outermost is short and stiff: bent like its neighbour it came up through it)
             side = unit(cross(x0, nn)), a0 = about(side, lift0, x0), u0 = about(side, lift0, nn);

@@ -1,7 +1,7 @@
 // roller.js: HOW AN ANIMAL MOVES THAT WALKS ON ITS HIND LEGS AND ROLLS INTO A BALL. A coat of stiff plates over a back of many joints: the flanks have joints of their own that answer to the bend of the back, so that the plates
 // fan round the ball's axis and never cut; breast and belly draw in. First worn by the ground pangolin; another one brings its own numbers (the glb's extras.bestiary.motion.roller) and the same joint names.
 //
-//   const c = await Bestiary.create({ species: 'ground_pangolin' });        (the animal follows)
+//   const c = await Bestiary.create({ species: 'ground_pangolin' });
 //   c.speed(0.22);                               // m/s of the living animal (he walks at 0.1 .. 0.35), on his hind legs, forepaws folded under the breast, now and then one touches the ground
 //   c.animal.look(30, -10, { in: .8 });           // degrees: + left, + down
 //   c.animal.sniff(1);   c.animal.dig(3);         // nose at the ground, 0 .. 1; scratches with both forepaws for so many seconds
