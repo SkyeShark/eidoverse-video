@@ -65,6 +65,7 @@ export async function wearPlating(api, opts = {}) {
         m.removeFromParent();
         const rec = gltf.userData?.bestiary?.rest;
         m.bind(rec?.length && opts.rest !== false ? restSkeleton(m, nb, inv, rec, gltf.userData?.bestiary?.unit) : new THREE.Skeleton(nb, inv), new THREE.Matrix4());
+        if (opts.path) m.material.userData.file ??= opts.path;      // (which file brought this page: cyborg_styles.js finds its mask by it)
         m.material = cyborgMaterial(m.material, U);
         m.castShadow = m.receiveShadow = true;
         m.frustumCulled = false;
@@ -83,8 +84,10 @@ export async function wearPlating(api, opts = {}) {
             if (l.glowI != null) U.cybGlowI.value = l.glowI;
         },
         level(l) { levels?.force(l); },
+        style: async (s) => (await import('./cyborg_styles.js')).styleCyborg({ group: holder }, s, { mask: opts.mask }),      // another look for the whole set (cyborg_styles.js)
         remove() { for (const m of meshes) m.removeFromParent(); },
     };
     out.look(opts.look);
+    if (opts.style != null) await out.style(opts.style);
     return out;
 }

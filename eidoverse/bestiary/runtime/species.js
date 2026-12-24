@@ -9,8 +9,8 @@
 // motion writes the glb, not this file.
 //
 // A NEW BASE IS A GLB, NOT A CODE EDIT:
-//   const hawk = await Bestiary.create({ path: 'work/bestiary/hawk/out/hawk_rig.glb' });       // the glb says it all, or
-//   Bestiary.register('hawk', { path: 'work/bestiary/hawk/out/hawk_rig.glb' });                // a name for create({ species })
+//   const hawk = await Bestiary.create({ path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb' });       // the glb says it all, or
+//   Bestiary.register('hawk', { path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb' });                // a name for create({ species })
 // its locomotion case from its manifest (motion.case, else the family and chains: radial -> 'radial'; arthropod on six legs ->
 // 'hexapod'; a sprawl body plan with the salamander's rows -> 'salamander'; hominid -> 'limbed' (the biped; the VRM path is B1's);
 // any other base standing on leg chains -> 'limbed' over its support slots), its materials from its materials' extras keys.
@@ -65,24 +65,114 @@ export const SPECIES = {
             neck_share: 0.5,
             adpress: { fore: [[0.65, -0.18, -1.0], [0.08, -0.50, -1.0], [0.10, -0.30, -1.0]],
                 hind: [[0.42, -0.10, -1.0], [0.10, -0.45, -1.0], [0.30, -0.25, -1.0]] } } },
-    // THE FURRED ARTHROPODS: each glb says what it is, its chains and its gait (extras.bestiary); the row says where it lies and
-    // which COAT it is born with (bestiary.js: opts.coat replaces it, opts.coat false leaves it bare)
+    // THE ANIMALS (work in progress: work/bestiary/animals_in_progress/README.md shows them and says what is still wrong with each): every glb says what it is, its chains and how it moves (extras.bestiary); the row says where it
+    // lies and which COAT it is born with (bestiary.js: opts.coat replaces it, opts.coat false leaves it bare), and where the pages of its other coats are (`fur`, `colours`)
+    // THE GREY WOLF: a light mesh drawn on the top of his underfur, his coat painted into the maps hair by hair, long locks as cards (create({ species: 'grey_wolf' }); the remix calls him 'wolf'). His coats: grey as
+    // his file has him, and by numbers rust, dark, black, white: create({ species: 'grey_wolf', fur: 'black' }), later c.fur({ coat: 'white' }) (runtime/wolf_coat.js)
+    grey_wolf: { path: 'work/bestiary/animals_in_progress/models/grey_wolf_WIP.glb', asset: 'grey_wolf',
+        coat: { path: 'work/bestiary/animals_in_progress/models/grey_wolf_fur_WIP.glb', asset: 'grey_wolf_coat', shadows: true },
+        fur: { path: 'work/bestiary/animals_in_progress/models/grey_wolf_coats/', kind: 'wolf' } },
+    // THE COYOTE of the desert Southwest: designed on the wolf's light mesh, joints and sockets (parts, gaits and the cyborg foreleg exchange with him), a body of his own; painted coat, hair cards over it, a mouth
+    // that opens; how he moves stands in his glb (motion.quad): c.speed(0.8) walks with his head low, 2.2 trots, 3.2 lopes, 6 gallops; c.animal.pose('howl' | 'sit' | 'sit_howl' | 'sniff' | 'low' | 'watch' | 'yawn')
+    coyote: { path: 'work/bestiary/animals_in_progress/models/coyote_WIP.glb', asset: 'coyote',
+        coat: { path: 'work/bestiary/animals_in_progress/models/coyote_fur_WIP.glb', asset: 'coyote_coat', shadows: true } },
+    // THE BROWN BEAR: a grown male in autumn weight; the volume of his fur lies in the mesh and in the maps, his coat is locks along outline, hump, belly, legs, cheeks and ears
+    brown_bear: { path: 'work/bestiary/animals_in_progress/models/brown_bear_WIP.glb', asset: 'brown_bear',
+        coat: { path: 'work/bestiary/animals_in_progress/models/brown_bear_fur_WIP.glb', asset: 'brown_bear_coat', shadows: true } },
+    // THE DESERT COTTONTAIL (Sylvilagus audubonii): painted agouti coat and hair cards, a mouth with a real inside, light through her ears; how she moves stands in her glb (motion.quad with `leap`: leap.js): c.speed(.19) feeds and hops
+    // step by step, .8 hops, 3 bounds; c.animal.pose('stand' | 'watch' | 'sit' | 'graze' | 'stretch' | 'rest' | 'up' | 'wash'), c.animal.wash(true), c.animal.look(40), c.animal.ears('back')
+    desert_cottontail: { path: 'work/bestiary/animals_in_progress/models/cottontail_rabbit_WIP.glb', asset: 'desert_cottontail',
+        coat: { path: 'work/bestiary/animals_in_progress/models/cottontail_rabbit_fur_WIP.glb', asset: 'desert_cottontail_coat', shadows: true } },
+    // THE BROWN RAT: walks, trots, gallops, climbs a step, sits up, washes, holds food in both hands; fur: 'wild' | 'black' | 'grey' | 'white' | 'hooded' (rat_coat.js)
+    brown_rat: { path: 'work/bestiary/animals_in_progress/models/brown_rat_WIP.glb', asset: 'brown_rat', fur: { program: 'rat', path: 'work/bestiary/animals_in_progress/models/brown_rat_places.png' },
+        coat: { path: 'work/bestiary/animals_in_progress/models/brown_rat_fur_WIP.glb', asset: 'brown_rat_coat', shadows: true } },
+    // THE LLAMA: painted wool in his maps, hanging locks as his coat, his colours by name (create({ species: 'llama', colours: 'cream' }): brown, cream, black, grey, patched, or a row of your own); how he moves
+    // stands in his glb (motion.quad): c.speed(1.1), c.animal.pose('graze'), c.animal.ears('back')
+    llama: { path: 'work/bestiary/animals_in_progress/models/llama_WIP.glb', asset: 'llama',
+        velvetEye: 1.4,                                                                                                       // (a light in his eyes: velvet_cuticle.js)
+        coat: { path: 'work/bestiary/animals_in_progress/models/llama_fur_WIP.glb', asset: 'llama_coat', shadows: true, look: { floor: 0.0 } },     // (floor: his locks lie on the ground when he does)
+        colours: { path: 'work/bestiary/animals_in_progress/models/llama_coats/' } },
+    // THE DESERT BIGHORN RAM: his short coat is painted into his maps, a few hair cards stand along his outline, on withers, breast, tail, ears and lids; his horns are a mesh of their own on horn_L / horn_R
+    desert_bighorn: { path: 'work/bestiary/animals_in_progress/models/desert_bighorn_WIP.glb', asset: 'desert_bighorn',
+        coat: { path: 'work/bestiary/animals_in_progress/models/desert_bighorn_fur_WIP.glb', asset: 'desert_bighorn_coat', shadows: true } },
+    // THE RED DEER STAG in October: tufts of short hair and a neck mane as his coat file, his antlers a mesh of their own (they are cast every spring: hide the node stag_antlers). create({ species: 'red_deer', fur: 'wet' }): his other coats, small pictures of tones over the same pages (runtime/tone_coat.js)
+    red_deer: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_WIP.glb', asset: 'red_deer', fur: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_coats/', kind: 'tones' },
+        coat: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_fur_WIP.glb', asset: 'red_deer_coat', shadows: true } },
+    // THE STAG'S FAMILY: a red deer hind in September and a calf of five weeks in his spots. The stag's joints, sockets and chains; short coat painted into their maps, tufts, tail and ears' hair as their coat files; how they walk,
+    // trot and graze stands in their own files (extras.bestiary.motion, played by quadruped.js)
+    red_deer_hind: { path: 'work/bestiary/animals_in_progress/models/red_deer_hind_WIP.glb', asset: 'red_deer_hind',
+        coat: { path: 'work/bestiary/animals_in_progress/models/red_deer_hind_fur_WIP.glb', asset: 'red_deer_hind_coat', shadows: true } },
+    red_deer_calf: { path: 'work/bestiary/animals_in_progress/models/red_deer_calf_WIP.glb', asset: 'red_deer_calf',
+        coat: { path: 'work/bestiary/animals_in_progress/models/red_deer_calf_fur_WIP.glb', asset: 'red_deer_calf_coat', shadows: true } },
+    // THE ELEPHANT: one glb with his four levels, his hair cards and his walk (extras.bestiary)
+    elephant: { path: 'work/bestiary/animals_in_progress/models/african_elephant_WIP.glb', asset: 'elephant' },
+    // THE ENTELODONT (Daeodon shoshonensis), extinct for 18 million years, 1.8 m at the hump, a skull of 89 cm with every tooth; its skin, bristles, mane, colour, ears and lips nobody knows: they are a guess. Long legs with two hoofs each,
+    // jaws that open by forty degrees: create({ species: 'entelodont', colours: 'dusk' | 'ochre' | 'night', eyes: { pupil: 1 } }); stances stand, watch, threat (with c.animal.snarl(1)), root, sniff, lie; it walks, trots and runs, heavy and rolling
+    entelodont: { path: 'work/bestiary/animals_in_progress/models/entelodont_WIP.glb', asset: 'entelodont' },
+    // THE PLATYPUS: her fur painted into the maps hair by hair, locks as cards over it, and one number that wets her: create({ species: 'platypus', wet: 0 .. 1, ultraviolet: 0 .. 1 })
+    platypus: { path: 'work/bestiary/animals_in_progress/models/platypus_WIP.glb', asset: 'platypus',
+        coat: { path: 'work/bestiary/animals_in_progress/models/platypus_fur_WIP.glb', asset: 'platypus_coat', shadows: true } },
+    // THE DESERT TORTOISE: horn and hide by numbers (create({ species: 'desert_tortoise', dust: 0..2, tone: -1..1, wear: 0..1, wet: 0..1 })); how he moves stands in his glb (motion.shelled): c.speed(0.06),
+    // c.animal.hide(), c.animal.come(), c.animal.look(30, -10), c.animal.bite()
+    desert_tortoise: { path: 'work/bestiary/animals_in_progress/models/desert_tortoise_WIP.glb', asset: 'desert_tortoise' },
+    // THE KOMODO DRAGON, grown, 2.5 m: four levels, a mouth that opens on teeth and a forked tongue, lids. How he moves stands in his glb (motion.sprawl): c.speed(.3), c.animal.pose('bask'), c.animal.bite()
+    komodo_dragon: { path: 'work/bestiary/animals_in_progress/models/komodo_dragon_WIP.glb', asset: 'komodo_dragon' },
+    // THE ARIZONA ALLIGATOR LIZARD, five times life size in the file (life_scale 0.2); create({ gloss, dust, shed }): lizard_skin.js
+    alligator_lizard: { path: 'work/bestiary/animals_in_progress/models/alligator_lizard_WIP.glb', asset: 'alligator_lizard' },
+    // THE RED-TAILED HAWK: his glb says what he is, his chains, his poses and how he flies (extras.bestiary; api.flight, api.takePose('perch' | 'soar')); he is born sitting, at life size
+    red_tailed_hawk: { path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb', asset: 'red_tailed_hawk', motion: 'perched' },
+    // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
+    tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
+    // THE MEXICAN REDKNEE TARANTULA, a grown female, her bristles as her coat file
     tarantula: { path: 'work/bestiary/tarantula/mexican_redknee_rig.glb', asset: 'tarantula',
         coat: { path: 'work/bestiary/tarantula/coat_mexican_redknee.glb', asset: 'tarantula_coat', shadows: true } },
+    // THE GIANT DESERT HAIRY SCORPION, 130 mm at life size: create({ species: 'scorpion', ultraviolet: 0 .. 1 }); her glb says the rest
+    scorpion: { path: 'work/bestiary/animals_in_progress/models/desert_hairy_scorpion_WIP.glb', asset: 'scorpion' },
+    // the bold jumping spider (Phidippus audax, a grown female, 13 mm): scales, metal jaws, eyes that look about (runtime/jumper_skin.js); two draws, four levels; what she does: runtime/jumper_life.js, c.life.programme([...]), c.jump(x, z), c.look(x, z)
+    jumping_spider: { path: 'work/bestiary/animals_in_progress/models/jumping_spider_WIP.glb', asset: 'jumping_spider' },
+    // THE TARANTULA HAWK, a grown female: body, wings, spines and hairs in one glb, 3 draws; her numbers: opts.feeler (a colour: feelers of another colour than black), opts.wingGroundTo + wingGroundAmt
+    // (the black-winged form: 0x0b0d16, 1), opts.pileShine, pileShift, life: false (no wing flicks, no beating feelers)
+    tarantula_hawk: { path: 'work/bestiary/animals_in_progress/models/tarantula_hawk_WIP.glb', asset: 'tarantula_hawk' },
     honey_bee: { path: 'work/bestiary/bee/honey_bee_rig.glb', asset: 'honey_bee',
         coat: { path: 'work/bestiary/bee/coat_honey_bee_pile.glb', asset: 'honey_bee_coat', shadows: true } },
     monarch: { path: 'work/bestiary/animals_in_progress/models/monarch_WIP.glb', asset: 'monarch',
         coat: { path: 'work/bestiary/animals_in_progress/models/monarch_fur_WIP.glb', asset: 'monarch_coat', shadows: true } },
     luna: { path: 'work/bestiary/animals_in_progress/models/luna_moth_WIP.glb', asset: 'luna',
         coat: { path: 'work/bestiary/animals_in_progress/models/luna_moth_fur_WIP.glb', asset: 'luna_coat', shadows: true } },
-    // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
-    tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
+    // THE YUCCA MOTH, 10 mm long: her hair is in her own mesh (no coat file); her record says how she flies and how she works on a flower (runtime/flower_life.js)
+    yucca_moth: { path: 'work/bestiary/animals_in_progress/models/yucca_moth_WIP.glb', asset: 'yucca_moth', motion: 'winged' },
+    // the eastern firefly (Photinus pyralis, a male, 12 mm): shell with a light inside (runtime/firefly_lantern.js), hairs, clear hind wings: three draws, four levels; what he does: runtime/firefly_life.js; a meadow of two hundred: runtime/firefly_meadow.js
+    firefly: { path: 'work/bestiary/animals_in_progress/models/firefly_WIP.glb', asset: 'firefly' },
+    // the water strider (a wingless Aquarius remigis, 14 mm): velvet and hairs in one file, two draws, four levels; it lives on runtime/water_skin.js by runtime/strider_life.js: create({ species: 'water_strider', pond: waterSkin(...) })
+    water_strider: { path: 'work/bestiary/animals_in_progress/models/water_strider_WIP.glb', asset: 'water_strider' },
+    // the earthworm (Lumbricus terrestris, a grown nightcrawler, 145 mm at rest): 150 rings, wet skin light goes through (runtime/ringed_skin.js); one draw, four levels; how he crawls: runtime/crawl.js, c.life.programme([...]); crumbs of soil on him: runtime/crumbs.js
+    earthworm: { path: 'work/bestiary/animals_in_progress/models/earthworm_WIP.glb', asset: 'earthworm' },
     // (A1) the human's glb (H4d, the canonical base) for the runtime's non-VRM path (the limbed biped case; B1 builds the VRM path)
     human: { path: 'work/bestiary/human/h4d/build/glb/human_F.glb', asset: 'human_F',
         variants: { M: { path: 'work/bestiary/human/h4d/build/glb/human_M.glb', asset: 'human_M' } } },
 };
 // the remix's base name for it (remix/recipe.py SPECIES['beetle']: remix.js create() builds block.base)
 SPECIES.beetle = SPECIES.stag_beetle;
+SPECIES.wolf = SPECIES.grey_wolf;
+
+// STILL BEING MADE, not public yet: create({ species }) says so instead of "unknown species"
+export const NOT_YET = {
+    cat: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb',
+    horse: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/horse_WIP.glb',
+    domestic_pig: '',
+    ground_pangolin: '',
+    greater_roadrunner: '',
+    western_gull: '',
+    chicken_hen: '',
+    chicken_rooster: '',
+    chicken_chick: '',
+    harvester_ant: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/harvester_ant_WIP.glb',
+    big_headed_soldier: '',
+    carpenter_ant: '',
+    leafcutter_ant: '',
+    harvester_queen: '',
+    strobilisk: '',
+};
 
 // a new base by name (its glb's path or ASSETS key; the rest comes from the glb)
 export function registerSpecies(name, row) {

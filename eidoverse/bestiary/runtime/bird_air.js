@@ -1,0 +1,110 @@
+// bird_air.js: A WALKING BIRD TAKES TO THE AIR, by the same table as his walk (motion.walk.air): he crouches, leaps, beats, glides, hangs in the wind, brakes, reaches for the ground and stands again. bird_walk.js calls it; the body behind it is bird_body.js, the wings' strokes are wing_law.js's.
+// His way is ONE smooth curve in time through a few timed places of his hips. Everything else follows from the forces along it: he looks into the air that meets him, banks as the turn asks, lifts his nose when he flies slowly, beats when the way asks for thrust, glides when it does not.
+//
+//   { fly: { way: [[0.9, x, y, z], [2.0, x, y, z], ..], wind: [x, y, z], land: true } }       seconds from the word on; metres in the bird's own world (x his left, y the hips' height over the ground, z ahead); wind: how the air moves, m/s (a wind that rises a little lets him hang without a beat);
+//                                                                                      land: the last place is where he stands afterwards (its y is not read)
+// A pure function of time once the word is said. Millimetres of the living bird inside.
+import { maths } from './bird_body.js';
+import { HELD, beatState } from './wing_law.js';
+const { mix, clamp, sm, RAD, add, scale, dot, cross, unit, len, turned, way: turnBy } = maths, G = 9.81, HZ = 120;
+const SHUT = { fold: 1, up: 0, fore: 0, nose: 0, hand: 0, tips: 0, open: 1 };
+const LEAST = { mass: 1, area: 0.2, beat: 3.1, launch: 3.9, slowest: 7.2, cruise: 10.5, fore: 196, up: 26, legs: [20, -34, -118], reach: [24, -148, 34], tail: [0.06, 0.32, 0.85], crouch: 0.30, ratio: 11, dip: 36, leap: [110, 120], most: 34 };
+const turnTo = (a, b) => { let d = (b - a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
+const hash = (k, s) => { const x = Math.sin(k * 127.1 + s * 311.7 + 74.7) * 43758.5453; return x - Math.floor(x); }, wander = (t, f, s) => { const x = t * f, i = Math.floor(x); return mix(hash(i, s) * 2 - 1, hash(i + 1, s) * 2 - 1, sm(x - i)); };
+const between = (a, b, k) => { const o = {}; for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) if (typeof (a[n] ?? b[n]) === 'number') o[n] = mix(a[n] ?? 0, b[n] ?? 0, k); return o; };
+
+// a cubic line through timed places, at rest at both ends: t -> place, speed, acceleration
+function curve(P) {
+    const n = P.length, h = [], M = [0, 1, 2].map(() => new Float64Array(n));
+    for (let i = 0; i < n - 1; i++) h.push(P[i + 1][0] - P[i][0]);
+    for (let q = 0; q < 3; q++) {
+        const y = P.map((p) => p[q + 1]), a = new Float64Array(n), b = new Float64Array(n), c = new Float64Array(n), d = new Float64Array(n);
+        b[0] = 2 * h[0]; c[0] = h[0]; d[0] = 6 * (y[1] - y[0]) / h[0];
+        for (let i = 1; i < n - 1; i++) { a[i] = h[i - 1]; b[i] = 2 * (h[i - 1] + h[i]); c[i] = h[i]; d[i] = 6 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1]); }
+        a[n - 1] = h[n - 2]; b[n - 1] = 2 * h[n - 2]; d[n - 1] = -6 * (y[n - 1] - y[n - 2]) / h[n - 2];
+        for (let i = 1; i < n; i++) { const w = a[i] / b[i - 1]; b[i] -= w * c[i - 1]; d[i] -= w * d[i - 1]; }
+        M[q][n - 1] = d[n - 1] / b[n - 1]; for (let i = n - 2; i >= 0; i--) M[q][i] = (d[i] - c[i] * M[q][i + 1]) / b[i];
+    }
+    return (t) => {
+        t = clamp(t, P[0][0], P[n - 1][0]); let i = 0; while (i < n - 2 && t > P[i + 1][0]) i++;
+        const H = h[i], A = (P[i + 1][0] - t) / H, B = 1 - A, p = [], v = [], a = [];
+        for (let q = 0; q < 3; q++) { const y0 = P[i][q + 1], y1 = P[i + 1][q + 1], m0 = M[q][i], m1 = M[q][i + 1]; p.push(A * y0 + B * y1 + ((A ** 3 - A) * m0 + (B ** 3 - B) * m1) * H * H / 6); v.push((y1 - y0) / H + (-(3 * A * A - 1) * m0 + (3 * B * B - 1) * m1) * H / 6); a.push(A * m0 + B * m1); }
+        return { p, v, a };
+    };
+}
+const smooth = (X, w) => { const r = Math.max(1, Math.round(w * HZ)); for (let k = 0; k < 2; k++) { const S = new Float64Array(X.length + 1); for (let i = 0; i < X.length; i++) S[i + 1] = S[i] + X[i]; for (let i = 0; i < X.length; i++) { const a = Math.max(0, i - r), b = Math.min(X.length, i + r + 1); X[i] = (S[b] - S[a]) / (b - a); } } return X; };
+
+export function makeAir(N, { body, seed = 1 }) {
+    const K = { ...LEAST, ...(N.air || {}) }, acts = [], H = N.stand.hip, foot0 = N.stand.foot, sole = body.legs.L.F[1] / body.mm;
+    // the way worked out once: heading, bank, nose, how hard he beats, how slowly he flies, the beat's own clock
+    function make(q, from) {
+        const S = q.fly, c = K.crouch, dir = from.th, f = [Math.sin(dir), Math.cos(dir)], W = S.wind || [0, 0, 0], x0 = from.x / 1000, z0 = from.z / 1000, h = H / 1000, L0 = S.way[S.way.length - 1], T1 = L0[0];
+        const P = [[0, x0, h, z0], [c * 0.62, x0 + f[0] * 0.012, h - K.dip / 1000, z0 + f[1] * 0.012], [c + 0.10, x0 + f[0] * K.leap[0] / 1000, h + K.leap[1] / 1000, z0 + f[1] * K.leap[0] / 1000], ...S.way.slice(0, S.land ? -1 : undefined)];
+        let to = null;
+        if (S.land) {
+            const b = P[P.length - 1], d = unit([L0[1] - b[1], 0, L0[3] - b[3]]), up = -(W[0] * d[0] + W[2] * d[2]), th = S.heading ?? (Math.hypot(W[0], W[2]) > 2 ? Math.atan2(-W[0], -W[2]) : Math.atan2(d[0], d[2])), g = Math.max(0.35, 1.5 - 0.16 * Math.max(0, up));
+            P.push([T1 - 0.34, L0[1] - d[0] * 0.40 * g, h + 0.215, L0[3] - d[2] * 0.40 * g], [T1 - 0.10, L0[1] - d[0] * 0.055 * g, h + 0.030, L0[3] - d[2] * 0.055 * g], [T1 + 0.12, L0[1], h - 0.020, L0[3]], [T1 + 0.55, L0[1], h, L0[3]], [T1 + 1.02, L0[1], h, L0[3]]);
+            to = { x: L0[1] * 1000, z: L0[3] * 1000, th };
+        } else P.push([T1 + 0.9, L0[1], L0[2], L0[3]]);
+        const C = curve(P), end = P[P.length - 1][0], n = Math.ceil(end * HZ) + 2, A = {}; for (const k of ['yaw', 'pitch', 'roll', 'size', 'slow', 'cl', 'climb']) A[k] = new Float64Array(n);
+        let yaw = dir / RAD;
+        for (let i = 0; i < n; i++) {
+            const t = i / HZ, { v, a } = C(t), u = [v[0] - W[0], v[1] - W[1], v[2] - W[2]], s = Math.max(len(u), 0.6), e = unit(add(u, [f[0] * 0.02, 0, f[1] * 0.02])), F = [a[0], a[1] + G, a[2]], along = dot(F, e), Lf = add(F, e, -along), left = unit(cross([0, 1, 0], e)), upv = cross(e, left), n_ = len(Lf) / G;
+            const cl = n_ * (K.cruise / s) ** 2, goal = Math.atan2(u[0], u[2]) / RAD, ground = to && t > T1 - 0.3 ? to.th / RAD : dir / RAD, w = sm((Math.hypot(u[0], u[2]) - 0.8) / 2.6);
+            yaw += turnTo(yaw, yaw + turnTo(yaw, ground + turnTo(ground, goal) * w));
+            A.yaw[i] = yaw; A.cl[i] = Math.min(cl, 6); A.climb[i] = Math.asin(clamp(u[1] / s, -1, 1)) / RAD * w;
+            A.roll[i] = clamp(-Math.atan2(dot(Lf, left), dot(Lf, upv)) / RAD, -62, 62) * w;
+            A.pitch[i] = clamp(A.climb[i] * 0.85 - 2 + 6.5 * Math.min(cl, 5), -28, K.most + 8);
+            const drag = G / K.ratio * (0.55 * (s / K.cruise) ** 2 + 0.45 * Math.min(6, n_ * n_ * (K.cruise / s) ** 2)); A.size[i] = clamp(((along + drag) / G + 0.05 * Math.max(0, cl - 1.6) - 0.025) / 0.20, 0, 1);
+            A.slow[i] = 1 - sm((s - 0.55 * K.cruise) / (0.38 * K.cruise));
+        }
+        smooth(A.yaw, 0.09); smooth(A.roll, 0.11); smooth(A.pitch, 0.08); smooth(A.climb, 0.09); smooth(A.cl, 0.1); smooth(A.slow, 0.12); smooth(A.size, 0.17);
+        for (let i = 0; i < n; i++) A.size[i] = sm(A.size[i]);
+        const ph = new Float64Array(n); for (let i = 1; i < n; i++) ph[i] = ph[i - 1] + mix(K.beat, K.launch, A.slow[i]) * mix(0.80, 1, A.size[i]) / HZ;
+        const p0 = ph[Math.min(n - 1, Math.round((c - 0.02) * HZ))]; for (let i = 0; i < n; i++) ph[i] -= p0;                     // (wings at the top as his feet push off)
+        return { t: q.t, C, A, ph, end, T1, c, to, from, W, n, land: !!S.land };
+    }
+    // the word is known; the place he leaves from is asked of the walker when first needed
+    const act = (t, from) => { let x = null; for (const a of acts) if (a.t <= t) x = a; if (!x) return null; x.made ??= make(x.q, from(x.t)); return x; };
+    return {
+        acts, add: (q) => { acts.push({ t: q.t, q, made: null }); acts.sort((a, b) => a.t - b.t); }, clear: () => { for (const a of acts) a.made = null; },
+        cut(t) { for (let i = acts.length - 1; i >= 0; i--) if (acts[i].t >= t) acts.splice(i, 1); },
+        // the walker's path is set down where he lands (or stays under him while he is up): asked for every step of the path
+        move(t0, t1, from) { const x = act(t1, from); if (!x) return null; const m = x.made, t = m.t + m.T1 - 0.04; return m.to && t0 < t && t <= t1 ? m.to : null; },
+        flying(t, from) { const x = act(t, from); return !!x && t < x.t + x.made.end; },
+        // over(t, S): S the walker's state on the ground; what he does in the air laid over it
+        over(t, S, from, words = {}) {
+            const x = act(t, from); if (!x) return S;
+            const m = x.made, u = t - x.t; if (u > m.end) { if (m.land) return S; }
+            const y = clamp(u, 0, m.end) * HZ, i = Math.min(m.n - 2, Math.floor(y)), fr = y - i, at = (X) => mix(X[i], X[i + 1], fr), { A, c, T1 } = m, { p } = m.C(u);
+            const air = sm(u / (c * 0.95)) * (m.land ? 1 - sm((u - T1 - 0.08) / 0.50) : 1), up_ = sm((u - c - 0.02) / 0.10) * (m.land ? 1 - sm((u - T1 + 0.10) / 0.10) : 1);
+            const brake = m.land ? sm((u - (T1 - 0.62)) / 0.34) * (1 - sm((u - T1 - 0.02) / 0.2)) : 0, slow = at(A.slow), cl = at(A.cl), gust = 1 - at(A.size), n = (k, f = 0.9) => wander(t, f, seed + k);
+            const yaw = at(A.yaw) + 0.9 * n(1, 0.7) * gust * up_, roll = at(A.roll) + 1.6 * n(2, 0.8) * gust * up_, pitch = mix(at(A.pitch) + 0.8 * n(3, 0.6) * gust * up_, 30, brake * 0.85), hip = [p[0] * 1000, p[1] * 1000, p[2] * 1000], T = turned(yaw, pitch, roll), put = (q) => add(hip, turnBy(T, q));
+            // ---- the wings: they open as he crouches, are at the top when he leaps; held between glide, soar and brake; small turns of wrist and hand, each wing by itself
+            const phase = Math.max(0, at(m.ph)), size = Math.max(at(A.size), u < c + 0.5 ? 1 - sm((u - c - 0.3) / 0.2) : 0, 0.92 * brake), held = between(between({ ...HELD.glide, ...(K.glide || {}) }, { ...HELD.soar, ...(K.soar || {}) }, sm((cl - 0.75) / 0.7)), HELD.brake, brake);
+            const open = sm((u - (c - 0.23)) / 0.17) * (m.land ? 1 - sm((u - T1 - 0.16) / 0.82) : 1), wing = (sd) => {
+                const w = beatState(phase, { slow: Math.max(slow, brake), size, held }), g = gust * up_, a = sd * clamp((at(A.roll) - mix(A.roll[Math.max(0, i - 8)], A.roll[Math.max(0, i - 7)], fr)) * 1.2, -7, 7);
+                w.hand += g * 3.0 * n(11 + sd, 1.3); w.fold += g * 0.05 * (n(21 + sd, 0.9) + 0.3); w.nose += g * 1.6 * n(31 + sd, 1.6) + a * 0.5; w.up += g * 1.8 * n(41 + sd, 0.8) - a * 0.6; w.tips += g * 2.5 * n(51 + sd, 2.1); w.sweep = (w.sweep ?? 0) + g * 3.5 * n(61 + sd, 0.8);
+                return open < 1 ? between(SHUT, w, open) : w;
+            };
+            const wings = { L: wing(1), R: wing(-1) };
+            // ---- the legs: they push off, are laid back under the tail, swing ahead before the ground
+            const tuck = sm((u - c - 0.08) / 0.32), reach = m.land ? sm((u - (T1 - 0.52)) / 0.36) : 0, touch = m.land ? sm((u - (T1 - 0.13)) / 0.11) : 0, legs = {};
+            for (const [s, sd, k] of [['L', 1, 0], ['R', -1, 1]]) {
+                const g0 = u < T1 - 0.5 || !m.to ? S.legs[s].foot : null, G_ = m.to && u >= T1 - 0.5 ? [m.to.x + sd * foot0[0] * Math.cos(m.to.th) + foot0[1] * Math.sin(m.to.th), sole, m.to.z - sd * foot0[0] * Math.sin(m.to.th) + foot0[1] * Math.cos(m.to.th)] : g0;
+                const back = put([sd * K.legs[0], K.legs[1], K.legs[2]]), fwd = put([sd * K.reach[0], K.reach[1], K.reach[2]]), free = back.map((v, j) => mix(v, fwd[j], reach)), off = u < T1 - 0.5 || !m.to ? tuck : 1 - touch, F = G_.map((v, j) => mix(v, free[j], off));
+                const left_ = clamp((hip[1] - (u < c + 0.2 ? G_[1] : 0) - H * 1.02) / 60, 0, 1);
+                legs[s] = { foot: F, yaw: mix(S.legs[s].yaw ?? yaw, yaw, off), toes: mix(u < c + 0.2 ? 58 * sm((u - c * 0.8) / (c * 0.35)) * (1 - tuck) : 0, (K.toes ?? 0) * (1 - reach), tuck) - 16 * reach * (1 - touch), curl: (K.curl ?? 0.62) * off * (1 - reach) + 0.14 * reach * (1 - touch), palm: off * (1 - 0.72 * reach), femur: mix(S.legs[s].femur ?? 0, mix(-30, 14, reach), off), rear: 0.35, lay: 0 };
+            }
+            // ---- the head goes its own even way, level, looking where he goes
+            const nose = pitch * 0.45, eye = add(hip, turnBy(turned(yaw, nose, roll * 0.35), [0, K.up + 6 * brake, K.fore])), look = words.look || [0, 0, 0], E = S.head.at.map((v, j) => mix(v, eye[j], air));
+            const head = { at: E, yaw: S.head.yaw + turnTo(S.head.yaw, yaw + (look[0] || 0)) * air, pitch: mix(S.head.pitch, clamp(at(A.climb) * 0.25, -12, 8) - 3 + (look[1] || 0) + 2 * brake, air), roll: mix(S.head.roll, roll * 0.22 + (look[2] || 0), air) };
+            const fan = mix(mix(K.tail[0], K.tail[1], Math.max(slow, clamp(Math.abs(roll) / 40, 0, 1) * 0.7)), K.tail[2], brake), t_ = N.fanShut ?? 9, t2 = N.fanOpen ?? 60;
+            return {
+                ...S, at: S.at.map((v, j) => mix(v, hip[j], up_ > 0 || (u > c * 0.2 && u < m.end - 0.02) ? 1 : 0)), yaw: S.yaw + turnTo(S.yaw, yaw) * air, pitch: mix(S.pitch, pitch, air), roll: mix(S.roll, roll, air), head, legs, wings, sleek: Math.max(S.sleek ?? 0, air), rouse: 0, open: sm((0.95 - wings.L.fold) / 0.42),
+                tail: { fan: mix(S.tail.fan, mix(t_, t2, fan), air), cup: mix(S.tail.cup ?? 0, K.cup ?? 0, air), down: mix(S.tail.down, (K.tailDown ?? 3) + 7 * slow + 16 * brake + (size > 0.3 ? 2.5 * Math.sin(2 * Math.PI * (phase - 0.2)) : 0), air), yaw: mix(S.tail.yaw, 0, air), roll: mix(S.tail.roll ?? 0, -0.25 * roll, air) },
+                info: { ...S.info, feet: [0, 1].map(() => !(up_ > 0.02 || (u > c + 0.02 && u < T1 - 0.05))), fly: air, size, slow, v: S.info.v, hop: hip[1] - H, x: hip[0], z: hip[2], cl },
+            };
+        },
+    };
+}

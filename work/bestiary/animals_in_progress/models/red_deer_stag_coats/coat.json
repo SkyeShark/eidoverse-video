@@ -1,0 +1,30 @@
+{
+ "kind": "tones",
+ "range": 3.0,
+ "own": "warm",
+ "pages": [
+  {
+   "page": "body",
+   "material": "stag_body"
+  },
+  {
+   "page": "head",
+   "material": "stag_head"
+  }
+ ],
+ "coats": {
+  "warm": {},
+  "wet": {
+   "contrast": 1.3
+  },
+  "summer": {
+   "contrast": 0.86
+  },
+  "sand": {
+   "contrast": 0.94
+  },
+  "dark": {
+   "contrast": 1.2
+  }
+ }
+}

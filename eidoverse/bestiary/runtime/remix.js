@@ -1001,6 +1001,7 @@ export async function apply(api, block, opts = {}) {
         // .md's rule: never a second film over the one the builder carries)
         if (s.def?.extras?.wing?.kind) continue;         // a wing keeps the material bestiary.js built (insect_wing.js)
         if (kind === 'velvet') continue;                 // a painted coat keeps the material bestiary.js built (velvet_cuticle.js)
+        if (kind === 'hide' || kind === 'hair_cards') continue;     // so do a creased hide (thick_hide.js) and hair cards in an animal's own mesh
         if (kind === 'cuticle' || kind === 'compound_eye' || kind === 'membrane') { beetleKinds++; continue; }
         const old = o.material;
         let Zel = R.partElement;

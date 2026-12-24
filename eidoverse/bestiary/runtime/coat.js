@@ -1,6 +1,4 @@
-// coat.js: Claude's Creatures' COAT at runtime, fur and hair as a generator part on ANY base (Skye 10-28: "fur and hair
-// should be its own sort of part of the generator like the crystal growths, so we could do things like have a furry
-// octopus"), real time first ("make sure to optimize everything for real time when you work with hair and fur"). The
+// coat.js: Claude's Creatures' COAT at runtime: fur and hair as cards on any base (an octopus, a bee, a wolf), light enough for real time. The
 // forge's groom (forge/groom/; HAIR_STUDY §9: one groom, many emitters) emits CARDS in the coat ABI
 // (work/bestiary/coat/g_runtime/ABI_RUNTIME.md: WOLF_PLAN §5.4's, one primitive per base skin material) and a COAT
 // PACK on the base's texels. This file draws them over a Bestiary creature, riding its skeleton:
@@ -121,7 +119,7 @@ export const COAT_LOOK = {
                                                 // flagged in _rootdata.w (+512, b6_build.py) lie flat on the skin, where a
                                                 // fibre's lobe drew white blotches at the brows' medial ends
     ttBundle: 2.5,                              // (g5) the TT lobe's absorption path in strands: a card is a bundle (1 = one
-                                                // strand's, Unreal's: back light reads near neutral on a dark coat). At Skye's
+                                                // strand's: back light reads near neutral on a dark coat). In a
                                                 // sand frame the rim light's streaks 0.31 -> 0.37 saturation, warm; 4 no further
                                                 // (the rest there is that light's R lobe); the back-lit station unchanged to the eye
     wrap: 0.40, wrapMix: 0.18,                  // SPECIMEN's energy-normalised wrap about the root normal
@@ -214,7 +212,7 @@ export const COAT_LOOK = {
                                                 // aoTakeFar above were all tuned under the harness's N8AO at 0.3 m, which
                                                 // darkens a whole 0.4 m creature (people-scale): the skin and the maps take
                                                 // that whole, the cards a share, and the coat matched its maps. At a radius
-                                                // from the arm's own width (0.02 m, the lead's 18:3x A/B) the maps and the
+                                                // from the arm's own width (0.02 m, seen side by side) the maps and the
                                                 // bare octopus come out ~7 L* lighter while N8AO still counts card layers
                                                 // as occluders, so the same takes left the coat 14.8 levels under its maps
                                                 // at 1.75 m (-0.2 at 45 m), and every take of 0 balanced it (-1.8 .. -3.1;
@@ -291,7 +289,7 @@ export const COAT_LOOK = {
                                                 // it stands out against what lies behind (0 = off)
     finTake: 0.6,                               // (g5, 10-31; fin coats) the fins' share of the host's screen-space AO, root
                                                 // and tip alike (-1: round 2's, aoTake at the root running to none at the
-                                                // tip). At an INNER silhouette (an arm crossing the head at Skye's sand
+                                                // tip). At an INNER silhouette (an arm crossing the head in a sand
                                                 // frame) the fins stood as a pale ribbon 25-30 px wide, 1.66 x the skin
                                                 // around them in linear light: the skin there takes N8AO whole, the fins
                                                 // hardly any. Whole is too much: N8AO reads a fin at its pushed depth,
@@ -632,7 +630,7 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
         // (g5) A CARD IS A BUNDLE, NOT A FIBRE (look.ttBundle): Unreal's exponent is one strand's path, so Tt = albedo^~0.45, nearly
         // neutral on a dark coat, where light crossing a lock passes through several strands and comes out in the fur's own colour
         // (back-lit brown fur glows warm). At one strand's path a back light through the cards read pale grey-lilac over dark albedo:
-        // Skye's sand frame, a host's cool rim light with no shadow, the web's top seen from beside it: rgb 115 90 82 over the fur's
+        // a frame in sand, a host's cool rim light with no shadow, the web's top seen from beside it: rgb 115 90 82 over the fur's
         // 111 74 62, saturation 0.29 / 0.44 (not R, TRT, the environment, the sheen, the AO take or the scatter; backlit 0 took it)
         const Ttt = pow(albedo.max(1e-4), vec3(sqrt(float(1).sub(hh.mul(a).pow(2)).max(0)).mul(0.5).div(cosThetaD).mul(c.ttBundle ?? float(1.0))));
         const TT = Ttt.mul(Mtt.mul(exp(cosPhi.mul(-3.65).sub(3.98))).mul(float(1).sub(fTT).pow(2)))
@@ -876,7 +874,10 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const rdw0 = rd.w.sub(matteFlag.mul(MATTE));
     const rdw = v5 ? rdw0.add(0.5).floor() : rdw0;
     const rank = rdw.div(SLOTS).floor();
-    const tile = rdw.sub(rank.mul(SLOTS));
+    let tile = rdw.sub(rank.mul(SLOTS));
+    // how wet the card's own place is; a soaked card wears another tile, one pointed bundle of hair (atlas.wet: [the first, how many, all tiles: from there on their mirror images]); card by card, so that a half dry coat has both
+    const wetV = opts.wetCoat ? THREE.varying(opts.wetCoat.at(attribute(names.furCenter, 'vec3'))) : null, soak = wetV ? THREE.varying(opts.wetCoat.locks(attribute(names.furCenter, 'vec3'))).mul(wetV) : null;
+    if (wetV && man.atlas?.wet) { const [w0, wn, all] = man.atlas.wet, q = THREE.fract(rnd.mul(613.7)); tile = THREE.select(opts.wetCoat.soaked(soak, rnd), float(w0).add(q.mul(wn).floor()).add(THREE.step(0.5, THREE.fract(rnd.mul(97.3))).mul(all)), tile); }
     const [r1, r2, r3] = hashes(rnd);
     const cut = CU.look.cut ?? 0.34;
 
@@ -1043,6 +1044,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const resolved = smoothstep(0.55, 1.10, cardPx);
     alpha = alpha.sub(float(1).sub(resolved).mul(1.0 - cut)).clamp(0, 1);
     frac = frac.mul(resolved).clamp(0, 1);
+    if (wetV) { const foot = opts.wetCoat.root(h, flex, side, wetV, THREE.normalViewGeometry.normalize().dot(THREE.positionViewDirection).abs()); frac = frac.mul(foot); alpha = alpha.mul(foot); }          // (no card begins with a straight edge; soaked ones stand only where the body turns away from the eye)
     // ---- THE DITHER (round 2): with TAA the coverage fraction itself is the alpha, one bit per pixel per frame: the
     // fraction against interleaved gradient noise (Jimenez 2014: every 3x3 block holds an even spread of thresholds, so
     // the neighbourhood TAA clips against carries the true mean and its history is kept) shifted each frame by the
@@ -1166,7 +1168,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // (not on fins: a fin is the pile seen side-on, no lock to round). The tilt costs a light along N the mean of
     // cos(atan(k side)) over the width, asinh(k) / k; the diffuse takes k / asinh(k) back (ndComp), so the card's mean holds
     const lockOn = CU.look.lockBend > 0 && !(CU.look.finOnly > 0);
-    const Nd = lockOn ? N.add(S.mul(signedSide.mul(CU.lockBend))).normalize() : null;
+    const Nd = lockOn ? N.add(S.mul(signedSide.mul(wetV ? mix(CU.lockBend, float(1.25), soak) : CU.lockBend))).normalize() : null;
     const kB = CU.lockBend.max(1e-3);
     const ndComp = lockOn ? kB.div(kB.add(kB.mul(kB).add(1.0).sqrt()).log()) : null;
 
@@ -1175,6 +1177,11 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // ALPHA OUTPUT now carries something else: what the card takes from the host's screen-space AO. Blending is a plain
     // overwrite (One / Zero) declared as custom, so three does not force an opaque material's alpha to 1 and the coat
     // stays in the opaque list (N8AO counts only transparent: true as transparent)
+    // A COAT THAT CAN BE WET (opts.wetCoat: runtime/wet_coat.js wetCards; built only with it): colour, shine and glow by how wet the card's own place is
+    const wc = opts.wetCoat || null, wAt = wetV;
+    if (wc) rgb = wc.tufts(rgb, strandId, rnd, h, wAt);
+    const rgbDry = rgb;
+    if (wc) rgb = wc.colour(rgb, wAt, h);
     const { CoatNodeMaterial } = coatClasses();
     const m = new CoatNodeMaterial({
         metalness: 0, roughness: CU.look.envRoughness, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide,
@@ -1185,8 +1192,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     });
     m.coatNodes = {
         // (g5) the lobes' width per strand (look.roughJitter, linear in the id: the mips' mean is the look's roughness)
-        T, h, rough: CU.roughness.mul(float(1).add(strandId.sub(0.5).mul(2.0).mul(CU.roughJitter))).max(0.05),
-        specular: CU.specular, shift: CU.shift, backlit: CU.backlit, envSpec: CU.envSpec, trt: CU.trt, ttBundle: CU.ttBundle, Nd, ndComp,
+        T, h, rough: ((r) => (wc ? wc.rough(r, wAt) : r))(CU.roughness.mul(float(1).add(strandId.sub(0.5).mul(2.0).mul(CU.roughJitter))).max(0.05)),
+        specular: wc ? wc.shine(CU.specular, wAt, attribute(names.furCenter, 'vec3')) : CU.specular, shift: CU.shift, backlit: CU.backlit, envSpec: wc ? wc.mirror(CU.envSpec, wAt, attribute(names.furCenter, 'vec3')) : CU.envSpec, trt: CU.trt, ttBundle: CU.ttBundle, Nd, ndComp,
         // (B5; gated at landing L3) built only when a look asks: CU.rTint is a uniform node (always truthy), so the
         // ungated key ran the TRT weight on every coat, and a fur look with trt != 1 lost its TRT gain on dark fur
         rTint: CU.look.rTint ? CU.rTint : null,
@@ -1247,7 +1254,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // the crevice's own darkness (the arches, the V where the arms meet the sand), which the skin there takes whole. So
     // there the take rises to the host's ground weight, groundAO x R^2 / (R^2 + h^2), wherever that is the larger, for
     // faces turned from the sky (y 0.35 and up keep the plain take). The facing is what keeps it there: with height alone
-    // (b7) every arm top lies within ~5 cm of the sand, so the whole coat took the AO whole: 6.6 levels darker at Skye's
+    // every arm top lies within ~5 cm of the sand, so the whole coat took the AO whole: 6.6 levels darker in a sand
     // frame, the hand-over at 1.75 m -4.6 -> -9.2. A host without a ground term (no opts.groundOcclusion, or groundAO 0)
     // and every fin coat keep round 2's take
     if (faceY) {
@@ -1287,6 +1294,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     }
     m.roughnessNode = CU.envRoughness;
     m.metalnessNode = float(0.0);
+    if (wc) m.emissiveNode = wc.glow(rgbDry, N, h, strandId);
     const rootMask = float(1).sub(smoothstep(0.08, 0.42, hR));
     m.aoNode = float(1).sub(rootMask.mul(CU.aoRoot).mul(flex.mul(0.4).add(0.6)))
         .mul(float(1).sub(depth.sub(depthC).mul(CU.aoDepth))).clamp(0.45, 1.15).mul(layerOcc);
@@ -1294,13 +1302,13 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // groundOcclusion(U, ventral), exported by bestiary.js and passed in as opts.groundOcclusion, since coat.js imports
     // nothing from its host), with the root's ventral weight (the masks pack's G at the root uv, read as the colour is)
     // and the card's own world height; its facing is the root's skin normal (a card's NORMAL), so the cards at the
-    // body's contact with the sand darken with the skin under them (Skye's sand-level frame: they stood pale across the
+    // body's contact with the sand darken with the skin under them (a camera at sand level: they stood pale across the
     // dark band). On the indirect light only, as the skin's
     if (typeof opts.groundOcclusion === 'function' && U) {
         const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : rd.z.mul(0.0);      // (never a constant: mix(0.5, 1.0, 0.0) of three literals fails naga's check, and a base without a masks pack drew no card at all)
         let go = opts.groundOcclusion(U, ventral);
         // AND THE CARD'S VISIBLE FACE. The host's term faces the root's skin normal, and the coat lies on the creature's
-        // upper side, so it barely reached the cards (Skye's sand-level frame: 48 of 2 M pixels moved, b4): what shows
+        // upper side, so it barely reached the cards (a camera at sand level: 48 of 2 M pixels moved): what shows
         // at the V is the cards' UNDERSIDE (an arm's lower flank, the cards lying out over the oral web, seen from near
         // the sand), which faces the creature's shadowed sand, not the sky its root normal faces. So the same term is
         // also read with the card plane's own normal turned to the camera (the face the eye sees), and the card takes
@@ -1413,7 +1421,13 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         const wind = T.mul(windS.dot(Ts)).add(B.mul(windS.dot(Bs)));
         return sway.add(wind).mul(h.mul(h)).mul(flex);
     };
-    const disp = dispAt(t, C0);
+    // LOCKS LIE ON THE FLOOR: a look with `floor` (its height in the creature's own space, metres) keeps every card point above it: what would hang through is laid outward along the ground.
+    // Asked of the POSED point, given back in the bind frame like the wind. A look without the key builds the very shader it did
+    const laid = CU.floor ? (Pp) => {
+        const d = CU.floor.add(rnd.mul(0.02)).add(0.004).sub(Pp.y).max(0.0), away = THREE.vec3(Ns.x, 0.0, Ns.z), out = away.div(away.length().max(1e-3)).mul(d.mul(0.9)).add(THREE.vec3(0.0, d, 0.0));
+        return N.mul(out.dot(Ns)).add(T.mul(out.dot(Ts))).add(B.mul(out.dot(Bs)));
+    } : null;
+    const disp = laid ? dispAt(t, C0).add(laid(Ps)) : dispAt(t, C0);
     const P = P0.add(disp);
     // the width floor: the card's projected half-width in pixels (vertex to its centreline, both posed: the screen's
     // measure) brought up to minPx / 2 delivered pixels, capped at maxWidth; the LOD's coverage compensation when it asks
@@ -1426,6 +1440,9 @@ export function coatPosition(m, mesh, CU, opts = {}) {
     const halfPx = ndc(Ps).sub(ndc(C0)).mul(THREE.screenSize.mul(0.5)).length().max(0.05);
     const floorScale = CU.minPx.mul(ssaa).mul(0.5).div(halfPx).clamp(1.0, CU.maxWidth);
     let scale = max(floorScale, CU.widthScale);
+    // a wet lock draws together to a point and lies close (opts.wetCoat)
+    const wc = opts.wetCoat || null, wAt = wc ? wc.at(centre) : null, sunk = wc ? N.mul(wc.sink(wAt, h, centre)) : null;
+    if (wc) scale = scale.mul(wc.width(wAt, h, centre));
     if (CU.look.finOnly > 0) {
         // FINS (finOnly >= 0.5; the second pass, 10-29 night): a card whose root normal faces the view past finHi + 0.12
         // collapses onto its centreline here, so the face-on cards that the fragment's fin test discards (alpha 0 from
@@ -1438,7 +1455,7 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         scale = scale.mul(float(1).sub(faceOn));
     }
     // (g5) the card's offset and width in the bind frame: the bones carry the result
-    const pos = centre.add(P0.sub(centre).mul(scale)).add(disp);
+    const pos = wc ? centre.add(P0.sub(centre).mul(scale)).add(disp).sub(sunk) : centre.add(P0.sub(centre).mul(scale)).add(disp);
     // THE COAT'S OWN MOTION VECTORS (round 2). three's velocity (what TAA reprojects with) is the current position less
     // positionPrevious, which skinning sets to the PREVIOUS SKINNED position alone: the coat's offsets (the sway, the
     // wind, the width floor, the LOD's widening) were in the current position and missing from the previous one, so TAA
@@ -1456,8 +1473,8 @@ export function coatPosition(m, mesh, CU, opts = {}) {
             if (nBones > 0 && builder.needsPreviousData()) {
                 const prevBones = THREE.referenceBuffer('skeleton.previousBoneMatrices', 'mat4', nBones);
                 const Cp0 = sk.getSkinnedPosition(prevBones, centre);
-                const dp = dispAt(t.sub(THREE.deltaTime), Cp0);
-                THREE.positionPrevious.assign(centre.add(THREE.positionPrevious.sub(centre).mul(scale)).add(dp));
+                const dp = laid ? dispAt(t.sub(THREE.deltaTime), Cp0).add(laid(sk.getSkinnedPosition(prevBones, P0))) : dispAt(t.sub(THREE.deltaTime), Cp0);
+                THREE.positionPrevious.assign(wc ? centre.add(THREE.positionPrevious.sub(centre).mul(scale)).add(dp).sub(sunk) : centre.add(THREE.positionPrevious.sub(centre).mul(scale)).add(dp));
             }
             return pos;
         })();

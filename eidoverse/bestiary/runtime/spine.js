@@ -407,6 +407,8 @@ export function attachSpine(api, ctx) {
         if (cons) { group.updateMatrixWorld(true); cons.solve(); touched = true; }
         if (touched) group.updateMatrixWorld(true);
     };
+    // a bird that flies by his own numbers (bird_flight.js) answers these calls himself: fly, land, flying, pose, moving
+    if (api.flight?.contract) Object.defineProperties(api, Object.getOwnPropertyDescriptors(api.flight.contract));
     api.spine = { used, constraints: cons, talkRig, idleRigs: IDL, glide, case: mo?.case || sp.motion };
     return api;
 }

@@ -31,18 +31,21 @@ own entry point: the existing `Bestiary.create` characters and outfit API below 
 
 ## Animals in progress
 
-[Pictures and first models of the next animals](../../work/bestiary/animals_in_progress/README.md). A Mexican redknee
-tarantula in her bristles and a honey bee in its fur load through `Bestiary.create` already, and so does a cyborg foreleg
-that a four-legged animal can wear. **WIP model files**, as they stand today, are in the same folder: grey wolf, brown bear,
-tabby cat, llama, desert bighorn, horse, red deer, African elephant, tiger shark, red-tailed hawk, monarch, luna and yucca
-moth, a cyborg forearm with hand and a cyborg lower leg. Every one of them has `_WIP` in its name and will still change.
+[32 realistic animals that load by name](../../work/bestiary/animals_in_progress/README.md), with pictures, their
+costs and what is still wrong with each: grey wolf, coyote, brown bear, desert cottontail, brown rat, llama, desert
+bighorn ram, red deer stag, red deer hind, red deer calf, African elephant bull, entelodont, platypus, desert
+tortoise, Komodo dragon, Arizona alligator lizard, red-tailed hawk, tiger shark, honey bee, Mexican redknee tarantula,
+tarantula hawk, giant desert hairy scorpion, bold jumping spider, water strider, Eastern firefly, monarch butterfly,
+luna moth, yucca moth, earthworm, and lighter versions of the octopus, the axolotl and the stag beetle. They walk,
+swim, fly and rest by themselves, and can wear each other's wings, horns and hides, and machine legs on the left, the
+right or both sides. Everything there is **work in progress** and will still change.
 
 ## What works today
 
 | Kind | What loads | How |
 |---|---|---|
-| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; Mexican redknee tarantula; honey bee | `Bestiary.create({ species, variant })` |
-| Cyborg parts on an animal | a foreleg with a paw (drawn for the wolf and the axolotl), a mechanical tentacle, an eye implant | `Bestiary.create({ species: 'axolotl', cyborg: { parts: [{ kind: 'mech_leg', chain: 'leg_fore_L', path: '<the leg>.glb' }] } })` (example in the animals' page above) |
+| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; and 29 [animals in progress](../../work/bestiary/animals_in_progress/README.md) | `Bestiary.create({ species, variant })` |
+| Cyborg parts on an animal | machine forelegs with paws, legs with hooves, digging legs, eyes, a mechanical tentacle; left, right or both, in several looks | `Bestiary.create({ species: 'grey_wolf', cyborg: { foreleg: 'both', style: 'black_gold' } })` (who wears what: the animals' page above) |
 | Humans | a base woman and a base man (VRM 1.0, 116 joints), four outfits each, robot hands, 15 hair styles | `Bestiary.create({ species: 'human', sex, outfit, hand, hair })` |
 | Accessories | top hat, round glasses, peaked cap, monocle (in the runtime's table); more hats and soft props as files | `creature.wear(await Bestiary.accessory(name[, { path }]))` |
 | Coat | a shaggy fur coat for the octopus | `Bestiary.create({ species: 'octopus', coat: { path } })` |
@@ -57,9 +60,9 @@ moth, a cyborg forearm with hand and a cyborg lower leg. Every one of them has `
   load, but a NEW cross still needs its part forged offline by the forge, whose inputs are not in the repository; no
   tool yet turns a recipe into a new creature (another creature's limbs, heads or skins on a base, crossbreeds,
   mutants) on its own. `Bestiary.random(seed)` picks from a fixed pool of 48 recipes resolved offline for the octopus.
-- **Only these bases are shipped.** Other creatures named in the code (wolf, deer, hawk, lobster and more) are
-  in progress; the first of their files are listed under "Animals in progress" above; `makeCreature` stances without a realistic base fall back to the
-  old creator (`Bestiary.fromMakeCreature` says so in its key report).
+- **Not every creature named in the code is shipped.** Who is still being made stands on the animals' page above, and `create()`
+  says so; `makeCreature` stances without a realistic base fall back to the old creator (`Bestiary.fromMakeCreature` says so in its
+  key report).
 - **The forge cannot rebuild the assets from a fresh clone.** Its inputs (downloaded datasets such as GNM and MakeHuman,
   reference photographs, cached intermediate stages) are not in the repository. The code is shipped to read and to
   re-run once you fetch such inputs yourself; the shipped glb files are its outputs.

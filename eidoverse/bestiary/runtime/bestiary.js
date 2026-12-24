@@ -55,30 +55,112 @@ import { beetleMaterial, beetleUniforms, useFamilies as useBeetleFamilies, setFa
 // (A1) THE SPECIES TABLE IS A MANIFEST (runtime/species.js): each glb's extras.bestiary says what the creature is (family, chains,
 // sockets, life scale, its locomotion case); species.js keeps where each known glb lives and the rows' gated numbers (moved there
 // verbatim). A new base is a glb: create({ path }) or Bestiary.register(name, { path })
-import { SPECIES, registerSpecies, manifestOf } from './species.js';
+import { SPECIES, NOT_YET, registerSpecies, manifestOf } from './species.js';
 // (A1) THE GAIT SCHEDULER and the step solvers per anatomy (runtime/locomotion.js): the B11 hexapod moved there as its first case
 // (the same arithmetic in the same order), the limbed case (quad / biped on any base's leg chains)
 // (CROSS: the octopus arm's path law lives in locomotion.js now, one piece of code for radialMotion's arms and an arm grafted
 // for a tail: armSeeds, armCoilMul, armCurvature)
 import { hexapodMotion, limbedMotion, armSeeds, armCoilMul, armCurvature, eyeSaccade } from './locomotion.js';
+// whatever brings its own loops in its file: motion.case 'clips' (runtime/clip_walk.js)
+import { clipMotion } from './clip_walk.js';
+// a long low lizard whose file brings its numbers (motion.squamate): walks, glides like a snake, basks, looks, tastes the air, threatens, holds on in twigs, drops its tail
+import { squamateMotion } from './squamate.js';
+// the alligator lizard's coat of plates on anybody: create({ plates: { plate, bands, .. } }), api.plates
+import { wearPlates } from './plated_skin.js';
 // whatever swims with its body, from the numbers in its glb: motion.case 'swim' (runtime/swim.js)
 import { swimMotion } from './swim.js';
+// a jumping spider: darts, looks, crouches, fixes a thread, leaps, by the numbers in her glb: motion.case 'jumper' (runtime/jumper_life.js); scales, metal jaws and deep eyes, by a material's extras bestiary 'jumper_skin' (runtime/jumper_skin.js)
+import { jumperMotion } from './jumper_life.js';
+import { dressJumper, jumperUniforms } from './jumper_skin.js';
+// whatever crawls by stretching and shortening its rings, from the numbers in its glb: motion.case 'crawl' (runtime/crawl.js); its wet skin, by its material's extras bestiary 'ringed_skin' (runtime/ringed_skin.js)
+import { crawlMotion } from './crawl.js';
+import { dressRinged, ringedUniforms } from './ringed_skin.js';
+// an animal that rests, walks on its knuckles, rows at the surface and dives: motion.case 'paddler' (runtime/paddler.js)
+import { paddlerMotion } from './paddler.js';
+// WHATEVER WALKS ON FOUR LEGS UNDER IT: horse, deer, wolf, cat, bear, elephant, llama, rabbit, from the numbers in its glb: motion.case 'quad' (runtime/quadruped.js)
+import { quadMotion } from './quadruped.js';
+import { ratCoat } from './rat_coat.js';
 // (A1) THE ONE CONTRACT on every creature (runtime/spine.js): speed / turn / walkTo / setHeading / fly / land / anchor / parts /
 // say / talking / setTalkEnvelope / idles, the node-constraint pass; nothing runs until its call is made
 import { attachSpine } from './spine.js';
 // an insect's WING on any creature, by its material's extras wing: { kind } (runtime/insect_wing.js)
 import { dressWing, wingUniforms } from './insect_wing.js';
+// a fine flat pile over metal, by its material's extras bestiary 'steel_pile' (runtime/steel_pile.js); a spider wasp's small life (runtime/spider_wasp_life.js)
+import { dressSteelPile, steelPileUniforms, wearSheen } from './steel_pile.js';
+import { attachSpiderWaspLife } from './spider_wasp_life.js';
+import { attachInsectFlight } from './insect_flight.js';
+import { attachInsectMouth } from './insect_mouth.js';
+// many far ones in one draw: Bestiary.swarm({ path, coat, n, level }) (runtime/swarm.js)
+import { makeSwarm } from './swarm.js';
+import { makeTrail } from './insect_trail.js';             // a road of hundreds: Bestiary.trail({ path, line, n, land })
 // a body whose short coat is PAINTED into its maps, by its material's extras bestiary 'velvet' (runtime/velvet_cuticle.js)
+// a FEATHERED creature: its plumage, the light through its open wings, a raptor's eye behind its cornea, by its materials' extras keys (runtime/plumage.js); and how a bird flies (runtime/bird_flight.js)
+import { dressPlumage, plumageUniforms, mountPlumage } from './plumage.js';
+import { mountFlight } from './bird_flight.js';
+import { mountWings } from './worn_wings.js';
 import { dressVelvet, velvetUniforms } from './velvet_cuticle.js';
+// OTHER COATS OUT OF ONE SET OF PAGES WHILE THE ANIMAL WEARS THEM: every coat a horse can have as numbers, white marks over any of them (runtime/horse_coat.js); for any other painted animal a coat is a
+// small picture of how much lighter, darker, redder each place is (runtime/tone_coat.js). A species' row says which: fur: { path, kind }
+import { horseCoat } from './horse_coat.js';
+import { toneCoat } from './tone_coat.js';
+// skin that slides over a folding leg: joints that go part of the way with a place on another bone (a glb's own record: extras.bestiary.glide)
+import { glidesOf } from './skin_glide.js';
+// COATS OF NUMBERS by kind: both colour pages of an animal are mixed from one set of layers when it is made, and again whenever a number changes (opts.fur, api.fur; the row's `fur` names the kind)
+import { wolfCoat } from './wolf_coat.js';
+// a thin waxy shell that lets light in and glows under ultraviolet light, and its bristles, by the material's extras bestiary 'scorpion_shell' / 'scorpion_bristles' (runtime/scorpion_shell.js)
+import { dressScorpion, scorpionUniforms } from './scorpion_shell.js';
+// a hide of horny scales, every bead with its own small shadow, by its material's extras bestiary 'scaled_skin'; and how a sprawling lizard walks, lies, looks and tastes the air
+import { dress as dressScaled, scaledUniforms, wearScales } from './scaled_skin.js';
+import { sprawlMotion } from './sprawl.js';
+// BARE SKIN UNDER SPARSE BRISTLES, by its material's extras bestiary 'bristled_hide' and 'bristle_cards': every coat, belt, spot and mud as numbers over one set of maps (runtime/bristled_hide.js)
+import { bristledUniforms, dressBristled } from './bristled_hide.js';
+// ANY COLOURS FROM ONE SET OF MASKS AND A ROW OF NUMBERS, mixed once when the creature is made
+import { paintColours } from './coat_colours.js';
+// an armour of small plates, by its material's extras bestiary 'lizard_skin' (runtime/lizard_skin.js)
+import { dressLizard, lizardUniforms } from './lizard_skin.js';
+// a short dense coat that can be dry, wet or both at once, by its material's extras bestiary 'wet_coat' (runtime/wet_coat.js)
+import { dressWetCoat, wetCoatUniforms, wetCards } from './wet_coat.js';
+// a shell with a light inside it (runtime/firefly_lantern.js), by its material's extras bestiary 'lantern'
+import { dressLantern, lanternUniforms, lanternFollow, smokyWing } from './firefly_lantern.js';
+// THE EYE OF A LIVING ANIMAL, by its material's extras bestiary 'animal_eye': the iris behind a clear dome, pupil and colour as numbers while it runs (runtime/animal_eye.js)
+import { dressAnimalEye, eyeUniforms } from './animal_eye.js';
+// EVERY COAT A CAT CAN WEAR AS NUMBERS WHILE SHE WEARS IT: tabby, black, tuxedo, orange, grey, white, calico, tortoiseshell (runtime/cat_coat.js)
+import { catCoat } from './cat_coat.js';
+const FURS = { horse: horseCoat, tones: toneCoat, wolf: wolfCoat, cat: catCoat };
+// a cat purrs: a tremble over any motion, and its loudness for the sound (runtime/cat_purr.js)
+import { catPurr } from './cat_purr.js';
+// a thick bare hide, dry and creased, with a tiling net and light through the ears, by its material's extras bestiary 'hide' (runtime/thick_hide.js)
+import { dressHairs, dressHide, hideUniforms } from './thick_hide.js';
+// a cone of bracts that listens and opens, for any creature whose glb carries a mesh with extras { bestiary_cone } (runtime/cone_mantle.js)
+import { coneMantle } from './cone_mantle.js';
+// a small insect's shell and bristles from one page (runtime/insect_shell.js), by its materials' extras bestiary 'insect_shell' / 'bristles'
+import { dressInsect, insectUniforms } from './insect_shell.js';
+// an insect that lives (runtime/insect_life.js): a six-legged file whose walk record has a `life` block
+import { insectMotion } from './insect_life.js';
 // a skin of tiny teeth under water or wet, by its material's extras bestiary 'shark_skin' (runtime/shark_skin.js)
 import { dressShark, sharkUniforms } from './shark_skin.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
 import { bodyLevels } from './body_lod.js';
+// a coat of horn scales, each plate with a tone of its own, by a material's extras bestiary 'horn_scales' (runtime/horn_scales.js); and how an animal moves that walks on its hind legs and rolls into a ball
+// (runtime/roller.js): a glb whose motion.case is 'roller'
+import { dressScales, scaleUniforms } from './horn_scales.js';
+import { rollerMotion } from './roller.js';
+// horn plates and dry hide, by a material's extras bestiary 'horn_hide' (runtime/horn_hide.js); and how a shelled animal moves (runtime/shelled.js): a glb whose motion.case is 'shelled'
+import { dressHorn, hornUniforms } from './horn_hide.js';
+import { shelledMotion } from './shelled.js';
+// A BIRD ON ITS TWO LEGS: stands, looks, walks, runs, stops dead, suns itself, beats its prey, by the numbers in its glb: motion.case 'bird' (runtime/bird_walk.js; the pose itself: runtime/bird_body.js); and the green and bronze that lie on dark feathers (runtime/feather_gloss.js)
+import { birdMotion } from './bird_walk.js';
+import { feathersGloss } from './feather_gloss.js';
+// A FOWL: hen, rooster, chick: how she walks, scratches, pecks, preens, broods, crows (runtime/fowl_life.js, on the birds' own bird_body.js and bird_walk.js), her flesh and all her plumages over one pair of pages (runtime/fowl_coat.js)
+import { fowlMotion } from './fowl_life.js';
+import { dressFowl } from './fowl_coat.js';
 // where a skinned mesh was a frame ago: three r184 tells the temporal filter twice a travelling creature's step (runtime/true_motion.js)
 import { trueMotionOf } from './true_motion.js';
 // WHAT FOLLOWS IN A CYBORG FORELEG: cords, leaf spring, muscles, sheet and kneecap from the pins' angles (a part's or a file's own record: extras.bestiary.follow)
 import { followersOf, mechForeleg } from './mech_foreleg.js';
 import { mechPersonLeg, personLegsOf } from './mech_person_leg.js';      // (and in the lower leg for people)
+// the host's own hair over the cuff of a part seated on a furred limb (the part's record: seat.hair)
+import { cuffHair } from './cuff_hair.js';
 
 // the display weights setDisplay drives (0..1 each; ringFlash: the rings' blue, 0 covered .. 1 exposed). remix.js's
 // mood recipes drive the same keys
@@ -594,6 +676,16 @@ function cyborgPulse(U) {
     return sin(U.t.mul(U.cybRate)).mul(0.5).add(0.5).mul(U.cybPulse).add(float(1.0).sub(U.cybPulse));
 }
 
+// A BRIGHT LINE NARROWER THAN A PIXEL BREAKS INTO DOTS (a polished edge, a rib, a screw's rim, from a step away: the lamp shows in a third of a millimetre there, and a pixel looks at one place in it). The page's own smaller
+// copies know where: the mean of directions that differ is shorter than one. How much shorter says how far they spread within this pixel, and so much rougher is the metal seen from there; the line stays, faint and whole. One more read of a map
+// that is bound anyway; where the page is smooth, or seen from close by, nothing changes. (4 / kappa: the spread of a direction that turns about ONE line, which is
+// what edges are; 0.008: what eight bits and a loader that cuts decimals off take from the length of a direction on smooth metal, measured.) U.steady: 0 only to compare
+function steadied(rough, map, st, U) {
+    const { texture, float } = THREE;
+    const r = texture(map, st).xyz.mul(2.0).sub(1.0).length().add(0.008).clamp(0.2, 0.99999), r2 = r.mul(r), spread = r2.oneMinus().div(r.mul(float(3.0).sub(r2)));
+    return rough.clamp(0.02, 1.0).pow(4.0).add(spread.mul(4.0).min(0.25).mul(U.steady ?? float(1.0))).min(1.0).pow(0.25);
+}
+
 export function cyborgMaterial(src, U) {
     // a CYBORG PART (forge/cyborg_eye.py: the eye implant; forge/cyborg_limb.py: the mech tentacle): its own baked set
     // under ONE lobe (the metals by the ORM's B; every dielectric at F0 0.04: black oxide, the glazed glow strip, the
@@ -614,11 +706,12 @@ export function cyborgMaterial(src, U) {
     // mix(tinted, tinted x accent, masks.g), written so a white accent (the default) adds exactly 0: the colour unchanged
     m.colorNode = tinted.add(tinted.mul(U.cybAccent.sub(1.0)).mul(masks.g));
     if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, st));
-    m.roughnessNode = orm.g;
+    m.roughnessNode = src.normalMap ? steadied(orm.g, src.normalMap, st, U) : orm.g;
     m.metalnessNode = orm.b;
     m.aoNode = orm.r;
     m.emissiveNode = U.cybGlow.mul(masks.b.mul(U.cybGlowI).mul(cyborgPulse(U)));
     m.name = (src.name || 'cyborg') + '_bestiary';
+    Object.defineProperty(m.userData, 'page', { value: src });      // (the page it was made from, for cyborg_styles.js; not enumerable: whoever clones this material copies no pictures)
     return m;
 }
 
@@ -1198,14 +1291,18 @@ async function loadPart(part) {
 
 // ONE PAGE FOR MANY PARTS: a part whose material says extras.maps_of: '<another file>' wears that file's maps (a cyborg foreleg of another size, or for the other side: the same charts). The maps are read once and
 // shared by every part that wears them, the file that brings them included
+// (a page is told by its file and the material's name: a file may carry two; where files come through globalThis.ASSETS, as in a browser, the lender is looked for there first, by its path, then by its file's name)
 const PAGES = new Map();
 async function pageFor(mesh, path) {
-    const src = mesh.material, of = src?.userData?.maps_of, key = of ?? path;
-    if (!key) return src;
+    const src = mesh.material, of = src?.userData?.maps_of, file = of ?? path;
+    if (!file) return src;
+    const key = `${file}|${src?.name}`;
     if (!PAGES.has(key)) {
-        PAGES.set(key, of ? loadPart({ path: of }).then((g) => {
-            let m = null;
-            g.scene.traverse((o) => { if (!m && o.isMesh && o.material?.map) m = o.material; });
+        const asset = !of ? null : globalThis.ASSETS?.[of] ? of : of.split('/').pop();
+        PAGES.set(key, of ? loadPart({ path: of, asset }).then((g) => {
+            let m = null, any = null;
+            g.scene.traverse((o) => { if (o.isMesh && o.material?.map) { any ??= o.material; if (!m && o.material.name === src?.name) m = o.material; } });
+            m ??= any;
             if (!m) throw new Error(`[Bestiary] ${of} carries no page for ${src.name}`);
             return m;
         }) : Promise.resolve(src));
@@ -1341,6 +1438,66 @@ export function pointsPastSeat(mesh, seat, names) {
     return n ? out : null;
 }
 
+export function pullToSeat(mesh, gone, seat, gather = false) {
+    // THE SKIN ENDS ON THE SEAT'S PLANE, whatever rows of points a body or one of its lighter levels has: every point that is gone is drawn up along the bone (seat.along, else the plane's normal) onto the
+    // plane, inside the soft lip. A triangle that reaches over the seat then stops there instead of sticking out through the part. gather: for hair cards: all their points into the seat's middle, where none of them shows (a
+    // coat keeps its own lists of triangles by level)
+    const g = mesh.geometry, ps = g.attributes.position, out = new Float32Array(ps.count * 3), v = new THREE.Vector3();
+    const [cx, cy, cz] = seat.centre, n = seat.normal, d = seat.along ?? n, k = 1 / (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
+    for (let i = 0; i < ps.count; i++) {
+        v.fromBufferAttribute(ps, i);
+        if (gone[i]) {
+            v.applyMatrix4(mesh.bindMatrix);
+            if (gather) v.set(cx, cy, cz);
+            else {
+                const h = ((v.x - cx) * n[0] + (v.y - cy) * n[1] + (v.z - cz) * n[2]) * k;
+                v.set(v.x - h * d[0], v.y - h * d[1], v.z - h * d[2]);
+            }
+            v.applyMatrix4(mesh.bindMatrixInverse);
+        }
+        v.toArray(out, 3 * i);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+}
+
+export function holdAtSeat(mesh, seat, names) {
+    // THE RING HOLDS THE SKIN IT CLOSES ON. Where a part sits near a joint the host's skin above it still bends a little with the bone above, and in a wide stride it would slide out over the collar (30 mm on a
+    // horse's second thigh). Over the last seat.hold metres above the seat's plane the skin goes over from its own weights to the seat's bone alone. names: that bone and all that hangs from it
+    const g = mesh.geometry, bones = mesh.skeleton.bones, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ps = g.attributes.position, at = bones.findIndex((b) => b.name === seat.joint);
+    if (at < 0 || !si || !sw) return 0;
+    const on = bones.map((b) => names.has(b.name)), J = new Uint16Array(4 * ps.count), W = new Float32Array(4 * ps.count), v = new THREE.Vector3(), [cx, cy, cz] = seat.centre, [nx, ny, nz] = seat.normal;
+    const soft = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    // A RIM THAT IS A SADDLE holds what lies UNDER IT, each direction for itself (seat.rim: its height over the seat's plane, a list all the way round the bone, as seat.hair.above), and lets go over seat.hold
+    // above it. Measured from the seat's plane alone the skin in front, under the high rim, would be held by a quarter, and what is held let go within one row of points: a hard step in a skin that passes its control on softly
+    const rim = Array.isArray(seat.rim) ? seat.rim : null, d = rim ? new THREE.Vector3(...(seat.along ?? seat.normal)).normalize() : null, e1 = rim ? new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x).normalize() : null, e2 = rim ? new THREE.Vector3().crossVectors(d, e1) : null;
+    const over = (q) => {                              // the rim's height on that side of the limb (the list runs from the back of the first axis)
+        const x = (Math.atan2(q.dot(e2), q.dot(e1)) / (2 * Math.PI) + 0.5) * rim.length - 0.5, i = Math.floor(x), f = x - i, m = rim.length;
+        return rim[((i % m) + m) % m] * (1 - f) + rim[(((i + 1) % m) + m) % m] * f;
+    };
+    let n = 0;
+    for (let i = 0; i < ps.count; i++) {
+        let share = 0, own = -1, least = 0;
+        for (let q = 0; q < 4; q++) {
+            const j = J[4 * i + q] = si.getComponent(i, q), w = W[4 * i + q] = sw.getComponent(i, q);
+            if (on[j]) share += w;
+            if (j === at && w > 0 && own < 0) own = q;
+            if (w < W[4 * i + least]) least = q;
+        }
+        if (share <= 0.02) continue;
+        v.fromBufferAttribute(ps, i).applyMatrix4(mesh.bindMatrix);
+        const up = -((v.x - cx) * nx + (v.y - cy) * ny + (v.z - cz) * nz), k = (rim ? soft(1 - (up - over(v.set(v.x - cx, v.y - cy, v.z - cz))) / seat.hold) : soft((seat.hold - up) / (0.75 * seat.hold))) * soft(share / 0.3);
+        if (k <= 0) continue;
+        if (own < 0) J[4 * i + (own = least)] = at;
+        for (let q = 0; q < 4; q++) W[4 * i + q] = W[4 * i + q] * (1 - k) + (q === own ? k : 0);
+        n++;
+    }
+    if (n) {
+        g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4));
+        g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
+    }
+    return n;
+}
+
 export function rangesOfGone(mesh, gone) {
     // the triangles all of whose points are gone, as index ranges (dropRanges')
     const idx = mesh.geometry.index.array, out = [];
@@ -1376,6 +1533,145 @@ function helperRule(x, name, slotJ) {
     return null;
 }
 
+export function bindsOnHost(m, hostPrims) {
+    // A PART IS MEASURED ON THE PLACES OF AN ANIMAL'S JOINTS; how a file TURNS them is that file's own affair (one wolf's radius lies with its x along the bone, another's with its y,
+    // both at the same place: the leg would stand twisted by 123 degrees). So the part's binds keep their places and take the host's turns. inv: the binds to use, joint by joint; fix: for a helper joint hanging on a turned
+    // joint, what brings its local place into the turned frame. Where part and host agree nothing changes, to the bit
+    const own = new Map();
+    for (const h of hostPrims) h.skeleton.bones.forEach((b, i) => { if (!own.has(b.name)) own.set(b.name, h.skeleton.boneInverses[i]); });
+    const fix = new Map(), inv = m.skeleton.bones.map((b, i) => {
+        const part = m.skeleton.boneInverses[i].clone(), host = own.get(b.name);
+        if (!host) return part;
+        const A = part.clone().invert(), H = host.clone().invert(), e = A.elements, f = H.elements;
+        if (![0, 1, 2, 4, 5, 6, 8, 9, 10].some((k) => Math.abs(e[k] - f[k]) > 1e-3)) return part;
+        f[12] = e[12]; f[13] = e[13]; f[14] = e[14];
+        const now = H.invert();
+        fix.set(b.name, now.clone().multiply(A));
+        return now;
+    });
+    return { inv, fix };
+}
+
+// THE HOST'S POINTS ARE MOVED IN PLACE: right as long as every creature parses its own geometry (gltf_cache.js shares pictures only); whoever shares geometry there has to clone it here first
+export function tuckUnder(hostPrims, seat, part, names, room = 0.0015) {
+    // WHAT STAYS OF THE LIMB ENDS INSIDE THE COLLAR ON EVERY ANIMAL. A body drawn to the top of its fur stands a few millimetres outside the skin a collar was measured on, and skin and shell
+    // would run through each other in a ragged line. The collar's outer face is read as a chart (36 sectors, rows of 4 mm along the seat's axis); a point of the host that stands outside it goes in to `room` below it, and above the rim
+    // the same step fades out over 24 mm. Where the collar's lip lies deep in the flesh (under 0.8 of its radius) nothing moves: there it was made to bite. Bind space, once, when the part is mounted
+    const n = new THREE.Vector3(...seat.normal).normalize(), a = new THREE.Vector3().crossVectors(n, Math.abs(n.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)).normalize(), b = new THREE.Vector3().crossVectors(n, a);
+    const [cx, cy, cz] = seat.centre, SEC = 36, S0 = -0.048, DS = 0.004, ROWS = 20, R = new Float32Array(SEC * ROWS), q = { s: 0, x: 0, y: 0, r: 0, k: 0 };
+    // ALL MEASURES HERE ARE THE WOLF'S (239 mm round the seat) and are read in the size of whoever wears it: seat.girth. A record without it: as before
+    const F = Math.max(0.15, Math.min(4, (seat.girth ?? 0.239) / 0.239));
+    const polar = (x, y, z) => {
+        const u = (x - cx) / F, v = (y - cy) / F, w = (z - cz) / F;
+        q.s = u * n.x + v * n.y + w * n.z; q.x = u * a.x + v * a.y + w * a.z; q.y = u * b.x + v * b.y + w * b.z;
+        q.r = Math.hypot(q.x, q.y); q.k = ((Math.atan2(q.y, q.x) / (2 * Math.PI) + 1) % 1) * SEC;
+        return q;
+    };
+    const g = part.geometry, P = g.attributes.position, idx = g.index.array, last = Math.min(idx.length, (g.userData?.bestiary?.triangles ?? 1e9) * 3), v = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let t = 0; t < last; t += 3) {
+        for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(P, idx[t + k]);
+        if (Math.abs(polar(v[0].x, v[0].y, v[0].z).s) > 0.07 || q.r > 0.12) continue;
+        for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4 - i; j++) {
+            const l0 = i / 4, l1 = j / 4, l2 = 1 - l0 - l1;
+            polar(l0 * v[0].x + l1 * v[1].x + l2 * v[2].x, l0 * v[0].y + l1 * v[1].y + l2 * v[2].y, l0 * v[0].z + l1 * v[1].z + l2 * v[2].z);
+            const row = Math.floor((q.s - S0) / DS), c = Math.floor(q.k) % SEC;
+            if (row >= 0 && row < ROWS && q.r > R[c * ROWS + row]) R[c * ROWS + row] = q.r;
+        }
+    }
+    const at = (c, row) => R[((c % SEC) + SEC) % SEC * ROWS + row], chart = (k, s) => {      // the collar's outer radius there and how far above its rim we are; the sectors run into each other
+        const c0 = Math.floor(k - 0.5), f = k - 0.5 - c0, out = [0, 0];
+        for (const [c, w] of [[c0, 1 - f], [c0 + 1, f]]) {
+            let row = Math.min(ROWS - 1, Math.max(0, Math.floor((s - S0) / DS)));
+            const from = row;
+            while (row < ROWS - 1 && !at(c, row)) row++;
+            out[0] += w * at(c, row); out[1] += w * Math.max(0, (row - from) * DS + (s < S0 ? S0 - s : 0));
+        }
+        return out;
+    };
+    const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }, seen = new Set(), step = [];
+    let moved = 0;
+    for (const mesh of hostPrims) {
+        const h = mesh.geometry, H = h.attributes.position, si = h.attributes.skinIndex, sw = h.attributes.skinWeight;
+        if (!si || !sw || seen.has(H)) continue;
+        seen.add(H);
+        const on = mesh.skeleton.bones.map((bone) => names.has(bone.name));
+        for (let i = 0; i < H.count; i++) {
+            let w = 0;
+            for (let k = 0; k < 4; k++) if (on[si.getComponent(i, k)]) w += sw.getComponent(i, k);
+            if (w < 0.5) continue;
+            const x = H.getX(i), y = H.getY(i), z = H.getZ(i);
+            polar(x, y, z);
+            if (q.s < S0 - 0.03 || q.s > 0.032 || q.r > 0.12 || q.r < 1e-4) continue;
+            const r0 = q.r, [ro, above] = chart(q.k, q.s), pull = Math.max(0, r0 - ro + room) * ss(0.78, 0.88, ro / r0) * (1 - ss(0, 0.024, above));
+            if (pull < 1e-5) continue;
+            const m = pull / r0 * F;
+            H.setXYZ(i, x - m * (q.x * a.x + q.y * b.x), y - m * (q.x * a.y + q.y * b.y), z - m * (q.x * a.z + q.y * b.z));
+            step.push(pull * F); moved++;
+        }
+        H.needsUpdate = true;
+    }
+    // collar(x, y, z): how the collar stands beside a place: { s, r (from the axis), ro (the collar's outer face there), above (metres over its rim; 0: beside it), out (the unit way from the axis) }; null far from it
+    const collar = (x, y, z) => {
+        polar(x, y, z);
+        const { s, r } = q;
+        if (s < S0 - 0.03 || s > 0.05 || r > 0.09 || r < 1e-4) return null;
+        const u = q.x / r, w = q.y / r, [ro, above] = chart(q.k, s);
+        return { s, r, ro, above, size: F, out: [u * a.x + w * b.x, u * a.y + w * b.y, u * a.z + w * b.z] };
+    };
+    return { moved, most: step.length ? Math.max(...step) : 0, collar };
+}
+
+const folded = new WeakMap();                       // (a coat's draws share one set of points: each limb is folded in it once)
+// THE HOST'S POINTS ARE MOVED IN PLACE: right as long as every creature parses its own geometry (gltf_cache.js shares pictures only); whoever shares geometry there has to clone it here first
+export function coatUnder(mesh, seat, names, collar = null) {
+    // HAIR GOES WITH THE LIMB IT GREW ON: every card of the coat whose foot rides (by more than half) the joints in `names` and stands past the seat's plane (no seat: all of them) is folded into its foot, so it covers nothing,
+    // while the coat's counts and lighter levels stay as they are. With a `collar` (tuckUnder's) so is what grows on the flesh inside it, and the hair rooted above its rim falls over it, a millimetre and a half outside the shell.
+    // Returns the number of cards folded
+    const g = mesh.geometry, P = g.attributes.position, C = g.attributes._furcenter ?? g.attributes.furCenter, D = g.attributes._furdata ?? g.attributes.furData, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (!P || !D || !si || !sw || folded.get(P)?.has(names)) return 0;
+    folded.set(P, (folded.get(P) ?? new Set()).add(names));
+    const on = mesh.skeleton.bones.map((b) => names.has(b.name));
+    let n = 0, over = false;
+    for (let i = 0; i < P.count;) {
+        // (a card's points lie one after the other: its foot is the pair whose way along the hair, _furdata.y, is 0)
+        let e = i + 1;
+        while (e < P.count && !(D.getY(e) < 1e-6 && D.getY(e - 1) > 1e-6)) e++;
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (on[si.getComponent(i, k)]) w += sw.getComponent(i, k);
+        const j = Math.min(i + 1, e - 1), x = 0.5 * (P.getX(i) + P.getX(j)), y = 0.5 * (P.getY(i) + P.getY(j)), z = 0.5 * (P.getZ(i) + P.getZ(j));
+        if (w > 0.5 && (!seat || (x - seat.centre[0]) * seat.normal[0] + (y - seat.centre[1]) * seat.normal[1] + (z - seat.centre[2]) * seat.normal[2] > -5e-4)) {
+            for (let q = i; q < e; q++) { P.setXYZ(q, x, y, z); C?.setXYZ(q, x, y, z); }
+            n++;
+        } else if (collar) {
+            const c = collar(x, y, z);
+            if (c && c.s < 0 && c.above < 0.001 && c.r < c.ro + 0.005) {
+                for (let q = i; q < e; q++) { P.setXYZ(q, x, y, z); C?.setXYZ(q, x, y, z); }
+                n++;
+            } else if (c && c.s < 0 && c.above < 0.045) {
+                // (the last rows before the rim up to two thirds longer: they cover it)
+                const long = 1 + 0.66 * (1 - Math.min(1, c.above / 0.024));
+                if (long > 1.02) for (let q = i; q < e; q++) for (const A of C ? [P, C] : [P]) A.setXYZ(q, x + (A.getX(q) - x) * long, y + (A.getY(q) - y) * long, z + (A.getZ(q) - z) * long);
+                over = over || long > 1.02;
+                for (let q = i; q < e; q += 2) {
+                    // (both edges of the card at that step go out together)
+                    const j2 = Math.min(q + 1, e - 1), m = collar(0.5 * (P.getX(q) + P.getX(j2)), 0.5 * (P.getY(q) + P.getY(j2)), 0.5 * (P.getZ(q) + P.getZ(j2)));
+                    if (!m || m.above > 0) continue;
+                    const d = (m.ro + 0.0015 + 0.002 * D.getY(q) - m.r) * m.size;
+                    if (d <= 0) continue;
+                    for (let t = q; t <= j2; t++) {
+                        P.setXYZ(t, P.getX(t) + d * m.out[0], P.getY(t) + d * m.out[1], P.getZ(t) + d * m.out[2]);
+                        C?.setXYZ(t, C.getX(t) + d * m.out[0], C.getY(t) + d * m.out[1], C.getZ(t) + d * m.out[2]);
+                    }
+                    over = true;
+                }
+            }
+        }
+        i = e;
+    }
+    if (n || over) { (P.data ?? P).needsUpdate = true; if (C) (C.data ?? C).needsUpdate = true; }
+    return n;
+}
+
 async function mountCyborgParts(api, parts, opts, U) {
     const { group, bones, sockets, gltf } = api;
     // MOUNT: the host's chain records (every family) and whether radialMotion poses its arms
@@ -1385,7 +1681,7 @@ async function mountCyborgParts(api, parts, opts, U) {
     // (the cut record's primitives by role: t13 names them, arms / suckers / eye; the octopus's names where it names none)
     const primOf = (role, name) => prims[cut?.primitives?.[role]] || prims[name] || null;
     const rings = gltf.userData?.bestiary?.rings || {};
-    const out = { parts: [], mounts: {}, cables: [], post: null };
+    const out = { parts: [], mounts: {}, cables: [], post: null, bare: [] };      // (bare: where the coat goes with the limb: coatUnder)
     const asPart = (m, kind) => {
         m.castShadow = true;
         m.receiveShadow = true;
@@ -1413,11 +1709,36 @@ async function mountCyborgParts(api, parts, opts, U) {
     };
     const hostPrims = [];
     group.traverse((o) => { if (o.isSkinnedMesh && gltf.parser.associations?.get(o)) hostPrims.push(o); });
+    // WHAT A PART TAKES AWAY LEAVES THE LIGHTER LEVELS TOO (body_lod.js reads geometry.userData.gone). A lighter level may have points of its own, so each point is asked, not each triangle of the nearest list; without it
+    // the living limb would come back beside the machine's as soon as he is far away
+    const away = (mesh, lost) => {
+        const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+        if (!si || !sw || !g.userData.bestiary_levels?.length) return;
+        const gone = g.userData.gone ?? new Uint8Array(g.attributes.position.count);
+        for (let i = 0; i < gone.length; i++) if (!gone[i] && lost(i, heaviestJoint(mesh.skeleton, si, sw, i)?.name)) gone[i] = 1;
+        g.userData = { ...g.userData, gone };
+    };
     const dropOnJoints = (names, keep = () => true) => {
         let n = 0;
         for (const mesh of hostPrims) {
             if (!keep(kindOfPrim(mesh))) continue;
             for (const r of rangesOnJoints(mesh, names)) { drop(mesh, r); n += r[1] / 3; }
+            away(mesh, (i, j) => names.has(j));
+        }
+        return n;
+    };
+    // ONE EYE OF TWO: the eye's triangles on the socket's joint; where both eyes ride one joint (a beetle's, on his head) only those nearer to this socket than to its twin
+    const dropEye = (joint, sock, twin) => {
+        group.updateMatrixWorld(true);
+        const at = (o) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3())), a = at(sock), b = twin?.userData?.slot?.joint === joint ? at(twin) : null, v = new THREE.Vector3();
+        let n = 0;
+        for (const mesh of hostPrims) {
+            const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+            if (!/^(compound_)?eye$/.test(kindOfPrim(mesh) ?? '') || !si || !sw || !g.index) continue;
+            const lost = (i, j) => j === joint && (!b || v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mesh.bindMatrix).distanceToSquared(a) < v.distanceToSquared(b));
+            const gone = Uint8Array.from({ length: g.attributes.position.count }, (_, i) => (lost(i, heaviestJoint(mesh.skeleton, si, sw, i)?.name) ? 1 : 0));
+            for (const r of rangesOfGone(mesh, gone)) { drop(mesh, r); n += r[1] / 3; }
+            away(mesh, lost);
         }
         return n;
     };
@@ -1432,16 +1753,25 @@ async function mountCyborgParts(api, parts, opts, U) {
                 m.removeFromParent();
                 m.material = cyborgMaterial(m.material, cyborgUniforms(U, opts, m.material));
                 asPart(m, part.kind);
-                sock.add(m);
+                // AN EYE DRAWN IN HIS OWN REST POSE AND SKINNED TO ONE OF HIS JOINTS (a beetle's: a fixed shell on his head) rides that joint; one drawn in the socket's frame rides the socket
+                if (m.isSkinnedMesh && m.skeleton.bones.every((b) => bones.get(b.name))) {
+                    m.bind(new THREE.Skeleton(m.skeleton.bones.map((b) => bones.get(b.name)), bindsOnHost(m, hostPrims).inv), new THREE.Matrix4());
+                    group.add(m);
+                } else sock.add(m);
             }
             const side = /_R$/.test(part.socket) ? 'eye_R' : 'eye_L';
             const eyeP = primOf('eye', 'octopus_eye');
-            if (cut?.eyes?.[side] && eyeP) drop(eyeP, cut.eyes[side]);
+            if (cut?.eyes?.[side] && eyeP) {
+                drop(eyeP, cut.eyes[side]);
+                const idx = eyeP.geometry.index.array, [e0, en] = cut.eyes[side], on = new Set();
+                for (let i = e0; i < e0 + en; i++) on.add(heaviestJoint(eyeP.skeleton, eyeP.geometry.attributes.skinIndex, eyeP.geometry.attributes.skinWeight, idx[i])?.name);
+                away(eyeP, (i, j) => on.has(j));
+            }
             else {
                 // MOUNT: no cut record: the organic eye hidden by the SOCKET'S OWN RECORD (its slot joint): the triangles of
                 // the eye primitives (material kind 'eye') riding that joint
                 const ej = sock.userData?.slot?.joint;
-                const n = ej ? dropOnJoints(new Set([ej]), (k) => k === 'eye') : 0;
+                const n = ej ? dropEye(ej, sock, sockets[part.socket.replace(/[LR]$/, (s) => (s === 'L' ? 'R' : 'L'))]) : 0;
                 if (!n) console.warn(`[bestiary] eye_implant on ${part.socket}: the glb carries no eye ranges (t13 BESTIARY_CUT) `
                     + `and no eye triangles ride the socket's joint ${ej ?? '(none)'}: the organic eye stays`);
             }
@@ -1541,6 +1871,8 @@ async function mountCyborgParts(api, parts, opts, U) {
                 }
                 drop(armsP, ca.distal);
                 if (suckP) drop(suckP, ca.suckers);
+                const beyond = new Set(chain.slice(k0 + 1).map((b) => b.name));
+                for (const p of [armsP, suckP]) if (p) away(p, (i, j) => beyond.has(j));
                 const sk = armsP;
                 const bi = sk.skeleton.bones.indexOf(bones.get(ca.pin.joint));
                 const si = sk.geometry.attributes.skinIndex, sw = sk.geometry.attributes.skinWeight;
@@ -1577,6 +1909,7 @@ async function mountCyborgParts(api, parts, opts, U) {
                     + `${chains.map((c) => c.name).join(', ')})`);
             }
             const m = meshes[0];
+            const binds = bindsOnHost(m, hostPrims);
             const made = new Map(), nb = [];
             for (const b of m.skeleton.bones) {
                 const o = bones.get(b.name);
@@ -1594,6 +1927,7 @@ async function mountCyborgParts(api, parts, opts, U) {
                 const pn = src.parent?.name;
                 const par = made.get(pn)?.hb || bones.get(pn);
                 if (!par) throw new Error(`[Bestiary] cyborg ${part.kind}: its helper ${nm}'s parent ${pn} is no bone of this creature`);
+                if (!made.has(pn) && binds.fix.has(pn)) { hb.updateMatrix(); hb.matrix.premultiply(binds.fix.get(pn)).decompose(hb.position, hb.quaternion, hb.scale); }
                 par.add(hb);
             }
             const slotJ = Array.isArray(x.slot?.joints) && x.slot.joints.length ? x.slot.joints : rec.bones.map((b) => b.name);
@@ -1603,8 +1937,9 @@ async function mountCyborgParts(api, parts, opts, U) {
                 if (rule) hb.userData.helper = rule;
             }
             m.removeFromParent();
-            m.bind(new THREE.Skeleton(nb, m.skeleton.boneInverses.map((b) => b.clone())), new THREE.Matrix4());
+            m.bind(new THREE.Skeleton(nb, binds.inv), new THREE.Matrix4());
             const page = await pageFor(m, part.path);
+            page.userData.file ??= m.material?.userData?.maps_of ?? part.path;      // (which file brought this page: cyborg_styles.js finds its mask by it)
             m.material = cyborgMaterial(page, cyborgUniforms(U, opts, page));
             mechMaterial = m.material;
             mechByChain.set(rec.name, m.material);
@@ -1613,22 +1948,32 @@ async function mountCyborgParts(api, parts, opts, U) {
             // the replaced pieces: every host triangle on the slot's joints from its cut (the leg's own pieces and the
             // sleeves on their distal joints: the cyborg beetle's `replaced` list)
             const c0 = Math.max(0, slotJ.indexOf(x.slot?.cut ?? slotJ[0]));
-            let hidden = 0;
+            let hidden = 0, limb = null;
             if (x.seat) {
                 // SEATED BELOW A JOINT, IN THE MIDDLE OF ITS BONE: the host's skin past the seat's plane goes, in every level of detail (body_lod.js reads geometry.userData.gone); what stays ends inside the
                 // collar, whose soft lip closes on it above the cut
                 const under = new Set(), top = bones.get(x.seat.joint);
                 top?.traverse((o) => { if (o.isBone) under.add(o.name); });
+                const { collar } = tuckUnder(hostPrims, x.seat, m, new Set([...under, top?.parent?.name]));
+                out.bare.push({ seat: x.seat, names: under, collar });
+                limb = under;
                 for (const mesh of hostPrims) {
                     const gone = pointsPastSeat(mesh, x.seat, under);
                     if (gone) {
+                        if (x.seat.hold) holdAtSeat(mesh, x.seat, under);
+                        const cuff = x.seat.hair && opts.cuffHair !== false ? await cuffHair(gltf, mesh, x.seat, under, m) : null;
+                        if (cuff) { mesh.parent.add(cuff); (out.cuffs ??= []).push(cuff); }
+                        if (x.seat.pull) pullToSeat(mesh, gone, x.seat);
                         const old = mesh.geometry.userData.gone;
                         if (old) for (let i = 0; i < gone.length; i++) gone[i] |= old[i];
                         mesh.geometry.userData = { ...mesh.geometry.userData, gone };
                         for (const r of rangesOfGone(mesh, gone)) { drop(mesh, r); hidden += r[1] / 3; }
                     }
                 }
-            } else hidden = dropOnJoints(new Set(slotJ.slice(c0)));
+            } else {
+                hidden = dropOnJoints(new Set(slotJ.slice(c0)));
+                out.bare.push({ seat: null, names: new Set(slotJ.slice(c0)) });
+            }
             // the part's own lighter levels, read by its own file's reader (the host's would take the numbers for its own lists)
             const lod = m.geometry.userData?.bestiary_levels?.length && opts.bodyLod !== false ? await bodyLevels(pg, { traverse: (f) => f(m) }, opts.bodyLod || {}) : null;
             if (lod) m.geometry.userData = { ...m.geometry.userData, bestiary_levels: undefined };
@@ -1640,7 +1985,7 @@ async function mountCyborgParts(api, parts, opts, U) {
                 const was = chainRec.ik?.paw || {};
                 chainRec.ik = { ...(chainRec.ik || {}), ...x.ik, paw: { ...(was.blade ? { blade: was.blade } : {}), ...(was.curves ? { curves: was.curves } : {}), ...(was.gain ? { gain: was.gain } : {}), ...x.ik.paw } };
             }
-            out.parts.push({ kind: part.kind, chain: rec.name, meshes, helpers: [...made.keys()], hidden, lod, follow });
+            out.parts.push({ kind: part.kind, chain: rec.name, meshes, helpers: [...made.keys()], hidden, lod, follow, seat: x.seat ?? null, limb });
         } else if (part.kind === 'hose' || part.kind === 'feed') {
             // (C3d: the feed's cables and hardware mount as the hose's: ONE cable system, runtime/cyborg_cable.js)
             later.push({ part, meshes, pg });
@@ -1700,7 +2045,7 @@ async function mountCyborgParts(api, parts, opts, U) {
     if (posts.length) out.post = helperPass(posts);
     if (follows.length) {
         const pass = out.post;
-        out.post = (t) => { if (pass) pass(t); for (const f of follows) f.update(); };
+        out.post = (t) => { if (pass) pass(t); for (const f of follows) f.update(false, t); };
     }
     // (MOUNT: the joint budget, CROSSBREED §4.6's 256 per creature, said where the parts pass it: each C5 adds 20 helpers, so
     // two on the octopus's 203 make 243 and a third 263; merging helpers is the JOINTS gap's, REMIX_LIBRARY §7 rank 5)
@@ -1778,7 +2123,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
                                                   // STAGE 2B (patches/landing2b_tent.md): lower 0.040 -> 0.020 and
                                                   // tent 1 -> 0. The web near the crown is ~43 % the body's (its skin
                                                   // weights), so the crown's 40 mm settle sank it into a valley 18-22
-                                                  // mm under the margins, which a sand-level camera looked into (Skye's
+                                                  // mm under the margins, which a sand-level camera looked into (that
                                                   // frame); CROWN_STUDY §5: "a tent near the crown ... no step between
                                                   // web and arm root". Now the root falls from the crown to joint 1 on
                                                   // its flesh line, the arms rest on the sand from there, the valley
@@ -2225,15 +2570,32 @@ export async function create(opts = {}) {
     // (B1) THE HUMAN on the VRM path (runtime/human.js: the controller's walk, the face driver, the talk visemes; the body glb by
     // sex, outfit and hand, the hair a coat on its bones); opts.vrm false (or motion 'limbed' / 'none') keeps A1's limbed biped on
     // the plain glb below (the solver's case). Loaded only when asked: a scene without a human never reads human.js
+    // CYBORG PARTS ARE FOR GROWN PEOPLE: asked first of all, whatever form the call has and whichever way the person is made (cyborg_sides.js grownOnly: every place an age can stand)
+    if (opts.cyborg && opts.species === 'human') (await import('./cyborg_sides.js')).grownOnly(opts);
     if (opts.species === 'human' && opts.vrm !== false && opts.motion !== 'limbed' && opts.motion !== 'none') {
         const { createHuman } = await import('./human.js');
-        return await createHuman(opts);
+        if (opts.cyborg) opts = { ...opts, cyborg: (await import('./cyborg_sides.js')).cyborgRows(opts.cyborg, { species: 'human', sex: opts.sex === 'M' ? 'M' : 'F' }) };      // (cyborg: { arm: 'R', style })
+        // CYBORG PARTS ARE FOR GROWN PEOPLE: whoever asks for one on somebody under 18 is refused before anybody is built (every place an age can be asked for), and the finished person is asked again
+        const grown = (...a) => { if (opts.cyborg && a.some((v) => v != null && Number(v) < 18)) throw new Error('[Bestiary] cyborg parts are for grown people only: nothing of this family is mounted on anyone under 18'); };
+        grown(opts.young ? 0 : null, opts.age, opts.body?.age, opts.face?.age, opts.skin?.age, opts.identity?.age, opts.identity?.body?.age);
+        const h = await createHuman(opts);
+        grown(h.young ? 0 : null, h.age, h.record?.age, h.identity?.age, h.identity?.body?.age);
+        // CYBORG LIMBS FOR PEOPLE: opts.cyborg.parts, the rows recipe.resolve_cyborg_runtime writes ({ kind, chain, path, look }), put on the finished person; without them she is who she was. h.cyborgLimbs: by chain (arm_L, leg_R)
+        for (const p of opts.cyborg?.parts ?? []) {
+            const wear = p.kind === 'mech_arm' ? (await import('./mech_forearm.js')).wearForearm : p.kind === 'mech_leg' ? (await import('./mech_person_leg.js')).wearPersonLeg : null;
+            if (!wear) throw new Error(`[Bestiary] cyborg part kind '${p.kind}' on a person (have: mech_arm, mech_leg)`);
+            (h.cyborgLimbs ??= {})[p.chain] = await wear(h, { path: p.path, asset: p.asset, style: p.style ?? opts.cyborg.style, ...(p.look || {}) });
+        }
+        if (h.cyborgLimbs) (await import('./cyborg_sides.js')).styleLimbs(h);          // (h.cyborg({ style, part }): another look for them, as an animal's)
+        return h;
     }
     // (A1) a known species by name (its row: where its glb lives, the gated numbers), or ANY glb by bytes / asset / path with no
     // name: what it is comes from the glb's manifest (species.js manifestOf)
     const own = !opts.species && (opts.bytes || opts.path || opts.asset);
     const row = own ? {} : SPECIES[opts.species || 'octopus'];
+    if (!row && opts.species in NOT_YET) throw new Error(`[Bestiary] '${opts.species}' is still being made and not public yet${NOT_YET[opts.species] ? `; ${NOT_YET[opts.species]}` : ''} (have: ${Object.keys(SPECIES).join(', ')})`);
     if (!row) throw new Error(`[Bestiary] unknown species '${opts.species}' (have: ${Object.keys(SPECIES).join(', ')})`);
+    for (const k of ['fur', 'colours']) { const n = opts[k] && Object.keys(NOT_YET).find((x) => x.endsWith('.' + k) && SPECIES[x.split('.')[0]] === row); if (n) throw new Error(`[Bestiary] '${opts.species}': no other coats (${k}) in public yet: ${NOT_YET[n]}`); }
     // (B11) a VARIANT built on the species (the stag beetle's crystal, ice, cyborg, cyborg_crystal): its own glb, the same rig
     const vr = opts.variant ? row.variants?.[opts.variant] : null;
     if (opts.variant && !vr) {
@@ -2246,10 +2608,24 @@ export async function create(opts = {}) {
     const path = bytes ? null : (opts.path || (vr ? vr.path : row.path));
     if (!bytes) bytes = fileBytes(path);
     const gltf = await parseShared(bytes, path);
+    // A COAT OF NUMBERS: opts.fur = a coat's name or { coat, ..., path }: the row's `fur` says of which kind it is (FURS) and where its pages lie (or name them: { kind, path }); mixed before the
+    // materials are dressed; api.fur({ ... }) changes it any time later
+    const wish = typeof opts.fur === 'string' ? { coat: opts.fur } : opts.fur, furKind = wish && (wish.kind ?? row?.fur?.kind), fur = FURS[furKind] ? await FURS[furKind](gltf, { ...(row?.fur || {}), ...wish }) : null;
+    // THE COLOURS (coat_colours.js): opts.colours = a name of the species' list (its row's `colours`: { path }), a row of numbers of your own, or { path, coat } for a glb of your own
+    const paint = opts.colours && (opts.colours.path ? opts.colours : row.colours ? { ...row.colours, coat: opts.colours } : null);
+    if (paint) await paintColours(gltf, paint);
+    // opts.fur = 'hooded' or { coat: 'black', white: 0.2 }: his colours as numbers over one set of maps; the row's fur: { program: 'rat', path } says where the picture of the places lies, or name it: { path }
+    const wishR = typeof opts.fur === 'string' ? { coat: opts.fur } : opts.fur, furR = wishR && ((row?.fur || wishR).program === 'rat') ? await ratCoat(gltf, { ...(row?.fur || {}), ...wishR }) : null;
     // (A1) THE MANIFEST: the glb's record under the row's numbers (for a known species every key the code reads is the row's, as
     // before: motion, materials, lifeScale, gait, body, swim, variants)
     const sp = manifestOf(gltf, row, own ? null : (opts.species || 'octopus'));
     const name = sp.species;
+    // CYBORG PARTS BY LIMB AND SIDE: cyborg: { foreleg: 'L' | 'R' | 'both', style } or parts: [{ limb, side, part, style }] (cyborg_sides.js: who wears what); rows that name their own file go through untouched
+    if (opts.cyborg) {
+        const { cyborgRows, grownOnly } = await import('./cyborg_sides.js'), who = gltf.userData?.bestiary?.species ?? name;
+        if (who === 'human') grownOnly(opts);                                 // (a person's file opened by its path)
+        opts = { ...opts, cyborg: cyborgRows(opts.cyborg, { species: who, sex: opts.sex === 'M' ? 'M' : 'F' }) };
+    }
     const group = gltf.scene;
     group.name = `bestiary_${name}`;
     const gx = gltf.userData?.bestiary?.growth || {};          // the growth family's runtime data (t13's extras)
@@ -2367,7 +2743,9 @@ export async function create(opts = {}) {
     // a file whose cyborg material wears another file's page (pageFor)
     const lent = [];
     group.traverse((o) => { if (o.isMesh && o.material?.userData?.maps_of) lent.push(o); });
-    for (const o of lent) o.material = await pageFor(o, null);
+    for (const o of lent) { const of = o.material.userData.maps_of; o.material = await pageFor(o, null); o.material.userData.file ??= of; }
+    // ANOTHER ANIMAL'S HIDE ON THIS BODY: create({ species: 'red_deer', coat: false, hide: 'komodo', hideLook: { keep: .4 } }) (scaled_skin.js wearScales); eyes, hooves, horns, teeth and hair stay his own
+    const hide = typeof opts.hide === 'string' || opts.hide?.scene ? await wearScales(group, opts.hide, { dust: opts.dust ?? 0, wet: opts.wet ?? 0, ...(opts.hideLook || {}) }) : null;
     const bones = new Map(), sockets = {};
     group.traverse((o) => {
         if (o.isBone) bones.set(o.name, o);
@@ -2378,9 +2756,32 @@ export async function create(opts = {}) {
         // a WING, whatever family the creature's other materials belong to (a bee's wings are worn by other species too): before
         // every family's own route, or the name routing below would hand it the skin's shader
         if (o.isMesh && o.material?.userData?.wing?.kind) { dressWing(o, (U.wing ??= wingUniforms(opts))); return; }
+        // black velvet over steel, and the few stiff hairs that stand off it
+        if (o.isMesh && String(o.material?.userData?.bestiary || '').startsWith('steel_pile')) { dressSteelPile(o, (U.pile ??= steelPileUniforms(opts, U))); return; }
         // a painted coat, whatever family the creature's other materials belong to: before the name routing below, which would
         // hand it the octopus's skin
-        if (bk === 'velvet') { dressVelvet(o, (U.velvet ??= velvetUniforms(opts, U))); return; }
+        // a painted coat may bring its own sheen and glow (extras.velvet: { velvetSheen, velvetGlow })
+        if (bk === 'velvet' && o.material.userData.velvet) U.velvet ??= velvetUniforms({ ...o.material.userData.velvet, ...opts }, U);
+        if (bk === 'plumage' || bk === 'raptor_eye') { dressPlumage(o, (U.plumage ??= plumageUniforms(opts))); feathersGloss(o, U.plumage, opts); dressFowl(o, U.plumage, row.plumage && opts.plumage == null ? { ...opts, plumage: row.plumage } : opts); return; }
+        if (bk === 'velvet') { dressVelvet(o, (U.velvet ??= velvetUniforms(row.velvetEye && opts.velvetEye == null ? { ...opts, velvetEye: row.velvetEye } : opts, U))); return; }
+        if (bk === 'scorpion_shell' || bk === 'scorpion_bristles') { dressScorpion(o, (U.scorpion ??= scorpionUniforms(opts))); return; }
+        if (bk === 'scaled_skin') { dressScaled(o, (U.scaled ??= scaledUniforms(opts))); o.frustumCulled = false; return; }
+        if (bk === 'worn_scales') { o.frustumCulled = false; return; }                               // (create({ hide: 'komodo' }): this body wears another animal's hide already)
+        if (bk === 'lizard_skin') { dressLizard(o, (U.lizard ??= lizardUniforms(opts)), opts); return; }
+        if (bk === 'wet_coat') { dressWetCoat(o, (U.wetCoat ??= wetCoatUniforms(opts, U))); return; }
+        if (bk === 'lantern') { dressLantern(o, (U.lantern ??= lanternUniforms(opts, U))); return; }
+        if (bk === 'animal_eye' && o.material.emissiveMap) { dressAnimalEye(o, (U.animalEye ??= eyeUniforms({ ...(o.material.userData.eye?.rest || {}), ...(opts.eyes || {}) }))); return; }
+        if (bk === 'horn_scales') { dressScales(o, (U.scales ??= scaleUniforms(opts))); return; }
+        // a creased hide; and a few hair cards in an animal's own mesh (tail tuft, lashes, bristles): the cut-out their glb gives them, its hairs whole at a distance
+        if (bk === 'hide') { dressHide(o, (U.hide ??= hideUniforms(opts, U))); return; }
+        if (bk === 'hair_cards') { dressHairs(o); return; }
+        // a cone of bracts: cone_mantle.js dresses it below, once the joints stand
+        if (bk === 'cone') { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return; }
+        if (bk === 'insect_shell' || bk === 'bristles') { dressInsect(o, (U.insect ??= insectUniforms(opts.shell, U))); return; }
+        if (bk === 'ringed_skin') { U.ringed = dressRinged(o, ringedUniforms(opts.skin, U)); return; }
+        if (bk === 'jumper_skin') { U.jumper = dressJumper(o, jumperUniforms(opts.skin, U)); return; }
+        if (bk === 'horn_hide') { dressHorn(o, (U.horn ??= hornUniforms(opts))); return; }
+        if (bk === 'bristled_hide' || bk === 'bristle_cards') { dressBristled(o, (U.bristled ??= bristledUniforms({ ...(gltf.userData?.bestiary?.hide || {}), ...(gltf.userData?.bestiary?.coats?.[opts.colours] || {}), ...(sp.hide || {}), ...(typeof opts.hide === 'object' && !opts.hide?.scene ? opts.hide : {}) }))); return; }
         if (bk === 'shark_skin') { dressShark(o, (U.shark ??= sharkUniforms(opts)), { fileAge: o.material.userData?.age, weight: opts.weight }); return; }
         if (U.beetle && (bk === 'cuticle' || bk === 'compound_eye' || bk === 'membrane')) {
             o.material = beetleMaterial(o.material, U.beetle);
@@ -2392,6 +2793,7 @@ export async function create(opts = {}) {
         if (o.isMesh && o.material?.userData?.bestiary === 'cyborg') {
             // a CYBORG PART: routed by its extras FIRST (CYBORG_PLAN §6.5; by its name an implant called "eye..." would
             // build the organic eye), the name routing below left as it was
+            if (path) o.material.userData.file ??= path;
             o.material = cyborgMaterial(o.material, cyborgUniforms(U, opts, o.material));
             o.castShadow = true;
             o.receiveShadow = true;
@@ -2437,18 +2839,37 @@ export async function create(opts = {}) {
     // record (extras.bestiary.rig.stand), unless opts.stand gives another or false
     const stand = opts.stand === false ? null : (opts.stand ?? gltf.userData?.bestiary?.rig?.stand ?? null);
     const hex = sp.motion === 'hexapod' && opts.motion !== 'none'
-        ? hexapodMotion(bones, opts.seed ?? 1, group, sp, { ...opts, stand }) : null;
+        ? ((sp.gait?.life || opts.gait?.life) && opts.life !== false ? insectMotion : hexapodMotion)(bones, opts.seed ?? 1, group, sp, { ...opts, stand }) : null;
     // (A1) THE LIMBED CASE (locomotion.js limbedMotion): a base on leg chains with no motion of its own (a new quad or biped glb; the
     // human's non-VRM path), or any limbed base asked for it (opts.motion 'limbed': the axolotl's rig on the generic scheduler)
     const limbed = opts.motion !== 'none' && (opts.motion === 'limbed' || (sp.motion === 'limbed' && !opts.motion))
         ? limbedMotion(bones, opts.seed ?? 1, group, sp, { ...opts, stand: opts.stand ?? gltf.userData?.bestiary?.stand ?? null },
             sp.chains) : null;
     const swims = sp.motion === 'swim' && !opts.motion ? swimMotion(bones, opts.seed ?? 1, group, sp, opts) : null;
-    const loco = hex || limbed || swims;
+    // THE FOUR-LEGGED CASE (quadruped.js): gaits by speed, planted feet, trunk, neck, ears, tail, hanging wool, stances: for a glb that brings its numbers (extras.bestiary.motion.quad), or opts.quad, another table
+    // (or a table handed over with the call, quad: { ... }: a file that says nothing of how he walks yet walks by it)
+    const quad = opts.motion !== 'none' && !limbed && (sp.motion === 'quad' || (opts.quad && sp.motion === 'none'))
+        ? quadMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.quad ?? sp.quad ?? gltf.userData?.bestiary?.motion?.quad ?? null) : null;
+    // THE SHELLED CASE (shelled.js): a stiff box on four sprawling legs, a neck that rolls in: for a glb that brings its numbers (extras.bestiary.motion.shelled)
+    const shelled = opts.motion !== 'none' && !limbed && sp.motion === 'shelled' ? shelledMotion(bones, opts.seed ?? 1, group, sp, opts, gltf.userData?.bestiary?.motion?.shelled ?? null) : null;
+    // THE ROLLER CASE (roller.js): on two hind legs, a coat of stiff plates, into a ball and out again: for a glb that brings its numbers (extras.bestiary.motion.roller)
+    const rolling = opts.motion !== 'none' && !limbed && sp.motion === 'roller' ? rollerMotion(bones, opts.seed ?? 1, group, sp, opts, gltf.userData?.bestiary?.motion?.roller ?? null) : null;
+    // A FOWL (fowl_life.js): for a glb whose motion case is 'fowl' (its numbers: extras.bestiary.motion.walk, .fowl, .body)
+    const fowl = opts.motion !== 'none' && !limbed && sp.motion === 'fowl' ? fowlMotion(bones, opts.seed ?? 1, group, sp, opts, gltf.userData?.bestiary?.motion ?? null, gltf.userData?.bestiary ?? null) : null;
+    // THE BIRD CASE (bird_walk.js): two legs, a head that keeps still in space, tail, crest and wings: for a glb that brings its numbers (extras.bestiary.motion.walk, .body)
+    const walker = opts.motion !== 'none' && !limbed && sp.motion === 'bird' ? birdMotion(bones, opts.seed ?? 1, group, sp, opts, gltf.userData?.bestiary?.motion?.walk ?? null, gltf.userData?.bestiary ?? null) : null;
+    const clipped = sp.motion === 'clips' && !opts.motion ? (gltf.userData?.bestiary?.motion?.squamate ? squamateMotion : clipMotion)(gltf, bones, group, sp, opts) : null;
+    const paddles = sp.motion === 'paddler' && !opts.motion ? paddlerMotion(bones, opts.seed ?? 1, group, sp, opts) : null;
+    // A SPRAWLING LIZARD (sprawl.js): legs out to the sides, a trunk that bends like a wave, planted feet, a tongue, stances: for a glb that brings its numbers (extras.bestiary.motion.sprawl)
+    const sprawl = opts.motion !== 'none' && !limbed && sp.motion === 'sprawl'
+        ? sprawlMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.sprawl ?? sp.sprawl ?? gltf.userData?.bestiary?.motion?.sprawl ?? null) : null;
+    const crawls = sp.motion === 'crawl' && !opts.motion ? crawlMotion(bones, opts.seed ?? 1, group, { ...sp, crawl: gltf.userData?.bestiary?.motion?.crawl }, opts) : null;
+    const jumps = sp.motion === 'jumper' && !opts.motion ? jumperMotion(bones, opts.seed ?? 1, group, { ...sp, motionRecord: gltf.userData?.bestiary?.motion }, opts) : null;
+    const loco = hex || limbed || swims || quad || shelled || rolling || clipped || paddles || sprawl || crawls || jumps || walker || fowl;
     const motion = opts.motion === 'none' ? () => {}
         : limbed ? limbed.motion
         : sp.motion === 'radial' ? radialMotion(bones, opts.seed ?? 1, group, sp, opts.pose, cyb?.mounts, reach, chains)
-        : hex ? hex.motion : swims ? swims.motion : () => {};
+        : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : () => {};
     const cables = cyb?.cables || [];
     // C5f (the lead's call 9): the contact shadow's sweep toward the sun. The scene's brightest shadow-casting
     // directional light, looked for from the group's root when the creature joins a scene (the first update can come
@@ -2563,8 +2984,10 @@ export async function create(opts = {}) {
             light.shadow.normalBias = 1.5 * texel;
             return { centre: c, radius: r, texel };
         },
+        life: hex?.life ?? null,                             // what an insect can do: look, take, put, comb, sting, greet ... (insect_life.js)
         chains: chains || [],
         cyborgParts: cyb ? cyb.parts : [],
+        cyborgBare: cyb ? cyb.bare : [],         // where the coat went with the limb: { seat, names, cards }
         cables: cables.map((c) => c.cable),
         update(t) {
             U.t.value = t;
@@ -2602,7 +3025,8 @@ export async function create(opts = {}) {
                 if (g[k] != null) U[u].value = g[k];
             }
         },
-        cyborg(c = {}) {                    // the cyborg glow: { glow, intensity, rate, pulse, tint, accent, eye, eyeBand }
+        cyborg(c = {}) {                    // the cyborg glow: { glow, intensity, rate, pulse, tint, accent, eye, eyeBand }; { style, part }: another look for its parts (cyborg_styles.js), a promise
+            if (c.style !== undefined) { const { style, ...glow } = c; api.cyborg(glow); return import('./cyborg_styles.js').then((s) => s.styleCyborg(api, style, c)); }
             if (!U.cybGlow) return;         // (no cyborg part and no organic glow: nothing to drive)
             if (Array.isArray(c.glow)) U.cybGlow.value.setRGB(c.glow[0], c.glow[1], c.glow[2]);
             else if (c.glow != null) U.cybGlow.value.set(c.glow);
@@ -2615,6 +3039,17 @@ export async function create(opts = {}) {
         },
     };
     api.wear = (acc, o = {}) => wear(api, acc, o);
+    if (fur) api.fur = fur;
+    if (sprawl) api.animal = sprawl.animal;                          // c.animal.pose('bask'), .look(yaw, pitch), .mouth(30), .bite(), .tongue('now'), .lids(1)
+    if (hide) api.hide = hide;
+    if (rolling) api.animal = rolling.animal;                        // c.animal.look(yaw, pitch), .sniff(1), .dig(3), .tongue(1), .roll(), .open(), .blink(), .jaw(x), .lids(x)
+    if (shelled) api.animal = shelled.animal;                        // c.animal.look(yaw, pitch), .hide(), .come(), .bite(), .blink(), .jaw(x), .lids(x)
+    if (walker) { api.animal = walker.animal; walker.mount(api); }     // c.animal.look(yaw, pitch), .crest(1), .tail({ down, fan }), .bill(x), .bob(2), .beat(4), .sun(6), .call(), .shake(), .blink()
+    if (fowl) { api.animal = fowl.animal; fowl.mount(api); }           // c.animal.peck(3), .scratch(2), .drink(2), .preen('wing'), .shake(), .bathe(6), .brood(true), .sleep(true), .flap(), .perch({ to, high }), .crow(), .look(yaw, pitch), .call(2); c.plumage('white')
+    if (quad) api.animal = quad.animal;                              // c.animal.pose('graze'), .look(yaw, pitch), .ears('back'), .chew(true), .gait('trot')
+    // dust under heavy feet (foot_dust.js): footDust: true, or { amount, colour, wind, life }; without it that file is never read
+    if (quad && opts.footDust) api.footDust = (await import('./foot_dust.js')).footDust(api, quad, opts.footDust);
+    if (U.animalEye) api.eyes = U.animalEye;            // api.eyes.set({ pupil: 0 .. 1, colour: 0 .. 1 })
     // (AX12) A SALAMANDER (the axolotl: runtime/axolotl.js): its own skin and eye in place of the routing's above, its size,
     // its motion and controls (speed, turn, walkTo, swim, morph, crease), the remix's hook (api.axolotl)
     // ((A1) on the limbed case the salamander's own motion stays off: its drivers read the bones the scheduler posed)
@@ -2622,6 +3057,15 @@ export async function create(opts = {}) {
         const gait = api.gait;
         Object.assign(api, await axolotlSetup(api, gltf, sp, limbed ? { ...opts, motion: 'none' } : opts));
         if (limbed) api.gait = gait;
+    }
+    // a coat that can be wet: three numbers of the creature's own, live
+    if (U.wetCoat) {
+        api.wet = (v = 1) => { U.wetCoat.wet.value = v; return api; };
+        api.ultraviolet = (v = 1, lamp = null) => { U.wetCoat.ultraviolet.value = v; if (lamp) U.wetCoat.lamp.value.set(...lamp); return api; };
+        api.underWater = (v = true) => { U.wetCoat.air.value = v ? 0 : 1; return api; };
+        api.coatNumbers = U.wetCoat;
+        api.film = (v = 0.85) => { U.wetCoat.film.value = v; return api; };
+        api.waterline = (y = null) => { U.wetCoat.waterline.value = y ?? -1000; return api; };
     }
     // THE COAT (runtime/coat.js): a coat primitive in this glb, or opts.coat = { bytes | asset | path, look, force,
     // skinLayer, shadows } (a style's coat glb, e.g. work/bestiary/coat/out/octopus_shaggy/coat_octopus_shaggy.glb), on
@@ -2643,7 +3087,8 @@ export async function create(opts = {}) {
         const hostCoat = api.axolotl?.coat || null;
         const { interior: _hostInterior, ...hostTerms } = hostCoat || {};
         api.coatCtl = await attachCoat(api, coatGltf, hostCoat ? { ...hostTerms, ...(coatOpts || {}), auto: false }
-            : { groundOcclusion, ...(coatOpts || {}), auto: false, display: { masks: displayMasks, clouds: displayClouds } });
+            : { groundOcclusion, ...(U.wetCoat ? { wetCoat: wetCards(U.wetCoat) } : {}), ...(coatOpts || {}), auto: false, display: { masks: displayMasks, clouds: displayClouds } });
+        for (const b of cyb?.bare || []) for (const m of api.coatCtl.meshes) b.cards = (b.cards || 0) + coatUnder(m, b.seat, b.names, b.collar);
         api.coat = (c = {}) => {
             if (c.force !== undefined) api.coatCtl.force(c.force);
             api.coatCtl.look(c);
@@ -2656,9 +3101,33 @@ export async function create(opts = {}) {
             api.coatInterior = () => api.coatCtl.look({ layerDeep: deep0 * hostCoat.interior() });
             api.coatInterior();
         }
+        // HAIR THAT GREW ON A LIMB A PART HAS TAKEN AWAY goes with it (a horse's fetlock tuft): its points are gathered inside the collar
+        for (const p of cyb?.parts || []) {
+            if (!p.seat) continue;
+            for (const m of api.coatCtl.meshes || []) {
+                const gone = pointsPastSeat(m, p.seat, p.limb);
+                if (gone) pullToSeat(m, gone, p.seat, true);
+            }
+        }
     }
     // THE BODY'S LIGHTER LEVELS (body_lod.js), when its glb carries them: api.bodyCtl { level, screen, drawn, force(level or null) }; opts.bodyLod { bias, force }, false: always level 0
     if (opts.bodyLod !== false) api.bodyCtl = await bodyLevels(gltf, group, opts.bodyLod || {});
+    if (fur && furKind === 'cat') {      // her eyes go with her coat unless the caller has said otherwise
+        api.fur = fur;
+        fur.changed = (n) => { if (U.velvet && typeof n.gloss === 'number') U.velvet.gloss.value = n.gloss; if (U.velvet && typeof n.sheen === 'number') U.velvet.sheen.value = n.sheen; if (U.velvet && typeof n.smooth === 'number') U.velvet.smooth.value = n.smooth; if (api.coatCtl && typeof n.gloss === 'number') { const g = Math.min(1, Math.max(0, (n.gloss - 0.14) / 0.76)); const s = n.soft || 0; api.coatCtl.look({ specular: 0.07 + 0.20 * g, envSpec: 0.16 + 1.14 * g, strandJitter: 0.18 * (1 - 0.75 * s), selfShadow: 0.20 * (1 - 0.7 * s), depthShadow: 0.20 * (1 - 0.7 * s) }); }      /* (the cards mirror what the coat under them mirrors, or every lock on a black cat is a dull string) */ if (U.animalEye && !opts.eyes?.fixed) U.animalEye.set({ ...(opts.eyes?.colour === undefined ? { colour: n.eye } : {}), ...(opts.eyes?.blue === undefined ? { blue: n.blue } : {}) }); };
+        fur.changed(fur.now);
+    }
+    if (row?.purr || opts.purr) {                       // cat.purr(1), cat.purr(0, { out: 1.5 }); cat.purr.level for the sound
+        const inner = api.update, p = catPurr(bones);
+        api.update = (t) => { p.undo(); inner(t); p.apply(t); };
+        api.purr = p.purr;
+    }
+    // A BIRD'S POSES, kept in its glb as clips of one key: api.takePose(name, share) sets one (or stands between it and the one before); it sits when it is born
+    if (U.plumage) mountPlumage(api, gltf, U.plumage, bones, group, opts);
+    // AND HE FLIES (runtime/bird_flight.js), by the numbers and clips in his glb (extras.bestiary.flight): api.flight.plan([...]), api.fly(height), api.land(); until then he sits and looks about. opts.motion 'none' or a pose of the caller's leaves him still
+    if (opts.motion !== 'none' && opts.pose === undefined) mountFlight(api, gltf, bones, group, opts);
+    if (furR) { api.fur = furR; if (api.coatCtl) furR.tips(api.coatCtl.tips); }                             // rat.fur({ coat: 'black' }) at any time
+    if (fur?.ends && api.coatCtl) fur.ends(api.coatCtl.tips);                                  // wolf.fur({ coat: 'white' }) at any time; the hair cards' black ends go with it
     // MOUNT: a mounted part's helper joints on a chain radialMotion does not pose (mountCyborgParts' out.post), posed after the
     // creature's own motion as its case left the update (the axolotl's motion runs after the base update); none: unchanged
     if (cyb?.post) {
@@ -2673,28 +3142,82 @@ export async function create(opts = {}) {
         const inner = api.update;
         api.update = (t) => { inner(t); asm(t); };
     }
+    // SKIN THAT GLIDES over a folding leg (runtime/skin_glide.js), after the creature's motion; api.glide() for a scene that poses the bones itself. A glb without the record: unchanged
+    const glide_ = glidesOf(gltf, group);
+    if (glide_) {
+        const inner = api.update;
+        api.glide = glide_;
+        api.update = (t) => { inner(t); glide_(); };
+    }
     // the followers of a leg that is part of this very file (one written into the creature, or the leg alone): after its motion too
-    const own_ = gltf.userData?.bestiary?.follow?.kind === 'person_leg' ? personLegsOf(gltf, group) : followersOf(gltf, group);
+    const kind_ = gltf.userData?.bestiary?.follow?.kind;
+    const own_ = kind_ === 'forearm' ? (await import('./mech_forearm.js')).forearmsOf(gltf, group) : kind_ === 'person_leg' ? personLegsOf(gltf, group) : followersOf(gltf, group);
     if (own_.length) {
         const inner = api.update;
         api.follow = own_;
-        api.update = (t) => { inner(t); for (const f of own_) f.update(); };
+        api.update = (t) => { inner(t); for (const f of own_) f.update(false, t); };
     }
     // A WINGED ANIMAL (runtime/wing_life.js), by its own record extras.bestiary.motion, case 'winged': it sits, opens its wings, drinks, flies, sails, lands. api.life: programme([...]),
     // fly([...], { land }), sit(s), do({ ... }), where(t). Until it is told anything it sits at the group's own zero. opts.motion 'none': its bones stay the caller's
     if (sp.motion === 'winged' && opts.motion !== 'none') {
-        const { wingLife } = await import('./wing_life.js');
-        api.life = wingLife({ bones, group }, { record: gltf.userData.bestiary.motion, seed: opts.seed ?? 7 });
-        api.life.programme(opts.programme || [{ sit: 1e6, at: { at: [0, 0, 0] } }]);
+        const { wingLife } = await import('./wing_life.js'), rec_ = gltf.userData.bestiary.motion;
+        // an insect that WORKS on a flower says so in its record (motion.work): it gets that life (flower_life.js: sleep, walk, gather, carry, press in, fly); until a scene gives it a flower it sits on plain ground, breathes and feels about
+        api.life = rec_.work ? (await import('./flower_life.js')).flowerLife({ bones, group }, { record: rec_, seed: opts.seed ?? 7 }) : wingLife({ bones, group }, { record: rec_, seed: opts.seed ?? 7 });
+        api.life.programme(opts.programme || (rec_.work ? [{ stay: 1e6, d: 0 }] : [{ sit: 1e6, at: { at: [0, 0, 0] } }]));
         const inner = api.update;
         api.update = (t) => { inner(t); api.life.update(t); };
     }
+    // THE SMALL LIFE OF A SPIDER WASP (wing flicks, beating feelers, quick looks) by the file's own record extras.bestiary.motion.spider_wasp; opts.life false: she holds still
+    const wasp = gltf.userData?.bestiary?.motion?.spider_wasp;
+    if (wasp && opts.life !== false && opts.motion !== 'none') attachSpiderWaspLife(api, { record: wasp, bones, seed: opts.seed ?? 1, moving: (t) => loco?.controls.moving?.(t) ?? false });
+    // WHAT LIVES ON THE WATER'S SKIN (runtime/strider_life.js), by its own record extras.bestiary.motion, case 'skater': it stands, drifts, rows, turns, jumps, cleans itself; its feet rest on the skin of
+    // api.life.pond (runtime/water_skin.js) once a scene has given it one. opts.motion 'none': its bones stay the caller's
+    if (sp.motion === 'skater' && opts.motion !== 'none') {
+        const { striderLife } = await import('./strider_life.js');
+        api.life = striderLife({ bones, group }, { record: gltf.userData.bestiary.motion, seed: opts.seed ?? 7, pond: opts.pond ?? null, programme: opts.programme });
+        const inner = api.update;
+        api.update = (t) => { inner(t); api.life.update(t); };
+    }
+    // HE LIVES ON A BLADE OF GRASS AND IN THE DUSK (runtime/firefly_life.js), by his own record extras.bestiary.motion, case 'firefly': sits, walks, opens, flies, flashes, lands. opts.motion 'none': his bones stay the caller's
+    if (sp.motion === 'firefly' && opts.motion !== 'none') {
+        const { fireflyLife } = await import('./firefly_life.js'), rec = gltf.userData.bestiary.motion, tail = bones.get('abdomen_1'), V3 = (a) => new THREE.Vector3(...a);
+        api.life = fireflyLife({ bones, group }, { record: rec, seed: opts.seed ?? 3, programme: opts.programme, female: !!opts.female });
+        api.lantern = U.lantern ?? null; group.traverse((o) => smokyWing(o.material, opts.wingShine));
+        const inner = api.update;
+        api.update = (t) => { inner(t); api.life.update(t); if (api.lantern && tail) lanternFollow(api.lantern, tail, V3(rec.lantern.at), V3(rec.lantern.dir), api.life.light(t)); };
+    }
     // (A1) THE SPINE (runtime/spine.js): the one contract over the creature's own motion (its update wrapped; nothing runs until a
     // call is made, so a scene that never calls it renders what it did)
+    // the cone lives after the joints have been set: c.cone.hear([x, y, z]) (it listens and opens on that side), .whole(1), .fright(), .hear(null); opts.cone: its options, false: it stays shut
+    const cone = opts.cone === false ? null : await coneMantle(gltf, group, opts.cone || {});
+    if (cone) {
+        const inner = api.update, listen = cone.hear.bind(cone);
+        cone.hear = (p, o) => listen(Array.isArray(p) ? new THREE.Vector3(...p) : p, o);
+        api.update = (t) => { inner(t); cone.update(t); };
+        api.cone = cone;
+    }
     attachSpine(api, { gltf, sp, opts, bones, sockets, group, locomotion: loco });
+    // under ultraviolet light: one call and one number (0 .. 1) for every animal that glows
+    if (U.scorpion) { const glow0 = api.ultraviolet; api.ultraviolet = (v = 1, ...lamp) => { glow0?.(v, ...lamp); U.scorpion.ultraviolet.value = v; return api; }; }
+    if (clipped) clipped.extend(api);
+    if (opts.plates) api.plates = wearPlates(api, opts.plates === true ? {} : opts.plates);
+    // THE MOUTH of an insect whose file has its record: c.mouth(0..1), c.drink(0..1), c.chew(on). Until a call is made it touches nothing
+    if (gltf.userData?.bestiary?.motion?.mouth) attachInsectMouth(api, { record: gltf.userData.bestiary.motion.mouth, bones, group });
+    // FLIGHT of an insect whose file has its record: c.fly(alt), c.land(), c.flight.path(line). Until a call is made it touches nothing
+    if (gltf.userData?.bestiary?.motion?.fly) attachInsectFlight(api, { record: gltf.userData.bestiary.motion.fly, bones, group });
+    // opts.sheen: the tarantula hawk's blue over this creature's own skin (true, or { colour, amount, dark, spread, shift }); c.sheen holds the numbers
+    if (opts.sheen) api.sheen = wearSheen(group, opts.sheen);
+    if (U.bristled && !hide) api.hide = U.bristled;              // api.hide.set({ pigment, belt, spots, mud, mudLine, wet, ... })
     if (swims) swims.extend(api, U);
+    if (jumps) jumps.extend(api, U);                                 // c.life: programme([...]), do({ ... }), land(f), where(t); c.jump(x, z), c.look(x, z)
+    if (crawls) crawls.extend(api);                                  // c.life: programme([...]), do({ ... }), land(f), where(t)
+    if (paddles) paddles.extend(api, U);
     // THE MOTION A WALKER LEAVES IN THE PICTURE is its own again: body, coat and mounted parts (true_motion.js). opts.trueMotion false: as three writes it, twice the step
     if (opts.trueMotion !== false) trueMotionOf(group);
+    // A CYBORG PART IN ANOTHER STYLE (cyborg_styles.js: colours, black and gold, brushed metal ...): opts.cyborg.style for every part, a part's own `style` where it names one. Without either that file is never read
+    if (opts.cyborg && (opts.cyborg.style != null || opts.cyborg.parts?.some?.((p) => p.style != null))) await (await import('./cyborg_styles.js')).styleCreature(api, opts.cyborg);
+    // WINGS ON ANY CREATURE (runtime/worn_wings.js mountWings): opts.wings true, or { which, size, colour, schedule, .. }; api.wings.fold(k, s), .beat(on), .hold({..}), .shake()
+    if (opts.wings) api.wings = await mountWings(api, opts.wings, { species: sp.species, bytes: fileBytes, parse: (b, key) => parseShared(b, key), dress: (o) => dressPlumage(o, (U.plumage ??= plumageUniforms(opts))) });
     if (opts.auto !== false) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(api.update);
     api.update(0);
     return api;
@@ -2709,6 +3232,6 @@ import { fromMakeCreature, compatMakeCreature, installCompat, ready, random, KEY
 import { parseShared, fileBytes } from './gltf_cache.js';
 
 // (A1) register: a new base by name (its glb; the rest from its manifest)
-globalThis.Bestiary = { create, accessory, register: registerSpecies, species: [...Object.keys(SPECIES)],
+globalThis.Bestiary = { create, swarm: makeSwarm, trail: makeTrail, accessory, register: registerSpecies, species: [...Object.keys(SPECIES)],
     random, fromMakeCreature, makeCreature: compatMakeCreature, installCompat, ready, keyTable: KEY_TABLE, keyReport };
 console.log(`[bestiary] Bestiary ready — species: ${Object.keys(SPECIES).join(', ')}`);

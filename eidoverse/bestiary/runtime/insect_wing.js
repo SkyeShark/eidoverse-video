@@ -54,6 +54,7 @@
 // white: next to nothing), less where a vein blocks; the same for the sky behind the wing (the environment's irradiance at -N). Shadows: the
 // sheet must not shade itself, so the shadow is looked up on the side the sun is on (receivedShadowPositionNode, by the scene's
 // own sun, found per render).
+import { stainedWing } from './stained_wing.js';          // kind 'stained': a skin dyed right through
 const THREE = globalThis.THREE;
 const N_COS = 32, N_THK = 128;
 const ANISOTROPY = 16;
@@ -118,6 +119,7 @@ export function wingUniforms(opts = {}) {
         tint: THREE.uniform(new THREE.Color(opts.wingTint ?? 0xffffff)),       // over the veins' and the tinted membrane's colour
         film: THREE.uniform(opts.wingFilm ?? 1.0),                              // the interference: 1 as computed, 0 a plain clear skin
         clear: THREE.uniform(opts.wingClear ?? 1.0),                            // 1 as the glb says; under 1 the membrane thickens toward opaque
+        shadow: THREE.uniform(opts.wingShadow ?? 0.35),                         // how much of the light a vein keeps from what lies under it
         // 'scaled': the palette (the ground: a monarch's orange, a luna's green; the pale scales: dots, fringe; the dark), multiplied over the painting
         ground: THREE.uniform(new THREE.Color(opts.wingGround ?? 0xffffff)),
         pale: THREE.uniform(new THREE.Color(opts.wingPale ?? 0xffffff)),
@@ -129,6 +131,11 @@ export function wingUniforms(opts = {}) {
         sheen: THREE.uniform(opts.wingSheen ?? 1.0),
         scales: THREE.uniform(opts.wingScales ?? 1.0),                          // 0: the close-range scales off (the map alone)
         shadowLift: THREE.uniform(opts.wingShadowLift ?? 0.6),                  // life mm the shadow is looked up off the sheet, on the sun's side
+        // 'clear': how much of the rise toward the edge is left: a wing is no optical flat, its pleats, ripples and hairs hide one another at a low angle; whole (1) it lies on a bee's back as
+        // white foil against a bright sky. And a vein's own shine: whole, its two flanks mirror so much that amber reads as white wire
+        graze: THREE.uniform(opts.wingGraze ?? 0.27),
+        vein: THREE.uniform(opts.wingVeinShine ?? 0.16),
+        there: THREE.uniform(1.0),                                              // 'clear': how much of the whole wing is there (insect_flight.js: at 230 strokes a second it is a ghost in its own blur)
         shadowOpen: THREE.uniform(opts.wingShadowOpen ?? 0.0),                  // how much light falls through the wing onto what lies behind it, in sevenths (a luna 2/7, a monarch 1/7): so many texels of its shadow stay open; for a filter wider than three texels
     };
 }
@@ -144,7 +151,7 @@ export function clearWing(src, W = wingUniforms()) {
     const table = filmTable(spec.film_ior ?? 1.56, nm0, nm1);
     const st = uv();
     const pack = texture(src.thicknessMap, st);
-    const cover = pack.b;
+    const cover = pack.b.mul(W.there);
     const op = mix(float(1.0), pack.r, W.clear).clamp(0.0, 1.0);                                 // the skin's opacity
     const nt = texture(src.normalMap, st);
     const m = new THREE.MeshSSSNodeMaterial();
@@ -164,12 +171,12 @@ export function clearWing(src, W = wingUniforms()) {
     const nv = nrm.dot(positionViewDirection).clamp(0.0, 1.0);
     // the film's colour at this angle and thickness; a vein mirrors as plain chitin (its two faces are tens of microns apart)
     const film = texture(table, vec2(nv.mul((N_COS - 1) / N_COS).add(0.5 / N_COS), pack.g.mul((N_THK - 1) / N_THK).add(0.5 / N_THK)));
-    const f0 = mix(mix(vec3(0.085), film.rgb, W.film), vec3(0.046), op).mul(cover);
+    const f0 = mix(mix(vec3(0.085), film.rgb, W.film), vec3(0.046).mul(W.vein), op).mul(cover);
     const col = texture(src.map, st).rgb.mul(W.tint);
     m.colorNode = col.mul(op).mul(cover);                                                          // premultiplied: the blend adds it whole
     // what is behind is dimmed by the skin's opacity and by what the film mirrors
     const lum = f0.dot(vec3(0.2126, 0.7152, 0.0722));
-    const edge = lum.add(cover.sub(lum).max(0.0).mul(nv.oneMinus().pow(5.0)));
+    const edge = lum.add(cover.mul(W.graze).sub(lum).max(0.0).mul(nv.oneMinus().pow(5.0)));
     m.opacityNode = op.mul(cover).oneMinus().mul(edge.oneMinus()).oneMinus().clamp(0.0, 1.0);
     // Toksvig + the shading normal's variance over the pixel -> the lobe's width
     const rl = nt.rgb.mul(2.0).sub(1.0).length().add(TOKSVIG_DEAD).min(1.0);
@@ -186,7 +193,7 @@ export function clearWing(src, W = wingUniforms()) {
         T.ior.assign(float(1.56));
         T.specularColor.assign(f0);
         T.specularColorBlended.assign(f0);
-        T.specularF90.assign(cover);
+        T.specularF90.assign(cover.mul(W.graze));
     };
     // a pigmented wall lit from behind glows in its own colour
     m.thicknessColorNode = col.mul(op).mul(cover).mul(0.45);
@@ -204,11 +211,12 @@ export function clearWing(src, W = wingUniforms()) {
         g.setup = function (builder) { this.members = [vec4(THREE.output)]; return setup.call(this, builder); };
         m.mrtNode = g;
     }
-    // the shadow: the veins stop the light, the membrane about an eighth of it
+    // the shadow: the membrane stops about an eighth of the light, a vein somewhat over a third. A vein is an amber tube of a twentieth of a millimetre; its full
+    // shadow, as sharp as the map can draw it, would lie on the bee's own back like a net of ink (in life the light comes from a wide sky or lamp)
     if (screenCoordinate) {
         const p = screenCoordinate.xy.floor();
         const ign = p.x.mul(0.06711056).add(p.y.mul(0.00583715)).fract().mul(52.9829189).fract();
-        m.maskShadowNode = ign.lessThan(op.mul(0.9).add(0.10).mul(cover));
+        m.maskShadowNode = ign.lessThan(op.mul(W.shadow).add(0.10).mul(cover));
     }
     m.name = (src.name || 'wing') + '_clear';
     return m;
@@ -515,13 +523,13 @@ export function pickWingLevel(mesh, camera, heightPx) {
 }
 
 // THE KINDS: name -> (src, uniforms) => a material
-export const WING_KINDS = { clear: clearWing, scaled: scaledWing };
+export const WING_KINDS = { clear: clearWing, scaled: scaledWing, stained: stainedWing };
 
 export function wingMaterial(src, W = wingUniforms()) {
     const kind = src.userData?.wing?.kind, build = WING_KINDS[kind];
     if (!build) throw new Error(`[insect_wing] unknown wing kind '${kind}' (have: ${Object.keys(WING_KINDS).join(', ')})`);
     const m = build(src, W);
-    m.userData = { ...(src.userData || {}), wingUniforms: W };
+    m.userData = { ...(src.userData || {}), ...(m.userData || {}), wingUniforms: W };
     return m;
 }
 

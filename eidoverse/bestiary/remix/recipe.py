@@ -623,6 +623,74 @@ SPECIES['tarantula'] = dict(
     notes=['the rings (hip, knee, foot of eight legs, palps, chelicerae, fangs, waist), the chains and the native groups ride the scene extras',
            'a graft that drops triangles drops or rebuilds the primitive\'s bestiary_levels with them (runtime/body_lod.js)',
            'no glasses: eight eyes in 2.7 mm of life (seat_glasses says so); the top hat and the cowboy hat fit, the peaked cap is refused'])
+# the water strider (velvet of 5,708 triangles with every hair, three lighter levels, one page; its colours are painted (runtime/velvet_cuticle.js): no masks pack, so no zone names a channel; the lrefs are the painted
+# page's own lightness: the back's velvet, the silver flank, the legs)
+SPECIES['water_strider'] = dict(
+    family='arthropod', status='built', glb='work/bestiary/animals_in_progress/models/water_strider_WIP.glb', spec={}, spec_ranges={},
+    skin_class='chitin', layers=[],
+    zones=dict(primary=dict(lref=0.040), accent=dict(lref=0.62), soft=dict(lref=0.075), src='the painted page\'s medians'),
+    extent_m=1.3, life_scale=0.02, budget_tier='small',
+    sockets=['socket_crown', 'socket_eyes'] + [f'socket_{k}_{s}' for k in ('eye', 'antenna') for s in 'LR'] + [f'socket_{k}_{l}_{s}' for k in ('foot', 'claw') for l in 'fmh' for s in 'LR'] +
+            ['socket_mouth', 'socket_chest', 'socket_back', 'socket_abdomen_tip'],
+    regions=['head', 'chest', 'abdomen', 'leg', 'feeler', 'beak'], anatomy=['eyes', 'beak'],
+    patch_sets=['shell'], parts={}, seats={},
+    notes=['the rings (hip, knee, foot of six legs, feelers at root and second joint, neck), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitives\' bestiary_levels with them (runtime/body_lod.js)',
+           'how it lives on the water is in runtime/strider_life.js, the water itself in runtime/water_skin.js: create({ species: \'water_strider\', pond })'])
+# the firefly (6,798 triangles with every hair and both clear wings, three lighter levels; his colours are painted (runtime/firefly_lantern.js over velvet_cuticle.js): no masks pack, so no zone names a channel; the
+# lrefs are the painted page's own lightness: the wing cases, the pale borders, the lantern by day)
+SPECIES['firefly'] = dict(
+    family='arthropod', status='built', glb='work/bestiary/animals_in_progress/models/firefly_WIP.glb', spec={}, spec_ranges={},
+    skin_class='chitin', layers=[],
+    zones=dict(primary=dict(lref=0.012), accent=dict(lref=0.28), soft=dict(lref=0.52), src='the painted page\'s medians'),
+    extent_m=0.62, life_scale=0.02, budget_tier='small',
+    sockets=['socket_crown', 'socket_eyes'] + [f'socket_{k}_{s}' for k in ('eye', 'antenna', 'wing') for s in 'LR'] + [f'socket_{k}_{l}_{s}' for k in ('foot', 'claw') for l in 'fmh' for s in 'LR'] +
+            ['socket_mouth', 'socket_pronotum_top', 'socket_chest', 'socket_back', 'socket_abdomen_tip', 'socket_lantern'],
+    regions=['head', 'shield', 'chest', 'case', 'wing', 'abdomen', 'lantern', 'leg', 'feeler'], anatomy=['eyes', 'jaws', 'lantern', 'wings'],
+    patch_sets=['shell'], parts={}, seats={},
+    notes=['the rings (hip, knee, foot of six legs, feelers, neck, waist), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitives\' bestiary_levels with them (runtime/body_lod.js)',
+           'what he does (sits, walks a blade, opens, flies, flashes, lands; the female answers) is in runtime/firefly_life.js; two hundred of them at once: runtime/firefly_meadow.js'])
+# the earthworm (150 rings, bristles and a mouth that opens in one skin of 6,346 triangles, three lighter levels, one draw; his colours are painted (runtime/ringed_skin.js): no masks pack, so no zone names a channel; the lrefs
+# are the painted page's own lightness: the pigment of the back, the saddle, the belly)
+SPECIES['earthworm'] = dict(
+    family='axial', status='built', glb='work/bestiary/animals_in_progress/models/earthworm_WIP.glb', spec={}, spec_ranges={},
+    skin_class='wet_skin', layers=[],
+    zones=dict(primary=dict(lref=0.20), accent=dict(lref=0.30), soft=dict(lref=0.42), src='the painted page\'s medians'),
+    extent_m=1.76, life_scale=0.1, budget_tier='small',
+    sockets=['socket_mouth', 'socket_crown', 'socket_back', 'socket_tail_tip'],
+    regions=['body', 'saddle', 'mouth'], anatomy=['mouth', 'bristles', 'saddle'],
+    patch_sets=['earthworm'], parts={}, seats={},
+    notes=['the rings (behind the saddle, middle), the chain and the native groups ride the scene extras', 'a graft that drops triangles drops or rebuilds the primitive\'s bestiary_levels with them (runtime/body_lod.js)',
+           'how he crawls (stretches and shortens, over real ground, over others, into and out of his hole, pulls a leaf in, flees) is in runtime/crawl.js, his numbers in the file: extras.bestiary.motion.crawl; soil that rides on him: runtime/crumbs.js'])
+# the alligator lizard (one skin of plates of 15,440 triangles, three lighter levels, one page, one draw call; her colours are painted plate by plate (runtime/lizard_skin.js): no masks pack, so no zone names a channel; the lrefs
+# are the painted page's own lightness: the brown back, the black combs of the bands, the pale belly)
+SPECIES['alligator_lizard'] = dict(
+    family='limbed', status='built', glb='work/bestiary/animals_in_progress/models/alligator_lizard_WIP.glb', spec={}, spec_ranges={},
+    skin_class='dry_skin', layers=[],
+    zones=dict(primary=dict(lref=0.175), accent=dict(lref=0.014), soft=dict(lref=0.677), src='the painted page\'s medians'),
+    extent_m=1.76, life_scale=0.2, budget_tier='small',
+    sockets=['socket_crown', 'socket_eyes', 'socket_neck', 'socket_chest', 'socket_back_mid', 'socket_tail_base', 'socket_tail_tip'] + [f'socket_{k}_{s}' for k in ('eye', 'wrist', 'ankle', 'claw_f', 'claw_h') for s in 'LR'],
+    regions=['head', 'trunk', 'limb', 'tail'], anatomy=['eyes', 'jaw', 'tongue'],
+    patch_sets=['body'], parts={}, seats={},
+    notes=['the rings (neck, waist, the tail at root and middle, shoulder, elbow, wrist, hip, knee, ankle, eyes), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitive\'s bestiary_levels with them (runtime/body_lod.js)',
+           'what she does (walk, flight like a snake, bask, threat, tongue, twigs) is in runtime/squamate.js and twig_hold.js; her tail comes off, twitches, grows again: runtime/tail_off.js, create({ tail: \'stump\' | { regrown: { at, length } } })',
+           'her skin is a material others can wear: runtime/plated_skin.js'])
+# the jumping spider (black scales, metal jaws, deep eyes, 9,172 triangles with every hair, three lighter levels; her colours are painted (runtime/jumper_skin.js): no masks pack, so no zone names a channel; the lrefs are the
+# painted page's own lightness: the black coat, the white spots, the metal)
+SPECIES['jumping_spider'] = dict(
+    family='arthropod', status='built', glb='work/bestiary/animals_in_progress/models/jumping_spider_WIP.glb', spec={}, spec_ranges={},
+    skin_class='chitin', layers=[],
+    zones=dict(primary=dict(lref=0.012), accent=dict(lref=0.62), soft=dict(lref=0.10), src='the painted page\'s medians'),
+    extent_m=0.75, life_scale=0.02, budget_tier='small',
+    sockets=['socket_crown', 'socket_eyes'] + [f'socket_eye_{e}_{s}' for e in ('AME', 'ALE', 'PLE') for s in 'LR'] + [f'socket_mandible_{s}' for s in 'LR'] +
+            [f'socket_{k}_{n}_{s}' for k in ('foot', 'claw') for n in (1, 2, 3, 4) for s in 'LR'] + ['socket_mouth', 'socket_chest', 'socket_back', 'socket_tail_base', 'socket_tail_tip', 'socket_abdomen_tip', 'socket_fx_silk'],
+    regions=['carapace', 'abdomen', 'leg', 'palp', 'chelicera', 'eye'], anatomy=['eyes', 'fangs', 'spinnerets'],
+    patch_sets=['shell'], parts={}, seats={},
+    notes=['the rings (hip, knee, foot of eight legs, palps, chelicerae, fangs, waist), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitives\' bestiary_levels with them (runtime/body_lod.js)',
+           'what she does (goes in darts, turns to look, crouches, fixes a thread, leaps, cleans) is in runtime/jumper_life.js, her numbers in the file: extras.bestiary.motion.jumper'])
 
 
 def arms_regex(labels, joints=r'\d+', base='octopus'):
@@ -650,9 +718,9 @@ PARTS = {
     'nautilus_shell': dict(archetype='shell', status='planned', uv_family='nautilus_shell',
                            seats=['socket_mantle_apex'], tris=6000, rigid=True,
                            src='DESIGN.md ATTACHMENTS: shells (not built)'),
-    'ram_horns': dict(archetype='horn', status='planned', uv_family='horn_ram', seats=['socket_horn_L',
-                                                                                     'socket_horn_R'],
-                      tris=3000, rigid=True, src='DESIGN.md horns: spike, ram, antler, moose, narwhal (not built)'),
+    # worn by runtime/horns.js: wearHorns(creature, { as }); its seat on each head stands in the glb (extras.bestiary.fits)
+    'ram_horns': dict(archetype='horn', status='built', species='desert_bighorn', uv_family='horn_ram', seats=['socket_horn_L', 'socket_horn_R'],
+                      tris=3562, rigid=True, glb='work/bestiary/animals_in_progress/models/ram_horns_WIP.glb', src='a mesh and a page of its own'),
     'canid_jaw': dict(archetype='jaw', status='planned', uv_family='wolf_head', seats=['socket_jaw'], tris=4000,
                       rigid=False, src='PLAN.md phase 2'),
     # (B10: the tris the built glb's mandible carries, 2,952: BEETLE_PLAN §6.8 estimated the cage's 2,930)
@@ -707,16 +775,32 @@ CYBORG_PARTS = {
     # (`rigid`: the cyborg beetle's mech fore leg, live in its cyborg variants)
     # `sprung_paw`: the four-legged foreleg (work/bestiary/cyborg_parts/quadruped_leg/game): one drawing, one baked and painted page, a mesh of its own for every host's measures (drawn_per_host). A size is
     # two files, left and right, that the runtime mounts on the host's own bones (bestiary.js, kind mech_leg); k: its girth against the first wolf's; tris: what one leg adds, less the limb it takes away
-    'mech_leg': dict(status='built', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=(8300, 11900), hosts=dict(rigid=('beetle',), sprung_paw=('wolf', 'axolotl')), drawn_per_host=('sprung_paw',),
-                     sizes=dict(wolf=dict(default='own', own=dict(k=1.0, triangles=(11881, 5286, 1074), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_L.glb',
-                                                                                                                                    R='work/bestiary/cyborg_parts/quadruped_leg/game/build/wolf_sprung_paw_R.glb'))),
-                                axolotl=dict(default='own', own=dict(k=0.28, triangles=(11300, 4984, 1018), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/quadruped_leg/game/build/axolotl_sprung_paw_L.glb',
-                                                                                                                                         R='work/bestiary/cyborg_parts/quadruped_leg/game/build/axolotl_sprung_paw_R.glb'))))),
+    'mech_leg': dict(status='built', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=(8300, 11900), hosts=dict(rigid=('beetle',), sprung_paw=('wolf', 'axolotl', 'coyote', 'brown_bear', 'desert_cottontail', 'llama'), split_hoof=('red_deer', 'red_deer_hind'), climbing_hoof=('desert_bighorn',), two_toed_pad=('llama',), split_hock=('red_deer', 'red_deer_hind', 'desert_bighorn', 'llama')), drawn_per_host=('sprung_paw', 'sprung_hoof', 'split_hoof', 'climbing_hoof', 'two_toed_pad', 'sprung_hock', 'split_hock', 'sprung_sole'),
+                     sizes=dict(wolf=dict(default='own', own=dict(k=1.0, triangles=(11861, 5284, 1073), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/wolf_sprung_paw_L.glb',
+                                                                                                                                    R='work/bestiary/cyborg_parts/both_sides/build/wolf_sprung_paw_R.glb'))),
+                                axolotl=dict(default='own', own=dict(k=0.28, triangles=(11287, 4972, 1017), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/axolotl_sprung_paw_L.glb',
+                                                                                                                                         R='work/bestiary/cyborg_parts/both_sides/build/axolotl_sprung_paw_R.glb'))),
+                                # the hoofed foreleg (work/bestiary/cyborg_parts/hoofed_leg): drawn on the horse, laid on the stag by one map of space; k: its hardware against the horse's
+                                # every wearer left and right (work/bestiary/cyborg_parts/both_sides); one page for all paws, one for all split hoofs
+                                coyote=dict(default='own', own=dict(k=0.81, triangles=(11893, 5288, 1074), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/coyote_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/coyote_sprung_paw_R.glb'))),
+                                brown_bear=dict(default='own', own=dict(k=2.1, triangles=(13012, 5410, 1245), tris=(8300, 13100), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/bear_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/bear_sprung_paw_R.glb'))),
+                                desert_cottontail=dict(default='own', own=dict(k=0.22, triangles=(11305, 4993, 1016), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/rabbit_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/rabbit_sprung_paw_R.glb'))),
+                                llama=dict(default='own', own=dict(k=0.62, triangles=(11978, 4346, 1118), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/llama_hoofed_fore_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/llama_hoofed_fore_R.glb')), split_hock=dict(k=0.62, triangles=(11985, 4306, 1216), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/llama_hoofed_hind_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/llama_hoofed_hind_R.glb')),
+                                           sprung_paw=dict(k=1.5, triangles=(11886, 5288, 1073), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/llama_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/llama_sprung_paw_R.glb'))),
+                                # the split feet of cyborg_parts/hoofed_leg: one drawing by numbers, one page for all; k: the hardware against the horse's
+                                red_deer_hind=dict(default='own', own=dict(k=0.6, triangles=(11968, 4478, 1182), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/doe_hoofed_fore_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/doe_hoofed_fore_R.glb')), split_hock=dict(k=0.6, triangles=(11969, 4438, 1280), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/doe_hoofed_hind_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/doe_hoofed_hind_R.glb'))),
+                                desert_bighorn=dict(default='own', own=dict(k=0.6, triangles=(11992, 4478, 1182), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/bighorn_hoofed_fore_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/bighorn_hoofed_fore_R.glb')), split_hock=dict(k=0.6, triangles=(11993, 4438, 1280), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/bighorn_hoofed_hind_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/bighorn_hoofed_hind_R.glb'))),
+                                red_deer=dict(default='own', own=dict(k=0.69, triangles=(11968, 4478, 1182), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/stag_hoofed_fore_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/stag_hoofed_fore_R.glb')), split_hock=dict(k=0.69, triangles=(11969, 4438, 1280), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/stag_hoofed_hind_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/stag_hoofed_hind_R.glb'))))),
     # (C3, live since L3) the robot hand at the human's wrist: built in work/bestiary/cyborg_robot/c3 through
     # forge/assemble.py's part path at the wrist's ring record, so it needs what that path needs (the FAMILY round: it
     # waited on 'mech_leg', the cyborg forge's own rigid-chain stage, which it was never built by)
+    # `braided_hand`: the forearm with hand for people (work/bestiary/cyborg_parts/human_arm/game): one drawing, one baked and painted page for a woman's and a man's size and both sides; mounted at run time on the
+    # person's own bones (runtime/mech_forearm.js wearForearm, by bestiary.js create({ species: 'human', cyborg })). tris: what one arm adds, less the skin it takes away; `look`: what a row may ask of it (slots.LOOK_KEYS)
     'mech_arm': dict(status='live', needs=['slot_kinds', 'chain_cut', 'ring_records', 'assemble'], tris=None,
-                     hosts=dict(robot_hand=('human',))),
+                     hosts=dict(robot_hand=('human',), braided_hand=('human',)), drawn_per_host=('braided_hand',),
+                     look=dict(shell='ceramic', wear=1.0),
+                     sizes=dict(human=dict(default='F', F=dict(k=1.0, triangles=(10944, 6483, 1632), tris=(7544, 10944), glb=dict(L='work/bestiary/cyborg_parts/human_arm/game/build/braided_hand_F_L.glb', R='work/bestiary/cyborg_parts/human_arm/game/build/braided_hand_F_R.glb')),
+                                           M=dict(k=1.13, triangles=(10943, 6482, 1632), tris=(7543, 10943), glb=dict(L='work/bestiary/cyborg_parts/human_arm/game/build/braided_hand_M_L.glb', R='work/bestiary/cyborg_parts/human_arm/game/build/braided_hand_M_R.glb'))))),
     'mech_tail': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_chain'], tris=None),
     'mech_antenna': dict(status='planned', needs=['slot_kinds', 'chain_cut', 'mech_chain'], tris=None),
     'machine_head': dict(status='planned', needs=['slot_kinds', 'machine_head'], tris=None),
@@ -1734,7 +1818,7 @@ def manifest_from_glb(path, uv_res=256):
 
     ex = (j.get('extras') or {}).get('bestiary') or {}
     inferred = []
-    skin = j['skins'][0] if j.get('skins') else {'joints': []}
+    skin = {'joints': list(dict.fromkeys(k for s in j.get('skins') or [] for k in s['joints']))}          # (every skin's joints; the bones of his arm, that carry no point, ride the small skin of his eyes)
     bones = [nodes[k]['name'] for k in skin['joints']]
     joint_set = set(skin['joints'])
     bone_parent = {nodes[k]['name']: (nodes[parent[k]]['name'] if k in parent and parent[k] in joint_set else None)
@@ -2769,8 +2853,9 @@ def resolve_cyborg_runtime(r, manifest):
             # a part drawn for this host: its file by base, size and side
             side = (manifest['chains'][pl['chain']].get('side') or 'L')
             sz = (CYBORG_PARTS[F].get('sizes') or {}).get(r['base']) or {}
-            own = sz.get((pl.get('row') or {}).get('size') or sz.get('default')) or {}
-            parts.append(dict(kind=F, variant=v, chain=pl['chain'], cut=pl['cut'], asset=f'cyborg_{F}_{v}_{r["base"]}_{side}', **({'path': own['glb'][side]} if own.get('glb') else {})))
+            own = sz.get((pl.get('row') or {}).get('size') or (v if v in sz else sz.get('default'))) or {}
+            parts.append(dict(kind=F, variant=v, chain=pl['chain'], cut=pl['cut'], asset=f'cyborg_{F}_{v}_{r["base"]}_{side}', **({'path': own['glb'][side]} if own.get('glb') else {}),
+                              **({'look': dict((pl.get('row') or {})['look'])} if (pl.get('row') or {}).get('look') else {})))
         elif pl['interface'] == 'chain':
             parts.append(dict(kind=F, variant=v, chain=pl['chain'], cut=pl['cut'], asset=f'cyborg_{F}'))
             if (pl.get('row') or {}).get('hose') == 'plates':
@@ -3294,7 +3379,7 @@ def _self_test(verbose=True):
     check(prec < 0.88, f'the measured check sees it: precision {prec:.2f}')
     bad = merge(r, dict(parts={'socket_mouth': dict(part='octopus_beak', material='octopus_teeth')}))
     check('part.material_missing' in _codes(validate(bad, man), 'error'), 'a missing material slot is an error')
-    bad = merge(r, dict(parts={'socket_horn_L': dict(part='ram_horns', material='horn_ram')}))
+    bad = merge(r, dict(parts={'socket_horn_L': dict(part='nautilus_shell', material='nautilus_shell')}))
     pr = validate(bad, man)
     check('socket.missing' in _codes(pr, 'error') and 'part.not_built' in _codes(pr, 'missing'),
           'a planned part on a socket the octopus lacks: socket error + part missing')
@@ -3530,9 +3615,9 @@ def _self_test(verbose=True):
     check(EL.check_table() == [], 'the element table is self-consistent')
     # ---- the CYBORG slot rule (C0: remix/slots.py; work/bestiary/tests/c00_slots.py prints every gate)
     # (the FAMILY round) the organ half: 20 families, 49 allowed pairs beside the cyborg half's 22 (17 before the C5 mech
-    # tentacle fit limb for limb: every limb chain and a tail)
+    # tentacle fit limb for limb: every limb chain and a tail); a spider's palp is a limb chain too: 7 pairs more, 1 of them cyborg
     cyb_pairs = [p for p in SL.allowed_pairs() if p[0] in SL.CYBORG_FAMILIES]
-    check(SL.check_table() == [] and len(SL.allowed_pairs()) == 71 and len(cyb_pairs) == 22 and
+    check(SL.check_table() == [] and len(SL.allowed_pairs()) == 78 and len(cyb_pairs) == 23 and
           len(SL.CYBORG_FAMILIES) == 13 and len(SL.ORGAN_FAMILIES) == 20 and 'leg_graft' in SL.ORGAN_FAMILIES,
           f'the closed table checks itself: {len(SL.CYBORG_FAMILIES)} cyborg + {len(SL.ORGAN_FAMILIES)} organ families x '
           f'{len(SL.KINDS)} kinds, '

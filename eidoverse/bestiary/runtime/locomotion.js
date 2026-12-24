@@ -34,6 +34,7 @@
 // the integration grid's precision (the B11 open-loop plan let the walk's speed ramp start under the turn's ramp-down: a curved
 // start, 4-12 mm off at hero scale; tests/g03_walkto.mjs measures both).
 const THREE = globalThis.THREE;
+import { hingeSolver, actionLayer } from './hinge_legs.js';          // legs with true hinges; actions played over a walk
 
 export function hash01(i, seed) {
     // lowbias32 (the forge's hash), to [0, 1) (bestiary.js's own, the same bits)
@@ -958,7 +959,7 @@ export function tarsusFrames(L, ops, root0, rootInv0) {
     return L;
 }
 // the solver function a slot's anatomy calls (makeSolvers' names)
-export const solverKey = (anatomy) => (anatomy === 'tentacle' ? 'tentacle' : anatomy === 'tarsus' ? 'tarsus' : 'limb');
+export const solverKey = (anatomy) => (anatomy === 'tentacle' ? 'tentacle' : anatomy === 'tarsus' ? 'tarsus' : anatomy === 'hinges' ? 'hinges' : 'limb');
 // a slot's SOLVER INPUTS from its record (L.anatomy set; js the record's joints as bones) and its solver's rest data: a tentacle
 // the chain's joints to its tip socket (the path solve); an arthropod leg tarsusSlot's four (the tarsus solver; L.contact its
 // tarsus, for the probes); a limb (plantigrade / digitigrade / paw / mech) its upper, lower, ankle and contact joints, the
@@ -969,6 +970,8 @@ export function slotInit(solvers, L, c, js, ctx) {
     if (L.anatomy === 'tentacle') {
         L.joints = js; L.tipNode = c.tip ? (group.getObjectByName(c.tip) || null) : null;
         solvers.tentacleInit(L);
+    } else if (L.anatomy === 'hinges') {
+        solvers.hingesInit(L, c, js, group);
     } else if (L.anatomy === 'tarsus') {
         Object.assign(L, tarsusSlot(c, js, bones));
         // (r1c, the lead's call (c)) THE ANKLE'S STOPS: the graft record's stops (cross/tests/g08_stops.py: each joint swept on
@@ -1736,7 +1739,7 @@ export function makeSolvers(ctx) {
         }
         L.err = inP(L.tipNode || L.joints[L.joints.length - 1]).distanceTo(foot);
     }
-    return { tarsusInit, tarsus, tarsus2Init, tarsus2, limbInit, limb, pawInit, tentacleInit, tentacle };
+    return { tarsusInit, tarsus, tarsus2Init, tarsus2, limbInit, limb, pawInit, tentacleInit, tentacle, ...hingeSolver(ctx) };
 }
 
 // =============================================================================================== (B11) THE HEXAPOD (a case)
@@ -1863,6 +1866,10 @@ export function hexapodMotion(bones, seed, group, sp, opts = {}) {
         else slotInit(solvers, L, L.rec, L.js, { bones, group, G, ops, root0, rootInv0 });
     }
     const api = gait.controls;
+    // THE TRUNK OVER ITS STEPS and THE SMALL LIFE OF WHAT IS NOT A LEG (memberLife, as the limbed case has it), both opt-in by the glb's record: motion.walk.trunk { heave, sway (the file's metres),
+    // yaw, roll, pitch (degrees), phase (cycles) }: she rises and sinks once a tripod, leans and turns once a cycle; the legs are solved after it, so the planted feet stay where they are. motion.walk.members: memberLife's rows
+    const TR = G.trunk ? { heave: 0, sway: 0, yaw: 0, roll: 0, pitch: 0, phase: 0, ...G.trunk } : null, DEG = Math.PI / 180, T2 = 2 * Math.PI;
+    const members = memberLife(bones, G.members, new Set(legs.flatMap((L) => (L.joints || [L.coxa, L.femur, L.tibia, L.tarsus]).filter(Boolean).map((j) => j.name))));
     function motion(t) {
         api.now = t;
         for (const [n, b] of bones) { const r = rest.get(n); b.quaternion.copy(r.q); b.position.copy(r.p); }
@@ -1871,6 +1878,13 @@ export function hexapodMotion(bones, seed, group, sp, opts = {}) {
         ops.refresh();
         const S = gait.integrate(t + gait.AHEAD);
         const body = gait.bodyM(S, t);
+        const c = TR || members ? gait.at(S, S.C, t) : 0;
+        const om = TR || members ? Math.min(1, Math.max(0, (gait.at(S, S.C, t + 0.05) - gait.at(S, S.C, t - 0.05)) / 0.1 / Math.max(G.fMin, 1e-6))) : 0;
+        if (TR && om > 0) {
+            const a = T2 * (c + TR.phase);
+            body.p.add(new V3(TR.sway * Math.sin(a), TR.heave * Math.cos(2 * a), 0).multiplyScalar(om).applyQuaternion(body.q));
+            for (const [x, g] of [[new V3(0, 1, 0), TR.yaw * Math.cos(a)], [new V3(0, 0, 1), TR.roll * Math.sin(a)], [new V3(1, 0, 0), TR.pitch * Math.sin(2 * a)]]) body.q.multiply(new Q().setFromAxisAngle(x, om * g * DEG));
+        }
         root.position.copy(body.p);
         root.quaternion.copy(body.q);
         root.updateMatrixWorld(true);
@@ -1884,6 +1898,7 @@ export function hexapodMotion(bones, seed, group, sp, opts = {}) {
             const a = j.amp * Math.sin(2 * Math.PI * (j.f * t + j.ph));
             j.b.quaternion.multiply(ops.qa.setFromAxisAngle(j.axis, a));
         }
+        if (members) members(t, c, om);
         group.updateMatrixWorld(true);
     }
     // the gait's state for gates and probes, in world metres: each leg's phase, stance, swing lift, the foot's target and the
@@ -2031,6 +2046,8 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
         .filter((a) => a.b);
     for (const a of arms) a.q0 = a.b.quaternion.clone();
     const life = memberLife(bones, G.members, new Set(sup.flatMap((x) => x.js.map((j) => j.name))));
+    const acts = actionLayer(bones, G.actions);                       // a sting, a grasp: api.play(name)
+    if (acts) { api.actions = acts.names; api.play = (name, rate) => acts.play(name, api.now, rate); }
     function motion(t) {
         api.now = t;
         for (const [n, b] of bones) { const r = rest.get(n); b.quaternion.copy(r.q); b.position.copy(r.p); }
@@ -2041,6 +2058,7 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
         const c = gait.at(S, S.C, t);
         const om = Math.min(1, Math.max(0, (gait.at(S, S.C, t + 0.05) - gait.at(S, S.C, t - 0.05)) / 0.1 / Math.max(G.fMin, 1e-6)));
         if (G.crouch) body.p.y -= om * G.crouch * Lleg;
+        acts?.carry(t, body);                                         // an action may lean the whole animal: the legs are solved after it
         if (nLegs === 2) {
             // two vaults per cycle (one per stance), highest at each mid-stance
             body.p.y += om * G.bob * Lleg * (Math.cos(4 * Math.PI * (c + legs[0].off - 0.5 * G.duty)) - 1) * 0.5;
@@ -2060,6 +2078,7 @@ export function limbedMotion(bones, seed, group, sp, opts = {}, chains = []) {
             solvers[solverKey(L.anatomy)](L, foot, th, up, body);
         }
         if (life) life(t, c, om);
+        acts?.apply(t);
         if (nLegs === 2) {
             for (const a of arms) {
                 // the arms HANG first (a bind in T or A: the upper arm turned, the least turn, from its rest line to down and 12 deg
