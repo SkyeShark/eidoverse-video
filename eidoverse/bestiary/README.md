@@ -37,9 +37,9 @@ bighorn ram, red deer stag, red deer hind, red deer calf, African elephant bull,
 ground pangolin, desert tortoise, Komodo dragon, Arizona alligator lizard, red-tailed hawk, greater roadrunner,
 western gull, tiger shark, honey bee, Mexican redknee tarantula, tarantula hawk, giant desert hairy scorpion, bold
 jumping spider, water strider, Eastern firefly, monarch butterfly, luna moth, yucca moth, earthworm, red harvester
-ant, big-headed ant, soldier, leafcutter ant, and lighter versions of the octopus, the axolotl and the stag beetle.
-They walk, swim, fly and rest by themselves, and can wear each other's wings, horns and hides, and machine legs on the
-left, the right or both sides. Everything there is **work in progress** and will still change.
+ant, big-headed ant soldier, leafcutter ant, and the octopus, the stag beetle and a lighter axolotl. They walk, swim,
+fly and rest by themselves, and can wear each other's wings, horns and hides, and machine legs on the left, the right
+or both sides. Everything there is **work in progress** and will still change.
 
 ## What works today
 
@@ -140,7 +140,8 @@ below are under `work/bestiary/`; sizes in MB as shipped.
 
 | File | Triangles | Textures | MB | Status |
 |---|---:|---|---:|---|
-| `octopus/octopus.glb` (203 joints, colour-change display packs) | 237,880 | 21 (max 2048) | 28.2 | live |
+| `animals_in_progress/models/octopus_WIP.glb` (the octopus by its plain name: a new shape and a new way of moving, 203 joints, two lighter levels, 5 draw calls) | 35,708 / 10,520 / 1,514 | 20 (max 2048) | 14.6 | live |
+| `octopus/octopus.glb` (his former shape, `variant: 'cinematic'`; 203 joints, colour-change display packs) | 237,880 | 21 (max 2048) | 28.2 | live |
 | `animals_in_progress/models/stag_beetle_WIP.glb` (the stag beetle by its plain name: a new shape on the same 104 joints, three lighter levels, 3 draw calls; authored at 10x life size) | 10,870 / 3,958 / 1,918 / 782 | 7 (max 2048) | 6.6 | live |
 | `realtime/stag_beetle/out/stag_beetle_light.glb` (the former shape's light version, two lighter levels: load it by `path`) | 19,898 / 6,554 / 2,447 | 6 (max 2048) | 22.4 | delivered |
 | `beetle/out_b58/stag_beetle_rig.glb` (its heavier version, `variant: 'cinematic'`) | 49,568 | 12 (max 2048) | 41.8 | live |

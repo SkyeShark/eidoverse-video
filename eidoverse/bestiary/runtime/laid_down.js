@@ -1,5 +1,6 @@
 // laid_down.js: A STANCE LAID DOWN JOINT BY JOINT, for what no rule of the walking program finds by itself: an animal curled up asleep, the back a bow, the head round at the hind paws, the tail over the nose.
 // quadruped.js calls it when his table has `laid`; an animal without it never comes here.
+// HOW LONG A STANCE TAKES CAN BE READ, so that a film or a game can wait for it: const s = c.animal.pose('lie', { in: 1.2 }) gives back the seconds until he is there, c.animal.takes('stand') says them without telling him. Who lies on folded legs (getting_up.js) needs what his size needs, whatever `in` says.
 //   rec.laid = { keys: [{ at: 0.5, pelvis: [x, y, z], D: { spine_0: [x, y, z, w], ... } }, { at: 1, pelvis, D }],      the way down, step by step: each joint's turn against the rest stance and the place of the hips, in the animal's own frame (x left, y up, z ahead)
 //                wake: { neck_0: [x, y, z, w], ... },                                                                  the same for the joints that change when he lifts his head and looks
 //                breathes: { joint: [aside, up, ahead] } }                                                             how far a joint goes with one breath, metres, in the rest frame (here for lying; standing: rec.breathes)

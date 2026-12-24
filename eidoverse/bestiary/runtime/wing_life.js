@@ -1,10 +1,10 @@
 // wing_life.js: THE LIFE OF A WINGED ANIMAL: how it flies, glides, takes off, lands, sits, opens its wings, drinks, cleans itself, trembles itself warm. For any creature whose glb carries
-// extras.bestiary.motion = { case: 'winged', ... }: nothing below knows a species, every number stands in that record (work/bestiary/lepidoptera/body/life/l4_record.py writes it; what each word means stands there).
+// extras.bestiary.motion = { case: 'winged', ... }: nothing below knows a species, every number stands in that record.
 //
-//     const life = wingLife(creature, { seed: 7 });                 // creature: what bestiary.js create() returns (or { bones: Map(name -> Bone), group, record })
+//     const c = await create({ species: 'monarch' }), life = c.life;       // create() makes it; for a body of your own: wingLife({ bones: Map(name -> Bone), group, record }, { seed: 7 }), record: that motion
 //     life.programme([ { sit: 3, at: perch, do: [{ open: [[0, 0], [0.8, 0.9], [1.9, 0]] }] }, { fly: [[x, y, z], ...], land: perch2 }, { sit: 4 } ]);
 //     life.update(t);                                                // seconds; any t in any order: the flight is flown once, when the programme is made, and then only read
-//   live: life.fly([p, ...], { land: perch }), life.sit(seconds), life.do({ sip: 2 }): the same from now on.
+//   live: life.fly([p, ...], { land: perch }), life.sit(seconds), life.do({ sip: 2 }): the same from now on. Without `land` it comes back to the perch it left; land: null = out and away, it does not land.
 //
 // FIVE IDEAS
 //   1. ONE SHEET, TWO WINGS (sheetAt): fore and hind wing read their place in the air from one curved surface: the front edge leads, what lies behind follows later, the tip follows the root, the twist grows from nothing
@@ -299,7 +299,7 @@ export function wingLife(creature, opts = {}) {
         const from = last, dt = 1 / HZ, W = life;                                              // (scene units x life = life metres; the group's own scale is the caller's)
         const toLife = (p) => new V3(...(p.isVector3 ? p.toArray() : p)).multiplyScalar(W);
         const goals = a.fly.map((g) => ({ p: toLife(Array.isArray(g) || g.isVector3 ? g : g.at), speed: g.speed, r: g.near ?? F.near, sail: g.sail }));
-        const land = a.land ? perchFrame(a.land === 'same' ? from.fr.src : a.land) : null;
+        const land = a.land ? perchFrame(a.land === 'same' ? from.fr?.src : a.land) : null;
         const off0 = body.b.clone().sub(rig.root.b).multiplyScalar(U);                         // the body's middle over the perch
         const start = from?.kind === 'fly' ? null : from.fr, rows = [];
         const x = new V3(), v0 = a.speed ?? F.speed, rnd = (i) => hash(i + lines.length * 97, seed + 11);
@@ -342,8 +342,8 @@ export function wingLife(creature, opts = {}) {
                             n0: nod, n1: F.landing.nod, nEnd: land.nod, om };
                         i--; t -= dt; continue;
                     }
-                    if (gi >= goals.length - 1) break;
-                    gi++; continue;
+                    if (gi < goals.length - 1) { gi++; continue; }
+                    if (t >= 0.6) break;                                                     // (places so near that they are reached before it has left the perch: it flies toward the last one for a moment all the same)
                 }
                 const off = jump && t < jump.time ? 1 : 0;                                       // (still pushing off with the legs)
                 const wantH = Math.atan2(dx, dz) + fade * F.waver.head * RAD * (waver(t * F.waver.hz, seed) + 0.5 * waver(t * F.waver.hz * 2.3, seed + 3));
@@ -663,7 +663,7 @@ export function wingLife(creature, opts = {}) {
         update(t) { clock = t; return pose(t); },
         // live: from now on
         cut() { while (lines.length && lines[lines.length - 1].t0 > clock) lines.pop(); const a = lines[lines.length - 1]; if (a && a.kind === 'sit') { a.t1 = clock; end = clock; } last = a || null; if (last?.kind === 'fly') end = last.t1; },
-        fly(places, o = {}) { api.cut(); const a = addFly({ fly: places, ...o }); const b = lines[lines.length - 2]; if (b?.kind === 'sit') b.before = a; if (o.land) addSit({ sit: 1e6 }); return a.t1; },
+        fly(places, o = {}) { api.cut(); if (o.land === undefined && last?.fr?.src) o = { ...o, land: 'same' }; const a = addFly({ fly: places, ...o }); const b = lines[lines.length - 2]; if (b?.kind === 'sit') b.before = a; if (o.land) addSit({ sit: 1e6 }); return a.t1; },
         sit(seconds = 1e6, o = {}) { return addSit({ sit: seconds, ...o }); },
         do(d) { const a = lines.find((q) => q.kind === 'sit' && clock < q.t1); if (a) a.do.push({ ...d, at: clock - a.t0 + (d.at ?? 0) }); },
         // where it is at a moment, without posing anything: the mean way (its bobbing left out), scene units; for cameras and for whoever wants to follow it

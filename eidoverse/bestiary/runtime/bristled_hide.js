@@ -13,6 +13,7 @@
 //   spots 0 .. 1 their share, spotSize metres, spotSeed;   bristles 0 .. 1.5 how many;   long 1 the tile's size;   blush how pink the pale skin is
 //   alike 0 .. 1: how little the pale bristles differ from each other in brightness (a white pig's: 1);   fuzz 0 .. 1.5: the shine of fine lying hair where the skin turns away from the eye, white against the light (0: none);
 //   mud 0 .. 1, mudLine (metres over the ground: how high it is caked), mudColour, splash;   rooted 0 .. 1: earth on the nose (noseAt: where the nose begins, metres before the hip joint);   wet 0 .. 1, wetLine;   dust 0 .. 1;   through: light through the ears;   soft: the red edge of a shadow on pale skin;   glow: blood-warm light in the shadows on it;   penumbra: metres over which a shadow's border is spread;   shade 0 .. 1: how much light an ear lets through onto the face under it, round shadeAt (metres, as she was built), shadeWide far;   shadowLift: metres over the skin where her own shadow is asked for
+//   flesh 0 .. 1: how much a hollow of pale skin keeps its red while it loses green and blue (light goes in beside it and comes out red: a fold is rosy, never grey);   clear 0 .. 1: how much light goes through and round a pale standing hair (a rim of hair before the sky is as bright as the sky).   lying 0 .. 1: how much a hair card that lies on the skin (its _ROOT's w less 4) gives way where its hairs are thinner than a pixel: the painted hide under it carries them there, and grains of them would stand on pale skin as white scabs.   All three are asked once, when the animal is dressed: given then as more than 0 they may be changed later
 //   mudSoft: metres over which the caked mud ends;   stain 0 .. 1, stainLine (metres over the ground), stainColour (what the skin is multiplied by): the brown of old dirt on feet and shins;   veil: how much a standing hair covers where it is thinner than a pixel (1.25 pale and sparse, 2 a dark mane);   fringe: the colour of the long hairs under belly, throat and jaw
 const THREE = globalThis.THREE;
 const N = 1024, MM = 0.145, TURNS = 24;                                  // the tile: 1024 texels of .145 mm = 148 mm of skin
@@ -64,7 +65,7 @@ function hideTile() {
 }
 
 const BASE = { pigment: 0, skin: [0.052, 0.045, 0.043], hair: [0.030, 0.026, 0.024], pale: [0.84, 0.750, 0.640], shadowLift: 0.011, noseAt: 1.40, belt: 0, beltAt: 0.90, beltWide: 0.17, beltLean: 0.10, points: 0, spots: 0, spotSize: 0.22, spotSeed: 0, bristles: 1, long: 1, blush: 1, micro: 1, cracks: 1,
-    mud: 0, mudLine: 0.35, mudSoft: 0.10, mudColour: [0.150, 0.108, 0.073], splash: 0.5, rooted: 0, stain: 0, stainLine: 0.30, stainColour: [0.62, 0.40, 0.25], wet: 0, wetLine: 9, dust: 0.15, dustColour: [0.330, 0.262, 0.190], through: 0.55, throughColour: [0.86, 0.26, 0.15], soft: 0.5, glow: 0.6, penumbra: 0.012, veil: 1.25, fringe: [0.62, 0.50, 0.36], shade: 0, shadeAt: [0.082, 0.736, 1.272], shadeWide: 0.21, alike: 0, fuzz: 0 };
+    mud: 0, mudLine: 0.35, mudSoft: 0.10, mudColour: [0.150, 0.108, 0.073], splash: 0.5, rooted: 0, stain: 0, stainLine: 0.30, stainColour: [0.62, 0.40, 0.25], wet: 0, wetLine: 9, dust: 0.15, dustColour: [0.330, 0.262, 0.190], through: 0.55, throughColour: [0.86, 0.26, 0.15], soft: 0.5, glow: 0.6, penumbra: 0.012, veil: 1.25, fringe: [0.62, 0.50, 0.36], shade: 0, shadeAt: [0.082, 0.736, 1.272], shadeWide: 0.21, alike: 0, fuzz: 0, flesh: 0, lying: 0, clear: 0 };
 
 export function bristledUniforms(opts = {}) {
     const U = {};
@@ -117,7 +118,7 @@ export function bristledMaterial(src, U) {
     // ---- colours
     const page = texture(src.map, st).rgb, lum = page.dot(vec3(0.30, 0.55, 0.15)), P = dark(g, own.sub(0.5).mul(hair), U).mul(isHide).toVar('darkCoat');
     const grey = vec3(lum).mul(vec3(1.10, 1.0, 0.90)), paleSkin = mix(grey, page, U.blush), coarse = lum.div(0.535).pow(4.0).clamp(0.40, 2.1), darkSkin = U.skin.mul(coarse).mul(1.25);                          // (the page's strokes of the coat, five in a hundred on pale skin, count four times as much where bristles are dark)
-    const pit = mix(float(1.0), open.mul(0.70).add(0.30), U.cracks), skinC = mix(paleSkin, darkSkin, P).mul(pit);
+    const pit = mix(float(1.0), open.mul(0.70).add(0.30), U.cracks), live = U.flesh.value > 0 ? U.flesh.mul(P.oneMinus()).mul(isHide.mul(0.6).add(0.4)) : null, skinC = mix(paleSkin, darkSkin, P).mul(live ? mix(vec3(pit), vec3(pit.pow(0.42), pit.pow(0.92), pit.pow(1.03)), live) : pit);                    // (an animal without flesh gets none of its code: its picture stays the same to the last digit)
     const hairC = mix(U.pale, U.hair, P).mul(own.mul(float(0.95).sub(U.alike.mul(P.oneMinus()).mul(0.55))).add(float(0.50).add(U.alike.mul(P.oneMinus()).mul(0.26)))).mul(pit.mul(0.4).add(0.6)).mul(mix(lum.mul(1.1).add(0.42).clamp(0.6, 1.25), coarse, P));                          // (lum: the page's strokes along the lie: they show where a single hair is thinner than a pixel)
     const foul = float(1.0).sub(smoothstep(float(0.0), U.stainLine, g.y.add(THREE.mx_noise_float(g.mul(9.0)).mul(0.07)))).mul(U.stain).mul(isHide);                          // (feet and shins: brown from many days' dirt, less and less upward)
     const M = muddy(g, slope.x.add(slope.y).mul(0.5).add(hair.mul(0.6)), U).mul(isHide).toVar('mudOn'), lumps = THREE.mx_noise_float(g.mul(38.0)).mul(0.22).add(THREE.mx_noise_float(g.mul(11.0)).mul(0.24)), cake = U.mudColour.mul(open.mul(0.35).add(0.72)).mul(slope.x.add(slope.y).mul(0.22).add(1.0)).mul(lumps.add(1.0)).mul(mix(float(1.25), float(0.92), M));
@@ -136,6 +137,7 @@ export function bristledMaterial(src, U) {
     m.roughnessNode = a2.mul(a2).add(spread).pow(0.25).clamp(0.04, 1.0);
     m.metalnessNode = float(0.0);
     m.aoNode = pk.r.mul(open.mul(0.45).add(0.55));
+    const lid_ = live ? pk.r.mul(open.mul(0.45).add(0.55)).clamp(0.10, 1.0) : null, shut = live ? vec3(lid_.pow(-0.52), lid_.pow(-0.10), lid_.pow(0.04)) : null;
     const k = max(open.mul(open).mul(float(1.0).sub(M.mul(0.7))).mul(float(1.0).sub(P.mul(0.55).mul(isHide).mul(float(1.0).sub(hair)))), damp.mul(0.8));                    // (no shine from the bottom of a fold, little from dry mud; dark skin under dark bristles is matt, no leather)
     m.setupSpecular = function () {
         T.ior.assign(float(1.45));
@@ -162,6 +164,7 @@ export function bristledMaterial(src, U) {
         model.indirectDiffuse = (b) => {
             ind(b);
             b.context.reflectedLight.indirectDiffuse.mulAssign(along.mul(0.45).add(1.0));
+            if (live) b.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1.0), shut, live));                    // (the occlusion that follows takes all three alike: its red is given back)
             const env = builder.environmentNode;
             if (env) { const back = normalWorld.negate(); b.context.reflectedLight.indirectDiffuse.addAssign(env.context({ getUV: () => back, getTextureLevel: () => float(1.0) }).mul(Math.PI).mul(materialEnvIntensity ?? 1.0).mul(through).mul(float(0.35).add(n.dot(positionViewDirection).clamp(0.0, 1.0).oneMinus().pow(3.0).mul(0.9))).mul(1.0 / Math.PI)); }
         };
@@ -177,8 +180,8 @@ export function bristleCards(src, U) {
     const { texture, uv, float, vec2, fwidth, max, log2, mix, attribute, smoothstep, screenCoordinate } = THREE, T = THREE.TSL || THREE, map = src.map;
     map.anisotropy = 8; map.colorSpace = THREE.NoColorSpace; map.needsUpdate = true;                                       // (its red is a hair's own shade, two thirds of it: no colour)
     const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 0.0, side: THREE.DoubleSide, alphaTest: 0.5 }), size = vec2(map.image.width, map.image.height), px = uv().mul(size), rate = max(T.dFdx(px).dot(T.dFdx(px)), T.dFdy(px).dot(T.dFdy(px))), mip = log2(rate.max(1.0)).mul(0.5), q = texture(map);
-    const root = T.varying(attribute('_root', 'vec4')), P = dark(root.xyz, float(0.0), U), M = muddy(root.xyz, float(0.0), U), lash = root.w.max(0.0);                     // (w: how dark this hair is whatever the coat: a pale pig's lashes are pale, 0; below 0: one of the fringe, in the fringe's own colour)
-    const c = mix(mix(mix(U.pale, U.hair, max(P, lash)), U.fringe, root.w.negate().max(0.0)).mul(q.rgb.mul(1.5)), U.mudColour, M.mul(0.75));
+    const root = T.varying(attribute('_root', 'vec4')), P = dark(root.xyz, float(0.0), U), M = muddy(root.xyz, float(0.0), U), lies = U.lying.value > 0 ? smoothstep(float(-2.5), float(-1.5), root.w).oneMinus() : null, rw = lies ? root.w.add(lies.mul(4.0)) : root.w, lash = rw.max(0.0);                     // (w: how dark this hair is whatever the coat: a pale pig's lashes are pale, 0; below 0: one of the fringe, in the fringe's own colour)
+    const c = mix(mix(mix(U.pale, U.hair, max(P, lash)), U.fringe, rw.negate().max(0.0)).mul(q.rgb.mul(1.5)), U.mudColour, M.mul(0.75));
     m.colorNode = c; m.roughnessNode = float(0.70);
     m.setupSpecular = function () {                                                                                            // (a whole side of a mane wears one normal: with a full gloss the sun lies on it as a grey patch)
         T.ior.assign(float(1.45)); T.specularColor.assign(THREE.vec3(0.012)); T.specularColorBlended.assign(mix(T.specularColor, T.diffuseColor.rgb, T.metalness)); T.specularF90.assign(float(0.30));
@@ -186,12 +189,21 @@ export function bristleCards(src, U) {
     m.normalNode = THREE.normalViewGeometry.normalize();                                                                       // (the skin's normal under it on both of its sides: three would turn it round on the back and light it from behind)
     m.receivedShadowPositionNode = THREE.positionWorld.add(THREE.normalWorldGeometry.mul(U.shadowLift.mul(1.6)));
     const at = screenCoordinate.xy.floor().add(float((T.frameId ?? THREE.frameId).mod(64)).mul(5.588238)), grain = at.dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract();
-    m.opacityNode = mix(q.a.sub(0.42).div(max(fwidth(q.a), float(0.08))).add(0.5), q.a.mul(U.veil).sub(grain).add(0.5), smoothstep(float(0.0), float(1.1), mip)).clamp(0.0, 1.0);
+    m.opacityNode = mix(q.a.sub(0.42).div(max(fwidth(q.a), float(0.08))).add(0.5), (lies ? q.a.mul(U.veil).mul(smoothstep(float(0.5), float(1.7), mip).mul(lies).mul(U.lying).oneMinus()) : q.a.mul(U.veil)).sub(grain).add(0.5), smoothstep(float(0.0), float(1.1), mip)).clamp(0.0, 1.0);
     // a card is lit as the skin under it (its normal is the skin's), and the sun comes through single hairs
     const base = m.setupLightingModel.bind(m);
     m.setupLightingModel = (builder) => {
         const model = base(builder), direct = model.direct.bind(model);
         model.direct = (args, b) => { direct(args, b); const against = positionAgainst(args); args.reflectedLight.directDiffuse.addAssign(args.lightColor.mul(c).mul(against).mul(0.55 / Math.PI)); };
+        if (U.clear.value > 0) {                                                                                           // (a thin pale hair shows what lies behind it as well as what lies before it; an animal without this number gets none of its code)
+            const plain = model.direct, ind = model.indirectDiffuse.bind(model);
+            model.direct = (args, b) => { plain(args, b); args.reflectedLight.directDiffuse.addAssign(args.lightColor.mul(c).mul(U.clear).mul(0.20 / Math.PI)); };
+            model.indirectDiffuse = (b) => {
+                ind(b);
+                const env = builder.environmentNode;
+                if (env) { const on = THREE.positionWorld.sub(THREE.cameraPosition).normalize(); b.context.reflectedLight.indirectDiffuse.addAssign(env.context({ getUV: () => on, getTextureLevel: () => float(0.7) }).mul(THREE.materialEnvIntensity ?? 1.0).mul(c).mul(U.clear).mul(0.55)); }
+            };
+        }
         return model;
     };
     m.name = src.name; m.userData = src.userData;

@@ -10,6 +10,7 @@
 //   const c = await Bestiary.create({ species: 'llama' });
 //   c.speed(1.1);                                  // m/s: below .15 he stands, then he walks, paces from about 2, gallops from about 3.8 (quad.gaits[..].up)
 //   c.animal.pose('graze', { in: 1.6 });           // stand | watch | graze | lie | spit | flank ... (quad.poses)
+//   const s = c.animal.pose('lie');                 // the seconds until he is there: a big animal on folded legs needs his time; c.animal.takes('stand') says it without telling him
 //   c.animal.look(yaw, pitch, { in: .5 });         // degrees from straight ahead: + left, + down
 //   c.animal.ears('back', { in: .15 });            // forward | rest | side | back, or { turn, back, out } degrees
 //   c.animal.chew(true); c.animal.yawn(); c.animal.gait('pace');    // (gait(null): by the speed again)
@@ -25,6 +26,7 @@ import { leaper } from './leap.js';                                     // (the 
 import { trunkLife } from './trunk_life.js';                            // (the elephant) a trunk hung on the head, great ears, cushions that spread: read when the table has `nose`
 import { roughGround } from './rough.js';                               // (the desert bighorn) ground that is not flat (create({ ground: (x, z) => height })) and a jump from rock to rock (animal.jump); without either nothing of it runs
 import { laidDown } from './laid_down.js';                             // a stance laid down joint by joint: curled up with the tail over the nose; read when the table has `laid`
+import { gettingUp } from './getting_up.js';                            // how a hoofed animal lies down on folded legs and gets up again: read when the table has `lying` and a stance with `lie`
 import { faceMuscles } from './face_muscles.js';                       // lip, nose and brow in a snarl, rounded lips in a howl: read when the table has `face`
 import { rodent } from './rodent.js';                                   // (the brown rat) a long tail that lies and trails, sweeping whiskers, food in both hands, an edge to climb: read when the table has `rodent`
 
@@ -152,6 +154,8 @@ export function clockOf(path, legs, rec, ctx) {
     };
     const wrap = (x) => x - Math.round(x);
     const tdOf = (g, L) => GA[g].td[L.key], dutyOf = (g, L) => GA[g].duty[L.hind ? 'h' : 'f'];
+    // (a foot set in order from a stand is in the air for `shuffleAir` seconds at least: one who hops shuffles her paws, two tenths; without it as long as in the first gait)
+    const AIR = rec.shuffleAir ?? (rec.leap && !rec.rodent ? 0.2 : 0), setsDown = (L) => Math.min(dutyOf(0, L), 1 - AIR * (rec.shuffle ?? 0.95));
     // THE STAND GETS SHORTER THE FASTER HE GOES: the way a foot stands is as long as the leg reaches (ahead, behind), whatever the pace; the table's share holds as long as it asks for less, softly from the one to the other. (Without it every foot was torn off
     // early above the speed its gait was written for, and the last third of the stand went by in two pictures)
     // ON THE SPOT (rec.spot: the number of a gait of its own for turning round without going on; a cottontail: one hop turns her by up to 130 degrees within a third of a second, forepaws first, then both hind feet, and then she stands).
@@ -306,10 +310,10 @@ export function clockOf(path, legs, rec, ctx) {
             const Q = ctx.sits?.(t), waits = Q && !Q.down && Q.since < 0.6 * Q.takes, go = stays ? away.map((a, j) => (stays(legs[j]) ? 0 : a)) : Q?.down && legs.some((L, j) => L.hind && away[j] > 0.11 * Z) ? away.map((a, j) => (legs[j].hind ? a : 0)) : away, k = go.indexOf(Math.max(...go));
             if (!waits && go[k] > (SPOT < 0 ? 0.05 : 0.11) * Z) {                                // (whose trunk goes by the feet stands well enough a finger's breadth beside)
                 s.run = 1; s.anew = 1; s.dw = 0; s.fStop = rec.shuffle ?? 0.95; s.g = s.g0 = 0; s.w = 1;
-                s.off = legs.map((L) => -tdOf(0, L)); s.du = legs.map((L) => dutyOf(0, L));
+                s.off = legs.map((L) => -tdOf(0, L)); s.du = legs.map(setsDown);
                 if (seats) s.seat = 1;
                 if (Q?.down && legs[k].hind) { s.fStop = Math.max(s.fStop, 1.3 / Math.max(0.3, Q.takes)); s.off = legs.map((L, j) => s.off[k] - (j === k ? 0 : L.hind ? 0.14 : L.side === legs[k].side ? 0.62 : 0.48)); }
-                s.c = Math.ceil(s.c) + dutyOf(0, legs[k]) - s.off[k] - 0.02;
+                s.c = Math.ceil(s.c) + setsDown(legs[k]) - s.off[k] - 0.02;
                 legs.forEach((L, j) => { const x = s.c + s.off[j], n = Math.floor(x); recount(L, n + (j !== k && x - n >= s.du[j] ? 1 : 0), t, s); });
             }
         }
@@ -398,6 +402,8 @@ export function clockOf(path, legs, rec, ctx) {
         },
         at(k, t) { const a = chan.get(k), u = clamp(t / DT, 0, len - 1), i = Math.min(len - 2, Math.floor(u)); return a[i] + (a[i + 1] - a[i]) * (u - i); },
         // (when he truly begins to sit down after he was told so at t0: null if not within what is worked out)
+        // (when after t0 his last step is done and none begins any more: Infinity while that is not yet worked out)
+        atRest(t0) { const r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)) + 2; for (let i = i0; i + 3 < len; i++) if (!r[i] && !r[i + 1] && !r[i + 2] && !r[i + 3]) return i === i0 ? t0 : i * DT; return Infinity; },
         seated(t0) { const a = chan.get('seat'), r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)); for (let i = i0; i < len; i++) { if (a[i] > 0) return i * DT; if (!r[i] && i > i0) return null; } return len > i0 + 1 ? Infinity : null; },
         near(k, t) { return chan.get(k)[clamp(Math.floor(t / DT), 0, len - 1)]; },
         // which two gaits hold at t, and how far he is from the one to the other. (when a change begins all three are set anew in one step: they are read together, or for one picture the wrong pair is blended: that was a twitch of all four legs)
@@ -608,7 +614,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
 
     // ------------------------------------------------------------------------------------------------ what he is told besides the way: a list a channel, each entry eased into from what was before
     const lists = { pose: [], look: [], ears: [], chew: [], lids: [], tail: [], mouth: [], wash: [], snarl: [], tongue: [], hold: [], sniff: [] };
-    const add = (ch, t, v, o = {}) => { const a = lists[ch]; while (a.length && a.at(-1).t > t) a.pop(); a.push({ t, v, d: o.in ?? 0.6 }); if (ch === 'pose') clock.cut(t); cutWool(t); };
+    const add = (ch, t, v, o = {}) => { const a = lists[ch]; while (a.length && a.at(-1).t > t) a.pop(); a.push({ t, v, d: ch === 'pose' && GU ? GU.time(stance(a.at(-1)?.v ?? 'stand').lie, stance(v).lie, o.in ?? 0.6) : o.in ?? 0.6 }); if (ch === 'pose') clock.cut(t); cutWool(t); };
     const EARS = { rest: { turn: 0, back: 0, out: 0 }, forward: { turn: -6, back: -6, out: -2 }, side: { turn: 62, back: 14, out: 16 }, back: { turn: 100, back: 78, out: 4 }, droop: { turn: 70, back: 20, out: 48 }, ...(rec.ears || {}) };
     const tell = (t, o) => {
         if (o.pose != null) add('pose', t, o.pose, o);
@@ -638,8 +644,10 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     // (a tail bound in a curl, a pig's, is uncurled when it hangs: that is no lift, there his table alone counts)
     const TL_ = (rec.tail || []).map((n) => J(n).p0), curled = TL_.length > 2 && TL_[0].distanceTo(TL_.at(-1)) < 0.75 * TL_.reduce((a, p, i) => a + (i ? p.distanceTo(TL_[i - 1]) : 0), 0);
     const blank = () => ({ tailBends: rec.tailBends ?? (curled ? 170 : 35), hy: 0, fy: 0, hz: 0, pitch: 0, el: seg.map((s) => s.el), yaw: new Array(NP).fill(0), roll: new Array(NP).fill(0), lips: 0, lie: 0, feet: legs.map(() => [0, 0]), tail: new Array(5).fill(0), belly: 0, calm: 1, jaw: 0, lipCurl: 0, lids: 0, ears: null, earW: 0, bend: 0, sit: 0, laid: 0, wake: 0, snarl: 0, purse: 0, hpitch: 0, fpitch: 0, upright: 0, haunch: 0, rub: 0, T: [0, 0, 0, 0, 0, 0], foot: rec.leap?.flat ?? 0, paw: 0, tailCurl: 0, tailLift: 0, tailRoot: 0, tailGrip: 0, kneeOut: 0 });
+    const FEET_ = Math.max(2, ...Object.values(rec.poses || {}).flatMap((q) => Object.values(q?.feet || {}).map((f) => f?.length || 0)));
     const poseOf = (name) => {
         const r = rec.poses?.[name], p = blank();
+        if (FEET_ > 2) p.feet = p.feet.map(() => new Array(FEET_).fill(0));
         if (!r) return p;
         for (const k of ['hy', 'fy', 'hz', 'pitch', 'lips', 'lie', 'belly', 'calm', 'jaw', 'lipCurl', 'lids', 'bend', 'sit', 'laid', 'wake', 'snarl', 'purse', 'hpitch', 'fpitch', 'upright', 'haunch', 'rub', 'foot', 'paw', 'T', 'tailCurl', 'tailLift', 'tailRoot', 'tailGrip', 'tailBends', 'kneeOut']) if (r[k] != null) p[k] = r[k];
         if (r.tailBends == null && (r.sit || r.lie || r.upright)) p.tailBends = 170;               // (on the floor: as his table says; part 6, the tail)
@@ -648,6 +656,8 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         if (r.yaw) p.yaw = seg.map((_, i) => r.yaw[i] || 0);
         if (r.roll) p.roll = seg.map((_, i) => r.roll[i] || 0);
         if (r.feet) p.feet = legs.map((L) => r.feet[L.key] || [0, 0]);
+        // (every foot with as many numbers as any stance gives one: from a stance that lifts a foot to one that does not they were not mixed, but dropped or none at all)
+        if (FEET_ > 2) p.feet = p.feet.map((f) => Array.from({ length: FEET_ }, (_, i) => f[i] || 0));
         if (r.tail) p.tail = p.tail.map((_, i) => r.tail[i] || 0);
         if (r.ears) { p.ears = r.ears; p.earW = 1; }
         if (rec.leap) p.feet = legs.map((L) => { const f = r.feet?.[L.key] || [0, 0]; return [f[0], f[1], f[2] || 0]; });
@@ -672,13 +682,16 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const waitOf = (e) => {
         if (e.wait != null) return e.wait;
         const b = lists.pose[lists.pose.indexOf(e) - 1];
+        if (GU && stance(e.v).lie > 0 && !(b && stance(b.v).lie > 0)) { const w = clock.atRest(e.t); return w === Infinity ? 1e9 : (e.wait = w - e.t); }          // (lying down on folded legs: first the last step, then the knees)
         if (!rests(e.v)) return (e.wait = 0);
         if (b && rests(b.v)) return Math.max(0, b.t + waitOf(b) - e.t);                               // (from one rest to the next: at once, or when the first one begins)
         const w = clock.seated(e.t); if (w === Infinity) return 1e9;                                  // (his last steps go on farther than the clock has been worked out)
         return (e.wait = w != null && w - e.t > 0.05 ? w - e.t : 0);
     };
-    const poseAt = (t, late = 0) => { let p = stance('stand'); for (const e of lists.pose) { if (e.t + late > t) break; p = mixPose(p, stance(e.v), smoother((t - late - e.t - waitOf(e)) / Math.max(e.d, 1e-3))); } return p; };
+    const poseAt = (t, late = 0) => { let p = stance('stand'); for (const e of lists.pose) { if (e.t + late > t) break; if (GU && stance(e.v).lie > 0 && waitOf(e) > 0) p = mixPose(p, stance('stand'), smoother((t - late - e.t) / 0.8)); p = mixPose(p, stance(e.v), smoother((t - late - e.t - waitOf(e)) / Math.max(e.d, 1e-3))); } return p; };          // (he lies down out of a stand)
 
+    // (does he get up from lying (1), or is he on his way down, or going back the same way (0))
+    const rises = (t) => { let r = 0; for (const e of lists.pose) { if (e.t > t) break; e.l0 ??= poseAt(e.t).lie; r = stance(e.v).lie > 0.5 ? (e.l0 < 5e-4 ? 0 : r) : e.l0 > 1 - 5e-4 ? 1 : r; } return r; };
     // ------------------------------------------------------------------------------------------------ the small life that never stops
     const D_ = Array.from({ length: 12 }, (_, k) => drift(seed, 40 + k, [0.11, 0.09, 0.13, 0.17, 0.21, 0.10, 0.15, 0.19, 0.12, 0.23, 0.14, 0.16][k]));
     // events at uneven intervals (a blink, an ear's twitch): how far one is on at t
@@ -738,6 +751,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const NONE = { f: 0, h: 0 };
     if (rec.rodent) ROD = rodent({ K, J, rec, clock, told, D_, edge: opts.life?.edge });
     const LEAP = rec.leap ? leaper({ K, J, legs, GA, rec, clock, told, told2, D_, event, cyclic, twoPieces, seg, poseAt, land: ROD?.G }) : null; if (LEAP) ROD?.follows?.(LEAP.hipsAt);
+    const GU = rec.lying && Object.values(rec.poses ?? {}).some((p) => p?.lie) ? gettingUp({ K, J, rec, legs, long, twoPieces, ground: RG.y }) : null;
     const LAID = rec.laid ? laidDown(K, J, rec, { D_, told2 }) : null, FACE = rec.face ? faceMuscles(K, J, rec, group) : null;
     const nose = rec.nose ? trunkLife(K, rec, { seed, lists, carriageAt: (t) => carriageAt(t), heading: () => Math.atan2(2 * (J('root').D.w * J('root').D.y), 1 - 2 * J('root').D.y ** 2) }) : null;
     // ------------------------------------------------------------------------------------------------ one moment, joint by joint
@@ -747,7 +761,8 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         const lie = po.lie, up = 1 - lie, sit = rec.sitting ? po.sit : 0, still = (1 - C.om) * po.calm;
         // lying down: first one knee, then the other, the rump still high; then the hind legs fold and he sinks; last he settles on his breast. Getting up is the same way back: the rump first
         const DN = rec.lying, kneel = ss(0.07, 0.33, lie), fall = ss(0.36, 0.84, lie), rest_ = ss(0.52, 0.96, lie);
-        const lieY = DN && lie > 0 ? { f: -mix(kneel * DN.kneel, DN.f.drop, rest_), h: -mix(0.03 * kneel, DN.h.drop, fall) } : { f: 0, h: 0 };
+        const go = GU && lie > 0 && !LEAP ? GU.at(lie, rises(t)) : null;
+        const lieY = go ? { f: -DN.f.drop, h: -DN.h.drop } : DN && lie > 0 ? { f: -mix(kneel * DN.kneel, DN.f.drop, rest_), h: -mix(0.03 * kneel, DN.h.drop, fall) } : { f: 0, h: 0 };
         const Dth = qy(th), fwd = new V3(Math.sin(th), 0, Math.cos(th)), left = new V3(Math.cos(th), 0, -Math.sin(th));
         K.set('root', Dth.clone(), new V3(b.x, 0, b.z));
         // ---- how he turns: the spine bends into the curve, the head looks into it first
@@ -824,10 +839,12 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             // (floor: the height of the ground this foot passes over; in a jump the ground goes up with the hips, or the leg would hang down to the rock below)
             const floor = F.jump && !F.down ? up_[k] : T.y;
             if (pf[2]) T.y += pf[2];
+            // (a fox stops with one forefoot lifted and listens. A stance's foot: [aside, ahead, up, hang, fold]: the paw hangs from the wrist by so many degrees, the hand is folded against the forearm by so many)
+            const hang_ = (pf[3] || 0) * R, fold_ = (pf[4] || 0) * R;
             // (sitting on his haunches he shows his soles: the foot stands on its heel)
             const tip_ = L.hind ? hs_.sole * R : 0;
             if (tip_) { const heel = new V3(L.T0.x, 0, J(L.j.ank).p0.z - (rec.hinds.heel ?? 0.04)), e = L.T0.clone().sub(heel); T.add(e.clone().applyQuaternion(qx(tip_)).sub(e).applyQuaternion(qy(F.th))); }
-            const lean = RG.tilt(F), Dh = (lean ? lean.multiply(qy(F.th)) : qy(F.th)).multiply(L.plant ? qy(L.side * (rec.toeIn?.[k] ?? 0) * (F.down ? 1 : 0.4 + 0.6 * Math.abs(2 * F.u - 1)) * C.om * R) : new Q()), p = cur('pastern') + tip_, q = cur('pad') + tip_, so_ = (L.plant ? cur('sole') : 0) + tip_, s_ = rec.toes?.[k]?.sole;
+            const lean = RG.tilt(F), Dh = (lean ? lean.multiply(qy(F.th)) : qy(F.th)).multiply(L.plant ? qy(L.side * (rec.toeIn?.[k] ?? 0) * (F.down ? 1 : 0.4 + 0.6 * Math.abs(2 * F.u - 1)) * C.om * R) : new Q()), p = cur('pastern') + tip_ + hang_, q = cur('pad') + tip_ + hang_, so_ = (L.plant ? cur('sole') : 0) + tip_, s_ = rec.toes?.[k]?.sole;
             // the foot on its toes, rolled over their tips by `roll`; G: what the limb above stands on (the fetlock; the wrist or ankle of a flat foot)
             const lay = (roll, at = T, pa = p, qa = q, sa = so_) => {
                 const Dpad = Dh.clone().multiply(qx(qa + roll)), Dpas = Dh.clone().multiply(qx(pa + roll)), D = L.D0.clone().sub(L.T0).applyQuaternion(Dpad).add(at);
@@ -854,7 +871,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             // (how high the fetlock of a hind foot must be when it passes under the hip: the foot hangs on its toe then)
             let hang = 0;
             if (!F.down && L.hind && !L.plant) { const mid = (n) => mix(g0.fn[k][n](g0.duty[k] + 0.42 * (1 - g0.duty[k])), g1.fn[k][n](g1.duty[k] + 0.42 * (1 - g1.duty[k])), C.w) * amp * R; hang = Math.max(L.F0.y, lay(0, new V3(), mid('pastern'), mid('pad'), 0).G.y) + 0.7 * rise; }
-            return { L, F, k, T, lay, land, landing, gone, quick, swerve, rise, draw, hang: hang + floor, flat: lay(0), load: F.down ? mix(1, Math.pow(Math.sin(Math.PI * clamp(F.x, 0, 1)), 0.7), C.om) : rec.toes?.soft ? (1 - C.om) * (1 - ss(0, 0.35, F.u) + ss(0.70, 1, F.u)) : 0, fold: cur('fold'), late: (F.down ? ss(0.42, 0.85, F.x) : 1 - ss(1, 1.35, F.x)) * (1 - ss(0, 0.1, lie)) * (hind && L.hind && F.down ? 1 - ss(0, 0.35, Math.max(...HL_.map((q) => q.w))) : 1), pulls: F.down ? ss(0.05, 0.45, F.x) : 1 - ss(1, 1.35, F.x) };
+            return { L, F, k, T, lay, land, landing, gone, quick, swerve, rise, draw, hang: hang + floor, flat: lay(0), load: F.down ? mix(1, Math.pow(Math.sin(Math.PI * clamp(F.x, 0, 1)), 0.7), C.om) : rec.toes?.soft ? (1 - C.om) * (1 - ss(0, 0.35, F.u) + ss(0.70, 1, F.u)) : 0, fold: cur('fold') + fold_, late: (F.down ? ss(0.42, 0.85, F.x) : 1 - ss(1, 1.35, F.x)) * (1 - ss(0, 0.1, lie)) * (hind && L.hind && F.down ? 1 - ss(0, 0.35, Math.max(...HL_.map((q) => q.w))) : 1), pulls: F.down ? ss(0.05, 0.45, F.x) : 1 - ss(1, 1.35, F.x) };
         });
         // ---- a foot under the trunk as it stands now. THE HEEL RISES as the leg is stretched behind him: by as much as the leg would else be too short, softly from the middle of the stand on, but never farther than it helps (toe tip, fetlock
         // and hip in one line); in the air that goes over into the foot's own turn. lack: what is still missing after that (metres)
@@ -929,12 +946,14 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             return { ...A, Fp: A.Fp.clone().add(v), G, T: f.T.clone().add(v), seen, ahead, fold, lack: lack + on };
         };
         // (lying, the trunk rests on folded legs: it is set down on them, looked at and set down again)
-        const folds = (L) => (!DN || lie <= 0 ? 0 : L.hind ? ss(0.36, 0.84, lie) : ss(0.01, 0.19, lie - (L.side < 0 ? 0.08 : 0)));             // (how far a leg has folded for it)
+        let li = lie;                                                         // (how far he lies in this look; with `go` the first looks are at him as he will lie)
+        const folds = (L) => (!DN || li <= 0 ? 0 : L.hind ? ss(0.36, 0.84, li) : ss(0.01, 0.19, li - (L.side < 0 ? 0.08 : 0)));             // (how far a leg has folded for it)
         const tried = { f: [0, 0], h: [0, 0] };                              // (what the last look found under the ground there, and how far he was lifted for it)
         for (let pass = LQ ? 5 : lie > 0 && DN ? 0 : 4; pass < 5; pass++) {
+            const way = go && pass === 4 ? go : null; if (go) li = pass < 4 ? 1 : 0; if (way) Object.assign(lieY, way.heights());
             // THE TRUNK GIVES WAY: where a leg would be too short, landing, lifting or in a turn, hips and chest sink softly by what is missing (the second round); a standing leg is never pulled off its place nor out to its last millimetre
             let sink = [0, 0];
-            const gives = (1 - ss(0, 0.08, lie)) * (1 - ss(0, 0.08, sit)) * (hind ? 1 - ss(0, 0.15, Math.max(...HL_.map((q) => q.w))) : 1);
+            const gives = (1 - ss(0, 0.08, go ? 1 - (1 - lie) * (way ? 1 : 0) : lie)) * (1 - ss(0, 0.08, sit)) * (hind ? 1 - ss(0, 0.15, Math.max(...HL_.map((q) => q.w))) : 1);
             for (let round = 0; round < 2; round++) {
             hy = C.hy + po.hy + lieY.h - sink[1] + up_.h, fy = C.fy + po.fy + lieY.f + 0.0012 * breath * up - sink[0] + up_.f;
             pitch = Math.atan2(hy - fy, long) + po.pitch * R + C.hpitch;
@@ -948,7 +967,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 pitch = mix(q0, q1, sit); hy = high(pitch) + mix(h0 - high(q0), h1 - high(q1), sit);
             }
             // (bow: what the back takes of the slope that his step makes; the slope of a stance stays as the stance has it)
-            const bow = (GIVES && mix(C.g0.backGives ?? GIVES, C.g1.backGives ?? GIVES, C.w)) * gives * Math.atan2(C.hy - sink[1] - C.fy + sink[0], long);
+            const bow = (GIVES && mix(C.g0.backGives ?? GIVES, C.g1.backGives ?? GIVES, C.w)) * gives * Math.atan2(C.hy - sink[1] - C.fy + sink[0], long) + (way ? way.bow * Math.atan2(lieY.h - lieY.f, long) : 0);
             Dp = qy(th + C.hyaw).multiply(qx(pitch - bow + po.hpitch * R)).multiply(qz(C.hroll + still * 0.010 * D_[1](t)));
             Df = qy(th + C.fyaw + 0.40 * curve + po.bend * R).multiply(qx(pitch - bow + C.fpitch - C.hpitch + po.fpitch * R)).multiply(qz(C.froll + still * 0.007 * D_[2](t) - 0.10 * curve * C.om));
             const sh = new V3().addScaledVector(left, hx).addScaledVector(fwd, C.hz + po.hz); sh.y += hy;
@@ -962,6 +981,12 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             K.set(rec.pelvis ?? 'pelvis', Dp, sh);
             const SW0 = rec.spineShare || [0.10, 0.26, 0.46, 0.68, 0.90, 1.0], S0 = C.g0.spineShare || SW0, S1 = C.g1.spineShare || SW0, SW = SW0.map((_, i) => mix(S0[i], S1[i], C.w));       // (a gait may say where the back bends: in a leap it is the loin)
             SP.forEach((n, i) => { const D = Dp.clone().slerp(Df, SW[i] ?? 1); K.set(n, bow && BOW[i] ? D.multiply(qx(bow * BOW[i])) : D); });
+            if (go) {
+                // (lying down and getting up: the breast is where its forelegs need it, the hips come after it)
+                sh.addScaledVector(fwd, go.holds * (chest0.z + (way ? go.z : go.lain) - J(SP[SP.length - 1]).p.clone().sub(new V3(b.x, 0, b.z)).dot(fwd)));
+                K.set(rec.pelvis ?? 'pelvis', Dp, sh);
+                SP.forEach((n, i) => { const D = Dp.clone().slerp(Df, SW[i] ?? 1); K.set(n, bow && BOW[i] ? D.multiply(qx(bow * BOW[i])) : D); });
+            }
             if (sit > 0) {
                 // (the chest stays over the planted forelegs: the hips come forward under him)
                 const e = J(SP[SP.length - 1]);
@@ -999,13 +1024,14 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 const j = L.j;
                 // (a folded leg: the angles of kneeling, then those of lying; the left knee goes down a little before the right. A hind leg folds over the same stretch in which the hips come down (fall): folded later it was half stretched while they lay low already, reached 30 cm into the ground, and the ram's rump was thrown up by as much)
                 const lw = folds(L), a_ = DN && lw > 0 ? DN[k] : null, b_ = a_ && !L.hind ? DN.fKneel : a_;
-                const flex = a_ ? Object.fromEntries(Object.keys(a_).map((n) => [n, mix(b_[n] ?? 0, a_[n], L.hind ? 1 : ss(0.40, 0.92, lie))])) : null;
+                const flex = a_ ? Object.fromEntries(Object.keys(a_).map((n) => [n, mix(b_[n] ?? 0, a_[n], L.hind ? 1 : ss(0.40, 0.92, li))])) : null; let G_ = null;
                 if (!L.hind) {
                     // the knee folds in the air only; elbow, shoulder and blade follow from where the foot is (topOf)
                     const fa = 0.56 * fold, r2 = L.ra.clone().add(L.rb.clone().applyQuaternion(qx(fa))).add(L.rc.clone().applyQuaternion(qx(fold)));
-                    const top_ = topOf(L, seen(G), L.plant ? L.line : r2.length(), A_.ahead(A_.T)), slide = top_.slide.applyQuaternion(Df).multiplyScalar((1 - lw) * (1 - hs_.arm));
+                    const top_ = topOf(L, seen(G), L.plant ? L.line : r2.length(), A_.ahead(A_.T)), slide = top_.slide.applyQuaternion(Df).multiplyScalar((1 - lw) * (1 - hs_.arm) * (way ? 1 - way.blade : 1));
                     let Db = Df.clone().multiply(qx(top_.sig));
                     if (flex) Db = Db.slerp(Df.clone().multiply(qx(flex.blade * R)), lw);
+                    if (way) Db = Db.slerp(Df.clone().multiply(qx(way.bladeAt * R)), way.blade);
                     K.set(j.blade, Db, slide);
                     const H = K.place(K.at.get(j.up)).p.clone();
                     const W = twoPieces(H, Fp, L.r1, r2, L.n0, Df, nk);
@@ -1025,10 +1051,11 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                         K.set(j.blade, K.place(K.at.get(j.blade)).D.clone().slerp(Df.clone().multiply(qx(armOf('blade') * R)), w), slide);
                         Du = Du.clone().slerp(o('up'), w); Dl = Dl.clone().slerp(o('low'), w); Da = Da.clone().slerp(o('ank'), w); Dc = Dc.clone().slerp(o('can'), w); D5 = D5.clone().slerp(o('pas'), w); D6 = D6.clone().slerp(o('toe'), w); miss *= 1 - w;
                     }
-                    if (flex) { const o = (a, z = 0) => Df.clone().multiply(qz(z * R * L.side)).multiply(qx(a * R)); Du = Du.clone().slerp(o(flex.up, flex.out), lw); Dl = Dl.clone().slerp(o(flex.low, flex.out), lw); Da = Da.slerp(o(0.5 * (flex.low + flex.can), flex.out), lw); Dc = Dc.slerp(o(flex.can, flex.out), lw); D5 = D5.clone().slerp(o(flex.pas, flex.out), lw); D6 = D6.clone().slerp(o(flex.toe, flex.out), lw); }
+                    if (way) { G_ = way.fore(L, { H, Df, G: F.down ? Fp : f.flat.Fp.clone().add(new V3(0, f.rise * f.draw, 0)), D5, D6, std: [Du, Dl, Da, Dc, D5, D6] }); [Du, Dl, Da, Dc, D5, D6] = G_.D; }
+                    if (flex) { const o = (a, z = 0) => Df.clone().multiply(qz(z * R * L.side)).multiply(qx(a * R)); Du = Du.clone().slerp(o(flex.up, flex.out), lw); Dl = Dl.clone().slerp(o(flex.low, flex.out), lw); Da = Da.slerp(o(0.5 * (flex.low + flex.can), flex.out), lw); Dc = Dc.slerp(o(flex.can, flex.out), lw); D5 = D5.clone().slerp(o(flex.pas, flex.out), lw); D6 = D6.clone().slerp(o(flex.toe, flex.out), lw); if (GU?.belly) [Du, Dl, Da, Dc, D5, D6] = GU.touch(L, H, [Du, Dl, Da, Dc, D5, D6], Df); }
                     K.set(j.up, Du); K.set(j.low, Dl); K.set(j.ank, Da); K.set(j.can, Dc);
                     if (flex) { [Dc, D5, D6] = above(L, Dc, D5, D6, ss(0, 0.4, lw)); K.set(j.can, Dc); }
-                    K.set(j.pas, D5); for (const [n] of L.like) K.set(n, D5); toes(L, D6, load * (1 - lw));
+                    K.set(j.pas, D5); for (const [n] of L.like) K.set(n, D5); toes(L, D6, load * (1 - lw) * (G_ ? G_.stands : 1));
                     if (hs_.arm > 0 && po.haunch > 0) {
                         // (A FREE ARM KEEPS CLEAR OF THE GROUND on its way: no joint of the paw lower than when he stands on it: the wrist goes up, the elbow folds on its own side, the paw keeps the way it lies)
                         const foot = [j.pas, ...L.like.map(([n]) => n)].flatMap((n) => { const a = J(n), out = [a]; for (const b of K.list) if (out.includes(K.list[b.parent])) out.push(b); return out; });
@@ -1055,21 +1082,23 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                         const V = twoPieces(H, hock, L.r1, L.ra, L.n0, Dp, L.n0.clone().applyAxisAngle(YAX, L.side * (Z.kneeOut ?? 14) * R * sit));
                         Du = V.D1; Dl = V.D2; miss = V.miss * k + miss * (1 - k); open = V.open;
                     }
-                    if (flex) { const o = (a, z = 0) => Dp.clone().multiply(qz(z * R * L.side)).multiply(qx(a * R)); Du = Du.clone().slerp(o(flex.up, flex.out), lw); Dl = Dl.clone().slerp(o(flex.low, flex.out), lw); Da = Da.slerp(o(flex.can, flex.out), lw); Dc = Dc.slerp(o(flex.can, flex.out), lw); const w = (a) => Dth.clone().multiply(qz(flex.out * R * L.side)).multiply(qx(a * R)); D5 = D5.clone().slerp(w(flex.pas), lw); D6 = D6.clone().slerp(w(flex.toe), lw); }
+                    if (way) { G_ = way.back(L, { H, Dp, std: [Du, Dl, Da, Dc, D5, D6] }); [Du, Dl, Da, Dc, D5, D6] = G_.D; }
+                    if (flex) { const o = (a, z = 0) => Dp.clone().multiply(qz(z * R * L.side)).multiply(qx(a * R)); Du = Du.clone().slerp(o(flex.up, flex.out), lw); Dl = Dl.clone().slerp(o(flex.low, flex.out), lw); Da = Da.slerp(o(flex.can, flex.out), lw); Dc = Dc.slerp(o(flex.can, flex.out), lw); const w = (a) => Dth.clone().multiply(qz(flex.out * R * L.side)).multiply(qx(a * R)); D5 = D5.clone().slerp(w(flex.pas), lw); D6 = D6.clone().slerp(w(flex.toe), lw); if (GU?.belly) [Du, Dl, Da, Dc, D5, D6] = GU.touch(L, H, [Du, Dl, Da, Dc, D5, D6], Dp); }
                     K.set(j.up, Du); K.set(j.low, Dl); K.set(j.ank, Da); K.set(j.can, Dc);
                     if (flex) { [Dc, D5, D6] = above(L, Dc, D5, D6, ss(0, 0.4, lw)); K.set(j.can, Dc); }
-                    K.set(j.pas, D5); for (const [n] of L.like) K.set(n, D5); toes(L, D6, load * (1 - lw));
+                    K.set(j.pas, D5); for (const [n] of L.like) K.set(n, D5); toes(L, D6, load * (1 - lw) * (G_ ? G_.stands : 1));
                 }
                 feet.push({ leg: L.key, down: F.down, x: F.x, side: F.side || 0, miss, open: open / R, fold: fold / R, toe: A_.T, fet: Fp, load, roll });
             }
             if (pass < 4) {
                 const low = (h) => Math.min(...legs.filter((L) => L.hind === h).map((L) => { const r = DN.thick[h ? 'h' : 'f'], y_ = (n) => { const p = J(n).p; return p.y - RG.y(p.x, p.z); }; const y = Math.min(y_(L.j.ank) - r[0], y_(L.j.can) - r[0], y_(L.j.pas) - r[1], ...(h ? [y_(L.j.low) - r[2]] : [])); return y < 0 ? y * ss(0, 0.4, folds(L)) : y; }));
                 // (what would sink in is lifted out at any time; what still hovers comes down once the leg is folded)
-                const f = low(false), h = low(true);
+                const f = GU?.belly ? J(SP[SP.length - 1]).p.y - RG.y(b.x, b.z) - GU.belly[0] : low(false), h = GU?.belly ? J(rec.pelvis ?? 'pelvis').p.y - RG.y(b.x, b.z) - GU.belly[1] : low(true);
                 // (lifted he folds otherwise: often it was too much. Between a height at which he sank in and one at which he hovers lies the right one: without that he went on hovering by up to 12 cm, and fell back in one step)
                 const by_ = (k, v, s) => { const [v0, d0] = tried[k], d = v0 < 0 && v > 0 && d0 > 0 ? -d0 * v / (v - v0) : v < 0 ? -v : -v * s; tried[k] = [v, d]; return d; };
-                const df = by_('f', f, ss(0.20, 0.32, lie)), dh = by_('h', h, ss(0.80, 0.94, lie)); if (Math.abs(df) + Math.abs(dh) < 1e-5) break;
-                lieY.f += df; lieY.h += dh;
+                const df = by_('f', f, ss(0.20, 0.32, li)), dh = by_('h', h, ss(0.80, 0.94, li)); const found = Math.abs(df) + Math.abs(dh) < 1e-5; if (found && !(go && go.v > 0)) break;
+                if (!found) { lieY.f += df; lieY.h += dh; }
+                if (go && (found || pass === 3)) { if (go.v <= 0) break; go.lies(lieY, b, Dth); pass = 3; }
             }
         }
         // ================================================================ 6 neck, head, ears, tail
@@ -1090,7 +1119,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         for (let i = 0; i < NP; i++) {
             const q = po1(i), lk = told2('look', t - (NP - 1 - i) * 0.035), sh_ = NN.look?.[i] ?? (i + 1) / NP, ps = NN.pitch?.[i] ?? (i === NP - 1 ? 1 : 0.35 * (i + 1) / NP);
             const tr = NN.turnIn?.[i] ?? 0.5 * (i + 1) / NP;
-            el.push(q.el[i] - L0[i] * (1 - q.lie) - (rec.lying?.neck ?? 14) * Math.sin(Math.PI * clamp(q.lie, 0, 1)) * (i === NP - 1 ? 0.2 : 1) - lk[1] * ps - (0.3 + 0.7 * still) * (i === NP - 1 ? 1.3 * D_[3](t) : 0.8 * D_[4](t - 0.1 * i)));
+            el.push(q.el[i] - L0[i] * (1 - q.lie) - (rec.lying?.neck ?? 14) * (GU ? GU.dip(q.lie, go?.rising) : Math.sin(Math.PI * clamp(q.lie, 0, 1))) * (i === NP - 1 ? 0.2 : 1) - lk[1] * ps - (0.3 + 0.7 * still) * (i === NP - 1 ? 1.3 * D_[3](t) : 0.8 * D_[4](t - 0.1 * i)));
             // (a short neck turns the head only so far aside; the rest is the body's: neck.most, degrees)
             yaw.push(q.yaw[i] + clamp(lk[0], -(NN.most ?? 180), NN.most ?? 180) * sh_ + curve / R * tr + (0.35 + 0.65 * still) * (1 - lie * 0.4) * (0.8 + 0.30 * i) * D_[5](t - 0.05 * (NP - 1 - i)));
             roll.push(q.roll[i] + lk[0] * (NN.rollIn?.[i] ?? 0));
@@ -1190,7 +1219,8 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 o[k] = v;
             }
             const calm = 1 - ss(20, 60, o.back), tw = event(t, 11 + i, 2.2, 7.5, 0.07, 0.26), sg = hash01(97 + tw.k, seed + i) < 0.5 ? -1 : 1, sl = event(t, 21 + i, 3.0, 9.0, 0.45, 1.6), st = hash01(131 + sl.k, seed + i);
-            o.turn += calm * (tw.w * sg * 26 + sl.w * 48 * st + 5 * D_[8 + i](t)); o.back += runE * calm + tw.w * 7 * calm + C.om * 2.4 * Math.sin(TAU * (2 * C.c - 0.30)); o.out += 2.0 * D_[10](t + 3 * i) + outE * calm;
+            o.turn += calm * (tw.w * sg * 26 + sl.w * (rec.earStray ?? 48) * st + 5 * D_[8 + i](t));     // (quad.earStray, degrees: how far one ear turns by itself now and then; a sow's lobe goes into her cheek beyond 35)
+            o.back += runE * calm + tw.w * 7 * calm + C.om * 2.4 * Math.sin(TAU * (2 * C.c - 0.30)); o.out += 2.0 * D_[10](t + 3 * i) + outE * calm;
             const a = J('ear_0_' + sd), z = J('ear_1_' + sd);
             if (!a) continue;
             const De = qz(-s * o.out * R).multiply(qx(-o.back * R)).multiply(qy(s * o.turn * R));
@@ -1209,7 +1239,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 const C2 = carriageAt(t - 0.05 * (i + 1)), sw = (-C2.hroll * 1.1 - C2.hyaw * 1.4) * (rec.tailSway ?? 1) + fl.w * fs * 0.16 * Math.sin(1.4 * i + 1) + 0.03 * D_[9](t - 0.12 * i) * still;
                 return { j: J(n), side: qy(part * sw * (0.5 + 0.35 * i)), dn: part * ((po.tail[i] || 0) * R + tw[i] * R + told_ * R * (i < 2 ? 1 : 0.4) + (C2.hy - C.hy) * 2.2) };
             });
-            const first = K.list[X[0].j.parent]; let croup = Dp, lead = 0;
+            const first = K.list[X[0].j.parent]; let croup = go?.y0 ? Dp.clone().multiply(qx(go.tail(pitch))) : Dp, lead = 0;
             if (!half_ && first && /^tail/.test(first.name)) {
                 lead = 8 * R * Math.tanh((0.2 * X[0].dn) / (8 * R)); croup = Dp.clone().multiply(K.local(first, ZAX, lead)); K.set(first.name, croup);
             }
@@ -1279,11 +1309,29 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     });
 
     // ------------------------------------------------------------------------------------------------ the calls
-    const wrapCall = (n) => { const f = ctl[n]; ctl[n] = (...a) => { const r = f(...a); clock.cut(ctl.now); cutWool(ctl.now); return r; }; };
+    // TOLD TO GO WHILE HE LIES, OR IS ONLY HALF UP: he stands up first, and the order holds from then on (blended in from half way his forelegs walked off while they still unfolded). Lying he gets up by himself; `speed(0)` does not raise him; the newest order counts
+    const standsAt = (t) => {
+        let e = null; for (const q of lists.pose) { if (q.t > t) break; e = q; }
+        if (!e) return t;
+        const lies = poseAt(t).lie > 0;
+        if (stance(e.v).lie > 0) { tell(t, { pose: 'stand', in: 0 }); return lies ? t + lists.pose.at(-1).d : t; }
+        return lies ? Math.max(t, e.t + waitOf(e) + e.d) : t;
+    };
+    const wrapCall = (n) => {
+        const f = ctl[n], how = n === 'speed' || n === 'turn';
+        ctl[n] = (...a) => {
+            const t = ctl.now, t1 = GU && (!how || Math.abs(a[0]) > 0) ? standsAt(t) : t; let r;
+            if (t1 > t) { ctl.now = t1; if (how && a[1] != null) a[1] = Math.max(a[1], t1); }
+            try { r = f(...a); } finally { ctl.now = t; }
+            clock.cut(t); cutWool(t); return r;
+        };
+    };
     ['speed', 'turn', 'walkTo', 'setHeading'].forEach(wrapCall);
     const at = (o) => o?.at ?? ctl.now;
     const animal = {
-        pose: (n, o = {}) => tell(at(o), { pose: n, in: 1.2, ...o }), look: (y, p = 0, o = {}) => tell(at(o), { look: [y, p], in: 0.5, ...o }), ears: (e, o = {}) => tell(at(o), { ears: e, ...o }),
+        // (pose() gives back the seconds until he is there; takes() says them without telling him: lying down and getting up take the time his size needs)
+        pose: (n, o = {}) => { tell(at(o), { pose: n, in: 1.2, ...o }); return lists.pose.at(-1).d; }, takes: (n, o = {}) => { let v = 'stand'; for (const e of lists.pose) if (e.t <= at(o)) v = e.v; return GU ? GU.time(stance(v).lie, stance(n).lie, o.in ?? 1.2) : o.in ?? 1.2; },
+        look: (y, p = 0, o = {}) => tell(at(o), { look: [y, p], in: 0.5, ...o }), ears: (e, o = {}) => tell(at(o), { ears: e, ...o }),
         chew: (on = true, o = {}) => tell(at(o), { chew: on ? 1 : 0, ...o }), lids: (x, o = {}) => tell(at(o), { lids: x, ...o }), tail: (x, o = {}) => tell(at(o), { tail: x, ...o }), mouth: (x, o = {}) => tell(at(o), { mouth: x, ...o }),
         snarl: (x, o = {}) => tell(at(o), { snarl: x, ...o }), tongue: (out, aside = 0, o = {}) => tell(at(o), { tongue: [out, aside], ...o }), wash: (on = true, o = {}) => tell(at(o), { wash: on ? 1 : 0, ...o }), hold: (on = true, o = {}) => tell(at(o), { hold: on ? 1 : 0, ...o }), sniff: (on = true, o = {}) => tell(at(o), { sniff: +on, ...o }), trunk: nose ? (v, o = {}) => nose.say(at(o), v, o.in ?? 1.2) : undefined,
         bite: (o = {}) => { const t = at(o), w = o.wide ?? 24; tell(t, { mouth: w, snarl: 0.8, in: 0.16 }); tell(t + 0.24, { mouth: 0, in: 0.10 }); tell(t + 0.5, { snarl: 0, in: 0.4 }); },
@@ -1319,7 +1367,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         const hind = L.hind, at = K.place(K.at.get(hind ? L.j.pas : L.j.can)).p.clone(), toe = L.D0.clone().sub(L.F0), tip = L.T0.clone().sub(L.D0);
         const low = (e) => {
             const q = qx(hind ? -e : e), F = hind ? at : L.rc.clone().applyQuaternion(Dc.clone().multiply(q)).add(at), a = toe.clone().applyQuaternion(D5.clone().multiply(q)).add(F);
-            return Math.min(a.y - 0.012, tip.clone().applyQuaternion(D6.clone().multiply(q)).add(a).y) - RG.y(a.x, a.z);
+            return Math.min(a.y - (GU ? GU.toe(L) : 0.012), tip.clone().applyQuaternion(D6.clone().multiply(q)).add(a).y) - RG.y(a.x, a.z);
         };
         if (low(0) >= 0) return [Dc, D5, D6];
         let lo = 0, hi = hind ? 1.3 : 1.5;

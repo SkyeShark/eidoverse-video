@@ -17,10 +17,9 @@
 //
 // THE ROWS (the tuned numbers per known glb; comments as they stood in bestiary.js):
 //   octopus      body: the forge SPEC values the motion needs (species/octopus.py: arm radius at the crown and at the tip).
-//                THE DEFAULT IS HIS LIGHT VERSION (work/bestiary/realtime/octopus: the same animal on the same skeleton, sockets,
-//                uvs, materials and channels; 784 suckers of 13 to 28 triangles, two lighter levels by size (body_lod.js), a fifth of the
-//                texture memory; machine arms can be mounted on it as on their own host file); variant 'cinematic' is the glb he was made
-//                from, for a camera closer than a game's
+//                THE DEFAULT IS HIS NEW FORM, moved by soft_arms.js; variant 'before' is the light version he replaces (two lighter levels, a fifth of
+//                the texture memory of the glb it was made from), 'cinematic' that glb, for a camera closer than a game's; machine arms can be
+//                mounted on all of them
 //   stag_beetle  (B11) BEETLE_PLAN §6.4-§6.6, B10's glb: one skinned mesh on the 104-joint skeleton, typed sockets, the hat and glasses
 //                seats; authored at x10, so `lifeScale` 0.1 is its real size (create({ size: 'hero' }) keeps the authored x10). Its
 //                materials by the extras key (beetle_cuticle.js), its motion the HEXAPOD gait (locomotion.js hexapodMotion): duty 0.65
@@ -38,9 +37,10 @@
 //                sockets, correctives, materials and channels; a quarter of the triangles, two lighter levels by size (body_lod.js), a
 //                seventh of the texture memory); variant 'cinematic' is the glb he was made from, for a camera closer than a game's
 export const SPECIES = {
-    octopus: { path: 'work/bestiary/realtime/octopus/out/octopus_light.glb', asset: 'octopus', motion: 'radial',
-        body: { armR0: 0.026, armTipR: 0.0011 },
-        variants: { cinematic: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus_cinematic' } } },
+    // HIS FORM MADE ANEW: short thick arms joined by a web, a low head, the breathing hole and its funnel, a net of raised cells; at rest every arm lies curled its own way, he crawls by holding and letting go, and swims with
+    // his arms together (runtime/soft_arms.js). 'before' is the light version he replaces, 'cinematic' the glb that one was made from; both still move by the old law
+    octopus: { path: 'work/bestiary/animals_in_progress/models/octopus_WIP.glb', asset: 'octopus', body: { armR0: 0.026, armTipR: 0.0011 },
+        variants: { before: { path: 'work/bestiary/realtime/octopus/out/octopus_light.glb', asset: 'octopus_before' }, cinematic: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus_cinematic' } } },
     stag_beetle: { path: 'work/bestiary/animals_in_progress/models/stag_beetle_WIP.glb', asset: 'stag_beetle', motion: 'hexapod',
         materials: 'beetle', lifeScale: 0.1,
         gait: { duty: 0.65, stride: 0.17, fMin: 1.0, fMax: 3.0, lift: 0.024, center: { f: 0.65, h: 0.65 } },

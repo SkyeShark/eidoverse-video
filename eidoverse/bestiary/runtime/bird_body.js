@@ -20,6 +20,8 @@ const at = (A, p) => [A[0] * p[0] + A[3] * p[1] + A[6] * p[2] + A[9], A[1] * p[0
 const way = (A, d) => [A[0] * d[0] + A[3] * d[1] + A[6] * d[2], A[1] * d[0] + A[4] * d[1] + A[7] * d[2], A[2] * d[0] + A[5] * d[1] + A[8] * d[2]];
 const about = (ax, deg, p = [0, 0, 0]) => { const a = deg * RAD, c = Math.cos(a), s = Math.sin(a), k = 1 - c, [x, y, z] = unit(ax), o = [c + x * x * k, y * x * k + z * s, z * x * k - y * s, x * y * k - z * s, c + y * y * k, z * y * k + x * s, x * z * k + y * s, y * z * k - x * s, c + z * z * k, 0, 0, 0], q = way(o, p); o[9] = p[0] - q[0]; o[10] = p[1] - q[1]; o[11] = p[2] - q[2]; return o; };
 const shift = (p) => [1, 0, 0, 0, 1, 0, 0, 0, 1, p[0], p[1], p[2]];
+// A turned part of the way (k: 0 .. 1) toward B's turn, the shortest way round; A's place stays
+const toward = (A, B, k) => { const D = mul([...B.slice(0, 9), 0, 0, 0], inv([...A.slice(0, 9), 0, 0, 0])), ax = [D[5] - D[7], D[6] - D[2], D[1] - D[3]], s = len(ax) / 2; if (s < 1e-7) return A; const o = mul(about(ax, Math.atan2(s, (D[0] + D[4] + D[8] - 1) / 2) / RAD * k), A); o[9] = A[9]; o[10] = A[10]; o[11] = A[11]; return o; };
 const frame = (x, side, p) => { x = unit(x); const s = unit(add(side, x, -dot(side, x))), y = cross(s, x); return [...x, ...y, ...s, ...p]; };                     // along, back, side
 const turned = (yaw, pitch, roll) => mul(about([0, 1, 0], yaw), mul(about([1, 0, 0], -pitch), about([0, 0, 1], -roll)));                                    // yaw + toward +x, pitch + up, roll + toward his right... (+z runs ahead)
 
@@ -89,7 +91,16 @@ export function makeBody(rest) {
         let B = at(H, NP[nN]);
         { const d = sub(B, A), l = len(d); if (l > far) { const k = add(A, d, far / l); H = mul(shift(sub(k, B)), H); B = k; } }                                                                  // (what the neck cannot reach the head does not reach)
         const E_ = ends(A, way(T, ta0), B, way(H, tb0)), C = curve(A, E_[0], B, E_[1], way(T, lat), way(H, lat));
-        NECK.forEach((q, i) => put(q, mul(C[i], C0[i])));
+        // IN THE AIR THE PLUMAGE LIES ON THE STRAIGHT WAY FROM SKULL TO BACK (rest.neckLay: each joint's part in the skull, 0 .. 1; by how far the wings are open). Stretched for flight the head lies far lower before the chest than on the standing bird; joints that tipped with that bend, 50 degrees and more, folded
+        // the nape behind the skull and hung a knob behind the chin. So up there every joint goes where chest and skull together would carry it, and turns as evenly between them. On the ground they bend as ever: a head that looks behind
+        // him, or is held high on the water, keeps a full neck
+        const lay = rest.neckLay ? clamp(S.open || 0, 0, 1) : 0;
+        NECK.forEach((q, i) => {
+            const m = mul(C[i], C0[i]); if (!(lay > 0)) { put(q, m); return; }
+            const w = W0[ix.get(q)], p = w.slice(9), u = rest.neckLay[i], a = at(T, p), b = at(H, p), r = toward(m, mul(toward(T, H, u), w), lay);
+            for (let k = 0; k < 3; k++) r[9 + k] = mix(m[9 + k], mix(a[k], b[k], u), lay);
+            put(q, r);
+        });
         for (const q of names) if (q === 'head' || /^(eye|lid|nictitans)/.test(q)) by(q, H);
         const g = S.bill || 0, J = JAW ? mul(H, about(lat, bill.jaw * g, JAW)) : H;
         by('jaw', J);

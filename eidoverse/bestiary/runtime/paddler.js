@@ -33,7 +33,7 @@ const WATER = /^(swim|float|dive|forage)$/, NECK = 0.76;          // (NECK: the 
 
 export const PADDLER = {
     // own speed (m/s) and beats a second at it
-    walk: { speed: 0.060, beat: 1.0, fastest: 2.5, duty: 0.66, chest: 13, hips: 9, up: 0.0084, fore: { x: 0.0565, y: 0.0167, z: 0.0555, lift: 0.011, out: -12, toes: 0, at: 0 }, hind: { x: 0.052, y: 0.0165, z: -0.084, lift: 0.009, out: 24, toes: 8, at: -0.25 } },
+    walk: { speed: 0.060, beat: 1.0, fastest: 2.5, duty: 0.66, chest: 13, hips: 9, up: 0.0084, fore: { x: 0.0565, y: 0.0138, z: 0.0555, lift: 0.011, out: -12, toes: 0, at: 0, flat: [22.0, 1.7, -2.8, 0.4, 18.9] }, hind: { x: 0.052, y: 0.0152, z: -0.084, lift: 0.009, out: 24, toes: 8, at: -0.25, flat: [20.0, 4.9, 4.9, 11.1, 20.0] } },
     swim: { speed: 0.34, beat: 1.12, line: 0.0365 },          // (line: how deep the water stands on her; the bill lies level on it, the eye a little over it)
     float: { beat: 0.46 },
     dive: { speed: 0.44, beat: 1.55, depth: 0.30, steepest: 84 },
@@ -78,10 +78,10 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
     const inLimb = new Set(Object.values(LIMB).flat());
 
     // ---------------------------------------------------------------- a pose: { turns: { joint: quaternion }, girth, y, e: [lift, swing, roll] }
-    const feet = (T, k, sd, bend, web, spread) => {
+    const feet = (T, k, sd, bend, web, spread, own = null, share = 1) => {          // (own: what each finger bends beyond that, degrees: on the ground the hand's arch comes down until all of them lie on it)
         const f = F3[k];
         for (let i = 0; i < 5; i++) {
-            const q = ax(f.bend[i], bend).multiply(ax(f.up, f.close[i] * Math.abs(f.angles[i] * (1 - spread))));
+            const q = ax(f.bend[i], bend + (own ? own[i] * share : 0)).multiply(ax(f.up, f.close[i] * Math.abs(f.angles[i] * (1 - spread))));
             T[`${k}_${sd}_${f.joint}${i + 1}`] = sd === 'L' ? q : mir(q);
             if (f.web) { const w = ax((f.fold || f.bend)[i], (f.turn ?? 142) * web); T[`${k}_${sd}_${f.web}${i + 1}`] = sd === 'L' ? w : mir(w); }
         }
@@ -156,7 +156,7 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
                 pelvis: eul(1, hips, 2.2 * r), spine_1: eul(-0.5, 0.34 * d, 0), spine_2: eul(-0.5, 0.36 * d, -1.6 * r), chest: eul(0, 0.30 * d, -1.6 * r), neck: eul(6 + 1.2 * n2, -0.42 * chest + 9 * s.bend, 0), head: eul(7 - 1.2 * n2, -0.46 * chest + 4 * SIN(1.3 * s.t) + 9 * s.bend, 0),
                 tail_1: eul(-11.5, 0.8 * c(0.12, 11), 0), tail_2: eul(1.5, 0.8 * c(0.22, 10), 0), tail_3: eul(4, 0.8 * c(0.32, 10), 0), tail_4: eul(3.5, 0.8 * c(0.40, 9), 0),
             };
-            return { T, girth: N.going, y: G.up + 0.0013 * a * COS(2 * TAU * p + 0.6) - 0.0012 - 0.0044 * ss(0, 1, s.down), e: [0, 0, 0], own: true };          // (down: where she stops she lets herself down on her belly)
+            return { T, girth: N.going, y: G.up + 0.0013 * a * COS(2 * TAU * p + 0.6) - 0.0036 - 0.0024 * ss(0, 1, s.down), e: [0, 0, 0], own: true };          // (down: where she stops she lets herself down on her belly)
         },
     };
 
@@ -208,7 +208,7 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         // the foot lies on the ground and keeps its heading while it stands (toes: the heel stands off the ground, the toes come down to it)
         const level = slant(foot.at.x, foot.at.z).multiply(ax(Y, foot.H / RAD)).multiply(ax(Y, m * g.out * (1 - (k === 'fore' ? 0.62 : 0.1) * h))).multiply(ax(X, (k === 'fore' ? 26 : 34) * h)).multiply(ax(Z, -m * (g.toes || 0)));
         const T = {}; T[n1] = a; T[n2] = b; T[n3] = base.clone().multiply(a).multiply(b).invert().multiply(level);
-        if (k === 'fore') feet(T, k, sd, 25 + 16 * h, 1, 0.28 - 0.08 * h); else feet(T, k, sd, 17 + 20 * h, 0, 0.80 - 0.08 * h);
+        if (k === 'fore') feet(T, k, sd, 25 + 16 * h, 1, 0.28 - 0.08 * h, g.flat, 1 - h); else feet(T, k, sd, 17 + 20 * h, 0, 0.80 - 0.08 * h, g.flat, 1 - h);
         for (const [n, q] of Object.entries(T)) P.T[n] = share > 0.999 || !P.T[n] ? q : P.T[n].clone().slerp(q, share);
         for (const i of LIMB[k + sd]) jointOn(i, P, W, W[parent[i]]);
     }
@@ -223,7 +223,7 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         const s = {
             t: 0, x, y: mode === 'forage' ? ground(x, z) + N.forage.hover : wet ? (top ?? 0) - (mode === 'dive' ? own.depth ?? N.dive.depth : N.swim.line) : ground(x, z), z, H, v: 0, w: 0, V: [0, 0, 0], bend: 0, P: LINE.map(() => 0), Y: LINE.map(() => H), dP: [0, 0], rock: [0, 0], wet: own.wet ?? (wet ? 1 : 0), gape: 0, mode, does: mode,
             F: { walk: 0, swim: 0, float: 0, dive: 0 }, W: Object.fromEntries(Object.keys(GAITS).map((k) => [k, 0])), told: { speed: null, turn: 0, gape: 0, water: top, depth: own.depth ?? N.dive.depth }, next: 0, feet: {}, deep: wet, duck: null, act: null,
-            both: 0, lid: 0, nose: 0, down: mode === 'walk' ? 0 : 1, cheek: own.cheek ?? 0, side: 0.5, chew: 0, look: [0, 0, 0], dl: [0, 0, 0], bite: -9, bites: 0, air: own.air ?? 0, under: mode === 'forage' || mode === 'dive', upAt: -9, lastRing: -9, rumpOut: false, count: 0, born: [], rings: [], plan: own.live ? { ...(own.live === true ? {} : own.live), next: 0, n: 0, does: null } : null,
+            both: 0, lid: 0, wink: -9, nose: 0, down: mode === 'walk' ? 0 : 1, cheek: own.cheek ?? 0, side: 0.5, chew: 0, look: [0, 0, 0], dl: [0, 0, 0], bite: -9, bites: 0, air: own.air ?? 0, under: mode === 'forage' || mode === 'dive', upAt: -9, lastRing: -9, rumpOut: false, count: 0, born: [], rings: [], plan: own.live ? { ...(own.live === true ? {} : own.live), next: 0, n: 0, does: null } : null,
         };
         s.W[mode in GAITS ? mode : 'rest'] = 1;
         for (const k of ['fore', 'hind']) for (const sd of ['L', 'R']) s.feet[k + sd] = { at: footAt(s, k, sd, 0), H, from: null, lift: 0, u: 1 };
@@ -237,7 +237,7 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         for (const k of ['speed', 'turn', 'water']) if (k in o) s.told[k] = o[k];
         if (o.do && !act) s.told.halt = false; if ('to' in o) s.told.to = o.to; else if ((o.do && !act) || 'turn' in o || 'heading' in o) { if (s.told.to && !('turn' in o)) s.told.turn = 0; s.told.to = null; }          // (any other order ends the way to a place)
         if ('mouth' in o) s.told.gape = o.mouth; if ('heading' in o) { for (let i = 0; i < s.Y.length; i++) s.Y[i] += o.heading - s.H; s.H = o.heading; }
-        if ('look' in o) { s.told.look = o.look; s.told.eye = null; } if ('eye' in o) { s.told.eye = o.eye; s.told.look = null; } if ('tilt' in o) s.told.tilt = o.tilt; if ('cheek' in o) s.cheek = o.cheek; if ('wet' in o) s.wet = o.wet; if ('live' in o) s.plan = o.live ? { ...o.live, next: s.t, n: 0, does: null } : null;
+        if ('look' in o) { s.told.look = o.look; s.told.eye = null; } if ('eye' in o) { s.told.eye = o.eye; s.told.look = null; } if ('tilt' in o) s.told.tilt = o.tilt; if ('lids' in o) s.told.lids = o.lids; if (o.blink) s.wink = s.t; if ('cheek' in o) s.cheek = o.cheek; if ('wet' in o) s.wet = o.wet; if ('live' in o) s.plan = o.live ? { ...o.live, next: s.t, n: 0, does: null } : null;
     }
     const wayOf = (s, k) => { const c = COS(s.P[k] * RAD); return tv.set(SIN(s.Y[k]) * c, -SIN(s.P[k] * RAD), COS(s.Y[k]) * c); };
     // about where a joint of the line stands (for what she leaves behind her; the picture's own places are worked out in motion())
@@ -268,19 +268,23 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
 
         if (wet) {
             // the lift she wants: level afloat; down over her own head; along the bed or at her depth
-            const low = eq - s.y; let goal = 0, w0 = 11, w2 = 8.5, turns = 330;
-            if (does === 'swim' || does === 'float') { if (low > 0.05) { goal = -clamp(Math.atan((low - 0.045) / 0.16) / RAD, 0, 52); goV = Math.max(goV, N.rise * mix(0.60, 1, ss(0.08, 0.26, low))); } }
+            const low = eq - s.y; let goal = 0, w0 = 11, w2 = 8.5, turns = 330, breath = 0, rises = 0;
+            if (does === 'swim' || does === 'float') {
+                // up without a splash: she levels out by where she will be a fifth of a second from now, glides the last hand's breadth flat, and bill, head and back come out in one line; the arch belongs to the dive
+                if (low > 0.05) { goal = -clamp(Math.atan((low - 0.030 - 0.20 * Math.max(0, s.V[1])) / 0.15) / RAD, 0, 50); goV = Math.max(goV, N.rise * mix(0.60, 1, ss(0.08, 0.26, low))); }
+                if (s.V[1] > 0) { rises = ss(0.13, 0.05, low); breath = 7 * ss(0.125, 0.075, low) * ss(-0.004, 0.030, low); }          // (the water brakes her broad flat trunk; the bill's tip, where the nostrils are, comes first)
+            }
             else {
                 const beds = s.mode === 'forage', want = beds ? floor + N.forage.hover : Math.max(top - s.told.depth, own.ground ? floor + 0.045 : -1e3), e = s.y - want, ahead = Math.max(0, e) - 0.085 * SIN(clamp(s.P[2], 0, 90) * RAD);          // (her bill is there long before her chest)
                 goal = e > 0 ? clamp(Math.atan(ahead / 0.17) / RAD, beds ? -4 : -20, N.dive.steepest) : clamp(Math.atan(e / 0.24) / RAD, -55, 0); goV = e > 0.12 ? Math.max(goV, N.dive.speed * 1.25) : beds && does === 'dive' ? N.dive.speed * 0.8 : goV;
                 const near = ss(0.12, 0.05, Math.abs(e)); s.V[1] += near * (-e * 16 - s.V[1] * 5) * DT;          // (at her height she holds it with her hands, whichever way she points)
                 if (s.duck != null) { const d = s.t - s.duck; if (low > 0.13 || d > 1.6) s.duck = null; else { goal = d < 0.20 ? -13 : 88; goV = d < 0.2 ? 0.25 : 0.85; w0 = d < 0.2 ? 13 : 15; w2 = d < 0.24 ? 6 : 11; turns = 420; } }          // (she draws breath and lifts her head a little, then goes over it)
             }
-            soft(s, 0, clamp(goal, s.P[2] - 58, s.P[2] + 64), w0, 620); soft(s, 1, 0.55 * clamp(goal, s.P[0] - 70, s.P[0] + 70) + 0.45 * s.P[0], w2, turns);
+            soft(s, 0, clamp(goal - breath, s.P[2] - 58, s.P[2] + 64), w0, 620); soft(s, 1, 0.55 * clamp(goal, s.P[0] - 70, s.P[0] + 70) + 0.45 * s.P[0], w2, turns);
             // she moves: the hands' pull along her chest, the water's drag along and across, the air in her coat
             s.H += s.w * DT;
             const f = wayOf(s, 2).clone(), vp = s.V[0] * f.x + s.V[1] * f.y + s.V[2] * f.z, ph = s.F[does === 'swim' ? 'swim' : 'dive'], pull = does === 'float' ? 1 : 0.30 + 1.9 * (pullOf(ph) + pullOf(ph + 0.5));
-            const a = clamp((goV - vp) * 5.0, -1.7, N.drag.push * (s.duck != null ? 2.2 : 1)), nv = vp + (a > 0 ? a * pull : a) * DT, near = ss(0.075, 0.03, Math.abs(low)), hold = Math.exp(-mix(N.drag.across, N.drag.awash, near) * DT);
+            const a = clamp((goV - vp) * 5.0, -1.7, N.drag.push * (s.duck != null ? 2.2 : 1)), nv = vp + (a > 0 ? a * pull : a) * DT, near = ss(0.075, 0.03, Math.abs(low)), hold = Math.exp(-(mix(N.drag.across, N.drag.awash, near) + 8 * rises) * DT);
             for (const [i, c] of [[0, f.x], [1, f.y], [2, f.z]]) s.V[i] = c * nv + (s.V[i] - c * vp) * hold;
             s.V[1] += N.drag.lift * clamp(low, -N.drag.crest, does === 'swim' || does === 'float' ? mix(0.006, N.drag.sunk, ss(0.10, 0.05, low)) : N.drag.below) * DT;
             const over = floor + 0.016 - s.y; if (own.ground && over > 0) s.V[1] += (over * 420 - Math.min(0, s.V[1]) * 24) * DT;
@@ -330,7 +334,10 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
             f.u = going ? Math.min(f.u + 1.7 * DT * P.beat * pace / (1 - P.duty), Math.max(f.u, (q - P.duty) / (1 - P.duty))) : Math.min(1, f.u + DT * 5.5);
             const u = f.u, e = u * u * u * (u * (u * 6 - 15) + 10), goal = footAt(s, k, sd, !moving ? 0 : T * (going ? P.duty / 2 + 1 - q : P.duty / 2 - (q > P.duty ? q - 1 : q))); f.lift = SIN(Math.PI * u) ** 1.2; f.H += (way(s, k) - f.H) * Math.min(1, 14 * DT);
             const up = mix(f.from.y, goal.y, e); f.at.lerpVectors(f.from, goal, e); f.at.y = up + P[k].lift * f.lift;
-            if (u >= 1) { f.at.copy(goal); f.from = null; f.lift = 0; }
+            if (u >= 1) {
+                f.at.copy(goal); f.from = null; f.lift = 0;
+                if (moving) for (let j = 0; j < (k === 'fore' ? 4 : 2); j++) { const r = (i) => chance(s.count, i), c = TAU * r(1), v = 0.03 + 0.11 * r(2), x = f.at.x + 0.024 * COS(c), z = f.at.z + 0.024 * SIN(c); leave(s, 'clod', { x, y: ground(x, z) + 0.002, z }, [COS(c) * v, 0.05 + 0.11 * r(3), SIN(c) * v], 0.0006 + 0.0014 * r(4) ** 2, 0.9); }          // (where a hand comes down a little earth gives way)
+            }
         }
         if (!isFinite(s.y)) { s.V = [0, 0, 0]; s.y = y0; }
     }
@@ -338,9 +345,9 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
     function senses(s, does, top, has) {
         const wet = WATER.test(does), A = s.act, head = s.y + 0.052 - 0.10 * SIN(s.P[0] * RAD), under = has && head < top + (s.under ? 0.010 : -0.010), shaking = A && A.do === 'shake' ? ss(0, 0.05, s.t - A.t0) * ss(A.long + 0.30, A.long + 0.12, s.t - A.t0) : 0;
         // shut under water and in a shake; else she blinks now and then
-        const n = Math.floor(s.t / 3.1), d = s.t - (n + 0.25 + 0.6 * chance(n, seed)) * 3.1, blink = d > 0 && d < 0.24 ? SIN(Math.PI * d / 0.24) : 0;
+        const n = Math.floor(s.t / 3.1), d = s.t - (n + 0.25 + 0.6 * chance(n, seed)) * 3.1, pulse_ = (x) => (x > 0 && x < 0.17 ? SIN(Math.PI * x / 0.17) : 0), blink = Math.max(pulse_(d), pulse_(s.t - s.wink));          // (a sixth of a second, at uneven times, and when she is asked)
         s.down += clamp((!wet && s.v < 0.012 && !s.act ? 1 : 0) - s.down, -DT / 0.24, DT / 0.75);
-        s.lid += clamp(Math.max(under ? 1 : 0, shaking, Math.min(1, 1.3 * blink), 0.30 * s.chew) - s.lid, -DT / 0.13, DT / 0.06); s.nose += clamp(Math.max(under ? 1 : 0, shaking) - s.nose, -DT / 0.12, DT / 0.08);
+        s.lid += clamp((s.told.lids ?? Math.max(under ? 1 : 0, shaking, Math.min(1, 1.3 * blink), 0.30 * s.chew, s.act?.do === 'groom' ? 0.42 * scratch(s.t - s.act.t0, s.act.long).on : 0)) - s.lid, -DT / 0.09, DT / 0.05); s.nose += clamp(Math.max(under ? 1 : 0, shaking) - s.nose, -DT / 0.12, DT / 0.08);
         // the bill in the gravel: a bite a second or so, and what is found goes into the cheeks
         if (does === 'forage' && s.W.forage > 0.8 && s.t > s.bite + 0.95 + 0.7 * chance(s.bites, 3)) { s.bite = s.t; s.bites++; }
         const b = s.t - s.bite; if (does === 'forage' && b > 0.10 && b < 0.42) {
@@ -356,16 +363,16 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         if (shaking > 0.2 && s.wet > 0.05 && !wet) for (let j = 0; j < 5; j++) {
             if (chance(s.t * 911.0 + j, 13) > 0.92 * shaking * ss(0.02, 0.35, s.wet)) continue;
             const c = s.count, r = (k) => chance(c, k), k = Math.floor(9.99 * r(1)), p = placeOf(s, k), a = Math.PI * (r(2) - 0.5) * 1.5, sd = SIN(a), up = COS(a), R = k > 5 ? 0.022 : k < 2 ? 0.026 : 0.044, u = 0.55 + 1.35 * r(3), turn = r(4) < 0.5 ? -1 : 1, lx = COS(s.H), lz = -SIN(s.H);
-            const across = sd * u * 0.75 + turn * up * u, rise = up * u * 0.75 - turn * sd * u * 0.8 + 0.25, along = 0.35 * (r(5) - 0.5); leave(s, 'drop', { x: p.x + lx * sd * R, y: p.y + up * R, z: p.z + lz * sd * R }, [lx * across + SIN(s.H) * along, rise, lz * across + COS(s.H) * along], 0.00055 + 0.0018 * r(6) ** 2.4, 0.9);
+            const across = sd * u * 0.75 + turn * up * u, rise = up * u * 0.75 - turn * sd * u * 0.8 + 0.25, along = 0.35 * (r(5) - 0.5); leave(s, 'drop', { x: p.x + lx * sd * R, y: p.y + up * R, z: p.z + lz * sd * R }, [lx * across + SIN(s.H) * along, rise, lz * across + COS(s.H) * along], 0.00038 + 0.00085 * r(6) ** 2.4, 0.9);
         }
         // digging throws earth out behind her
         if (A && A.do === 'dig' && !wet && s.t > A.t0 + 0.1 && s.t < A.t0 + A.long && chance(s.t * 733.0, 17) < 26 * DT) for (let j = 0; j < 2; j++) { const r = (k) => chance(s.count, k), m = r(1) < 0.5 ? -1 : 1, x = m * (0.045 + 0.02 * r(2)), z = 0.045 + 0.03 * r(3), c = COS(s.H), i = SIN(s.H), px = s.x + x * c + z * i, pz = s.z - x * i + z * c, b = -(0.25 + 0.55 * r(4)), o = m * (0.10 + 0.25 * r(5)); leave(s, 'clod', { x: px, y: ground(px, pz) + 0.006, z: pz }, [o * c + b * i, 0.35 + 0.75 * r(6), -o * i + b * c], 0.0011 + 0.0034 * r(7) ** 2.2, 1.6); }
         if (!has) { s.under = false; return; }
-        // going under and coming up
+        // going under and coming up (quietly a few drops run off her bill, in haste they fly)
         if (under !== s.under) {
             const p = placeOf(s, 0).addScaledVector(wayOf(s, 0), 0.05), v = Math.abs(s.V[1]); s.under = under;
             if (under) s.air = 1; else {
-                s.upAt = s.t; s.rock[1] -= 150 * v; for (let i = 0; i < 44; i++) { const c = s.count, a = TAU * chance(c, 1), r = 0.10 + 0.42 * chance(c, 2); leave(s, 'drop', { x: p.x + 0.02 * COS(a), y: top + 0.004, z: p.z + 0.02 * SIN(a) }, [COS(a) * r, 0.35 + 0.85 * chance(c, 3), SIN(a) * r], 0.00045 + 0.0012 * chance(c, 4) ** 2.6, 0.7); }
+                s.upAt = s.t; s.rock[1] -= 150 * v; const hard = ss(0.30, 0.85, v), few = Math.round(5 + 39 * hard); for (let i = 0; i < few; i++) { const c = s.count, a = TAU * chance(c, 1), r = (0.10 + 0.42 * chance(c, 2)) * mix(0.35, 1, hard); leave(s, 'drop', { x: p.x + 0.02 * COS(a), y: top + 0.004, z: p.z + 0.02 * SIN(a) }, [COS(a) * r, (0.35 + 0.85 * chance(c, 3)) * mix(0.45, 1, hard), SIN(a) * r], 0.00045 + 0.0012 * chance(c, 4) ** 2.6, 0.7); }
             }
             if (wet && !(s.rings.length && s.t - s.rings[s.rings.length - 1].t < 0.25)) s.rings.push({ t: s.t, x: p.x, z: p.z, a: clamp(0.35 + v * 1.6, 0.3, 1) });
         }
@@ -397,7 +404,13 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
     // the slit of a shut eye lies along her groove, from the bill's corner to the ear: the lids are pressed flat onto that line
     const EYE = {}; for (const sd of ['L', 'R']) { const m = sd === 'L' ? 1 : -1, out = new V3(m * 0.57, 0.663, 0.485).normalize(), along = new V3(m * 0.321, 0.117, -0.940); along.addScaledVector(out, -along.dot(out)).normalize(); EYE[sd] = new M4().makeBasis(out, along, new V3().crossVectors(out, along)); }
     const squash = (B, a, b, c) => new M4().multiplyMatrices(B, new M4().makeScale(a, b, c)).multiply(B.clone().invert());
-    const CURL = [62, 47, 28, 8, -13, -30, -40, -47, -52, -55];          // degrees each joint of the line is turned when she curls round to scratch her left side
+    // A SCRATCH: bouts of four strokes, four a second. The foot rakes back through the fur (r 1 .. -1, toes bent: press), comes forward again lifted off it, and rests a moment before the next bout
+    const scratch = (u, long) => {
+        const v = u - 0.40, on = ss(0, 0.10, v) * ss(long + 0.02, long - 0.10, u); if (v <= 0) return { r: 0, press: 0, lift: 0, on: 0 };
+        const c = (4.0 * v) % 5.0, p = c < 4 ? c % 1 : 0; if (p < 0.58) { const h = p / 0.58; return { r: on * COS(Math.PI * h), press: on * (c < 4 ? ss(0, 0.28, h) * ss(1, 0.70, h) : 0.25 * ss(4, 4.3, c) * ss(5, 4.7, c)), lift: 0, on }; }
+        const h = (p - 0.58) / 0.42; return { r: -on * COS(Math.PI * h), press: 0, lift: on * SIN(Math.PI * h), on };
+    };
+    const CURL = [60, 50, 40, 22, -6, -30, -40, -47, -52, -55];          // degrees each joint of the line is turned when she curls round to scratch her left side (the long back does most of it: her neck is short and lies between two shoulders)
     let coat = null, fur = null, wave = 0, calm = null;
     // under water the fur moves in waves; out of it the coat gets back the wind it had
     function waves(v) {
@@ -434,9 +447,11 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         // what lies over the line's own bends: the bill's sweep, a bite, a chew's nod, the rocking after she came up, a curl, a shake
         const hunt = ss(0, 1, s.W.forage), dug = hunt * pulse(clamp(bite, 0, 0.999), 0, 0.12, 0.34, 0.60), sweep = N.forage.sweep * SIN(TAU * N.forage.sweeps * s.t) * (0.86 + 0.14 * SIN(1.3 * s.t)) * hunt * (1 - 0.85 * dug) + 9 * dug * SIN(TAU * 7 * s.t), cruise = ss(0, 1, s.W.dive) * 7 * SIN(TAU * 1.5 * s.t) * ss(0.2, 0.44, s.v);
         const K = N.shake, wild = (k) => { if (!shakes) return 0; const u = act - K.late[k]; if (u <= 0) return 0; const e = ss(0, 0.16, u) * ss(A.long + 0.02, A.long - 0.22, u), f = TAU * K.beat * (act - 0.55 * 0.16 * (1 - Math.exp(-act / 0.16))); return K.turn[k] * e * SIN(f - K.lag[k]) * (0.92 + 0.08 * SIN(23 * act + k)); };          // (it begins slowly and is at its height after two throws)
+        const rub = A && A.do === 'groom' ? scratch(act, A.long).r * curl : 0, RUB = [0.05, 0.10, 0.25, 0.60, 0.95, 1.0, 0.6, 0.4, 0.25, 0.15];          // (hip and loins give way to every stroke, the head hardly: she looks where she looks)
         const over = (k) => {
             const r = wild(k), h = k === 0 ? 1 : k === 1 ? NECK : 0, along = k === 2 ? 0.17 : k === 3 ? 0.08 : 0;          // (along: shoulders and breast give a little way)
-            return [h * (s.look[1] + feel + 13 * dug - 1.7 * s.chew * (1 + SIN(TAU * 1.45 * s.t)) + 7 * crouch) + swims * s.rock[0] * (k > 5 ? 0.6 : 1) + (k > 5 ? 2.5 * crouch * (k - 5) : 0), (h + along) * (sweep + cruise) + along * s.look[0] + 0.16 * r * SIN(1 + k) + curl * CURL[k] * (1 - 0.45 * stands), r - 0.30 * h * sweep + 30 * curl * (k < 2 ? 0.5 : 1) * (1 - 0.90 * stands) + (k === 0 ? 1 : k === 1 ? 0.72 : k === 2 ? 0.15 : 0) * s.look[2]];
+            const sw = rub * RUB[k];
+            return [h * (s.look[1] + feel + 13 * dug - 1.7 * s.chew * (1 + SIN(TAU * 1.45 * s.t)) + 7 * crouch) + swims * s.rock[0] * (k > 5 ? 0.6 : 1) + (k > 5 ? 2.5 * crouch * (k - 5) : 0), (h + along) * (sweep + cruise) + along * s.look[0] + 0.16 * r * SIN(1 + k) + curl * CURL[k] * (1 - 0.45 * stands) + 1.1 * sw, r - 0.30 * h * sweep + 2.4 * sw + 30 * curl * (k < 2 ? 0.5 : 1) * (1 - 0.90 * stands) + (k === 0 ? 1 : k === 1 ? 0.72 : k === 2 ? 0.15 : 0) * s.look[2]];
         };
         let feel = 0;
         if (hunt > 0.01) {                                            // she hunts by feeling: head and neck give until the bill's end glides along the bed, whatever lies there
@@ -474,16 +489,21 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         if (coat) { if (coat.shut) coat.shut.value = closed; if (coat.silver) coat.silver.value = 0.42 + 0.58 * ss(0, 0.8, s.air); if (N.dries > 0) coat.wet.value = s.wet; coat.film.value = 0.35 * Math.max(s.W.swim, s.W.float) * ss(0.3, 1, s.wet); if (s.told.water != null) { tv.set(0, s.told.water, 0); if (group) { group.updateWorldMatrix(true, false); tv.applyMatrix4(group.matrixWorld); } coat.waterline.value = tv.y; } else coat.waterline.value = -1000; }
     }
     // a hindfoot rakes her flank: she curls round toward it and rolls that side up, the loose hip slides out, the foot lies with its sole on her side, toes forward, and scratches six times a second in short bouts
-    const TOES = new V3(0.79, -0.05, -0.61).normalize(), BACK_ = new V3(0.04, 1, -0.03).normalize();          // (her left hindfoot at rest: where its toes point, its back)
+    const ROLL = 0.55, TOES = new V3(0.79, -0.05, -0.61).normalize(), BACK_ = new V3(0.04, 1, -0.03).normalize();          // (her left hindfoot at rest: where its toes point, its back)
     const basis = (d, n, m) => { const x = new V3(m * d.x, d.y, d.z), y = new V3(m * n.x, n.y, n.z); y.addScaledVector(x, -y.dot(x)).normalize(); return new M4().makeBasis(x, y, new V3().crossVectors(x, y)); };
     function groom(P, s, A, u, e) {
-        const sd = A.side > 0 ? 'L' : 'R', m = A.side, k = SIN(TAU * 6.2 * u), go = ss(0.45, 0.60, u) * (0.55 + 0.45 * SIN(2.6 * u)), rake = k * go, n1 = `hind_${sd}_1`, i1 = ix[n1], hip = W2[parent[i1]], out = new V3(m * 0.012 * e, 0.002 * e, 0.007 * e).applyQuaternion(new Q().setFromRotationMatrix(hip));
-        const at = new V3(m * 0.0690, -0.004 + 0.005 * rake + 0.004 * SIN(1.7 * u), 0.020 + 0.009 * rake).applyMatrix4(hip).sub(out), land = !WATER.test(s.does);
+        const sd = A.side > 0 ? 'L' : 'R', m = A.side, q = scratch(u, A.long), n1 = `hind_${sd}_1`, i1 = ix[n1], hip = W2[parent[i1]], turn = new Q().setFromRotationMatrix(hip), out = new V3(m * 0.012 * e, 0.002 * e, 0.007 * e).applyQuaternion(turn);
+        const land = !WATER.test(s.does), bulge = q.lift > 0 ? 0.0025 * q.lift : 0.0085 * (1 - q.r * q.r) * q.on;          // (her flank is broadest half way along the stroke; the way forward again leads just over the fur)
+        const at = new V3(m * (0.0750 - 0.0030 * q.r + bulge + (land ? 0.011 : 0)), -0.004 + 0.0045 * q.r + 0.003 * q.lift, (land ? -0.004 + 0.009 * q.r : 0.010 + 0.0135 * q.r)).applyMatrix4(hip).sub(out);
         if (land) { at.lerp(s.feet['hind' + sd].at, 1 - e); at.y += 0.014 * SIN(Math.PI * e); }          // (on land the foot goes up from where it stood and comes down there again)
+        // the loose skin of her flank goes along with the foot a little way
+        for (const [n, w] of [['spine_1', 0.0040], ['spine_2', 0.0022]]) { const d = tv.set(0, 0.25, 1).applyQuaternion(turn).multiplyScalar(w * q.r * e * (1 - q.lift)), g = W2[ix[n]].elements; g[12] += d.x; g[13] += d.y; g[14] += d.z; }
         const { a, b, base } = solve(P, 'hind', sd, hip, at), T = {};
-        const lay = new Q().setFromRotationMatrix(basis(new V3(-0.10, 0.36 + 0.16 * rake, 0.93).normalize(), new V3(1, 0.16, 0.12), m).multiply(basis(TOES, BACK_, m).invert()));
-        T[n1] = a; T[`hind_${sd}_2`] = b; T[`hind_${sd}_foot`] = base.clone().multiply(a).multiply(b).invert().multiply(base).multiply(lay); feet(T, 'hind', sd, 6 + 12 * rake, 0, 0.92);
-        if (WATER.test(s.does)) { const w = 6 * SIN(TAU * 0.8 * u); T[`fore_${sd}_1`] = ax(Y, m * (-30 + w)).multiply(ax(Z, m * -22)); T[`fore_${sd}_2`] = ax(Y, 0); T[`fore_${sd}_hand`] = ax(Y, m * (-8 + w)).multiply(ax(X, 18)); feet(T, 'fore', sd, 3, 0, 0.98); }          // (afloat: that hand stays out in front of the scratching foot)
+        const lay = new Q().setFromRotationMatrix(basis(new V3(-0.10 + 0.16 * q.lift, 0.34 + 0.20 * q.r, 0.93).normalize(), new V3(1, 0.16, 0.12), m).multiply(basis(TOES, BACK_, m).invert()));
+        // the whole leg rolls over, not the ankle alone (it had to turn by 130 degrees and wrung its skin): the shank takes a share about its own length, which moves no joint
+        const own = rest[ix[`hind_${sd}_foot`]].clone().normalize(), left = a.clone().multiply(b).invert().multiply(lay), roll = 2 * Math.atan2(left.x * own.x + left.y * own.y + left.z * own.z, left.w), b2 = b.clone().multiply(ax(own, ROLL * e * (roll - TAU * Math.round(roll / TAU)) / RAD));
+        T[n1] = a; T[`hind_${sd}_2`] = b2; T[`hind_${sd}_foot`] = a.clone().multiply(b2).invert().multiply(lay); feet(T, 'hind', sd, 5 + 12 * q.press - 5 * q.lift, 0, 0.92);
+        if (WATER.test(s.does)) { const w = 6 * SIN(TAU * 0.8 * u); T[`fore_${sd}_1`] = ax(Y, m * (-8 + w)).multiply(ax(Z, m * -22)); T[`fore_${sd}_2`] = ax(Y, 0); T[`fore_${sd}_hand`] = ax(Y, m * (-8 + w)).multiply(ax(X, 18)); feet(T, 'fore', sd, 3, 0, 0.98); }          // (afloat: that hand stays out beside her, before the scratching foot and out of the neck's way)
         for (const [n, q] of Object.entries(T)) P.T[n] = land && /_[12]$/.test(n) ? q : (P.T[n] || QI).clone().slerp(q, e);
         for (const i of LIMB['fore' + sd]) if (WATER.test(s.does)) jointOn(i, P, W2, W2[parent[i]]);
         for (const i of LIMB['hind' + sd]) { jointOn(i, P, W2, W2[parent[i]]); if (i === i1) { W2[i].elements[12] += out.x; W2[i].elements[13] += out.y; W2[i].elements[14] += out.z; } }
@@ -509,12 +529,12 @@ export function paddlerMotion(bones, seed = 1, group = null, sp = {}, opts = {})
         look(yaw, pitch = 0, tilt = 0) { say({ look: yaw == null ? null : [yaw, pitch], tilt: yaw == null ? 0 : tilt }); }, lookAt(x, y, z, tilt = 0) { const p = place(x, y, z); say({ eye: [p.x, p.y, p.z], tilt }); }, live(o = {}) { say({ live: o }); },
         // x, z: a place of the group's own parent, metres
         walkTo(x, z, o = {}) { const p = place(x, 0, z); say({ do: S.mode === 'swim' || S.mode === 'dive' ? S.mode : 'walk', to: [p.x, p.z], ...(o.speed != null ? { speed: o.speed } : {}) }); },
-        water(y) { say({ water: y }); }, mouth(k) { say({ mouth: k }); },
+        water(y) { say({ water: y }); }, mouth(k) { say({ mouth: k }); }, lids(k = null) { say({ lids: k }); }, blink() { say({ blink: 1 }); },          // (lids: 0 open .. 1 shut, null: as she likes)
         pose(t = last) { const s = to(Math.max(0, t)); return { x: s.x, y: s.y, z: s.z, heading: s.H, speed: s.v, does: s.does }; }, moving() { return S.v > 0.01; },
         traces(t = last) { const s = to(Math.max(0, t)); return { t: s.t, born: s.born, rings: s.rings, water: s.told.water, ground }; },
     };
     return {
         case: 'paddler', motion, controls, numbers: N, probe: () => ({ ...S, feet: Object.fromEntries(Object.entries(S.feet).map(([k, f]) => [k, [...f.at.toArray(), f.lift]])) }),
-        extend(api, U) { coat = U?.wetCoat || null; fur = api; for (const k of ['rest', 'walk', 'stand', 'swim', 'float', 'dive', 'forage', 'shake', 'dig', 'groom', 'look', 'lookAt', 'live', 'water', 'mouth', 'traces']) api[k] = controls[k]; },
+        extend(api, U) { coat = U?.wetCoat || null; fur = api; for (const k of ['rest', 'walk', 'stand', 'swim', 'float', 'dive', 'forage', 'shake', 'dig', 'groom', 'look', 'lookAt', 'live', 'water', 'mouth', 'lids', 'blink', 'traces']) api[k] = controls[k]; api.animal ??= Object.fromEntries(['look', 'lids', 'blink', 'shake', 'dig', 'groom'].map((k) => [k, controls[k]]).concat([['jaw', controls.mouth]])); },          // (animal: the same words as the other animals')
     };
 }

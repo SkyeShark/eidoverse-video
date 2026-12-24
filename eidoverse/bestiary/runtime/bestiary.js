@@ -74,6 +74,8 @@ import { jumperMotion } from './jumper_life.js';
 import { dressJumper, jumperUniforms } from './jumper_skin.js';
 // whatever crawls by stretching and shortening its rings, from the numbers in its glb: motion.case 'crawl' (runtime/crawl.js); its wet skin, by its material's extras bestiary 'ringed_skin' (runtime/ringed_skin.js)
 import { crawlMotion } from './crawl.js';
+// eight arms without bones that hold the ground, let go and curl, crawling, resting and streaming through the water: motion.case 'soft_arms' (runtime/soft_arms.js)
+import { softArms } from './soft_arms.js';
 import { dressRinged, ringedUniforms } from './ringed_skin.js';
 // an animal that rests, walks on its knuckles, rows at the surface and dives: motion.case 'paddler' (runtime/paddler.js)
 import { paddlerMotion } from './paddler.js';
@@ -189,6 +191,12 @@ export function displayPosition() {
 }
 
 export function displayMasks(col, U, disp) {
+    if (U.run) {
+        // two sets of weights with a ragged front between them: it runs from the bag's tip over head and web and out along the arms, cell after cell
+        const pg = displayPosition(), n = THREE.mx_noise_float ? THREE.mx_noise_float(pg.mul(38.0)) : THREE.float(0.0);
+        const f = THREE.smoothstep(-0.035, 0.035, U.run.front.sub(pg.sub(U.cloudApex).length()).add(disp.a.sub(0.5).mul(0.10)).add(n.mul(0.045)));
+        return THREE.mix(displayMasks(col, { ...U, run: null }, disp), displayMasks(col, { ...U, ...U.run.to, run: null }, disp), f);
+    }
     // the DISPLAY pack's chromatophores and leucophores, weighted by the uniforms: a whole-body darkening through the
     // mottle (the dark state the white spots stand out against), the dark bands and blotches, the eye ring, the white
     // spots, the mottle
@@ -459,7 +467,7 @@ function skinMaterial(src, U) {
     if (gpk) col = mix(mix(col, tinted, gpk.g), base.rgb.mul(mix(float(1.0), U.chitinDarken, jw)), gpk.r);
     m.colorNode = col;
     const ntex = texture(src.normalMap, st);
-    m.normalNode = normalMap(ntex);
+    m.normalNode = U.run ? normalMap(ntex, THREE.vec2(U.run.relief, U.run.relief)) : normalMap(ntex);
     // ONE wet lobe at water's F0 0.020 (the study's skin contract; a clear coat over a base lobe doubled the specular)
     // with the baked roughness; drying (wet -> 0) roughens it (skin only: a growth keeps its baked roughness)
     m.ior = 1.33;
@@ -1897,7 +1905,7 @@ async function mountCyborgParts(api, parts, opts, U) {
                         + `at joint ${k0}: its ${rec.kind} stays`);
                 }
             }
-            const mount = { chain: j, table: x.radius_table, cut: x.cut, firstCardan: x.cardan?.knuckles?.[0] ?? 16, helpers };
+            const mount = { chain: j, table: x.radius_table, cut: x.cut, firstCardan: x.cardan?.knuckles?.[0] ?? 16, helpers, at: x.bind_x, first: k0 };
             out.mounts[chains.indexOf(rec)] = mount;
             // (MOUNT: on a chain radialMotion does not pose, the helpers are posed after the host's own motion: out.post)
             if (!(api.radial && rec.solver)) posts.push({ rec, mount });
@@ -2652,6 +2660,8 @@ export async function create(opts = {}) {
         spots: THREE.uniform(opts.display?.spots ?? 0.0),
         mottle: THREE.uniform(opts.display?.mottle ?? 0.0),
         darkAll: THREE.uniform(opts.display?.darkAll ?? 0.0),
+        // COLOUR THAT RUNS OVER HIM: the weights that take over, how far their front has come (m from the bag's tip), how high the net of cells stands (runtime/soft_arms.js sets them; only for him)
+        ...(sp.motion === 'soft_arms' ? { run: { to: Object.fromEntries(['darkAll', 'dark', 'eyering', 'spots', 'mottle'].map((k) => [k, THREE.uniform(0.0)])), front: THREE.uniform(-1.0), relief: THREE.uniform(1.0) } } : {}),
         wet: THREE.uniform(opts.wet ?? 1.0),
         fuzz: THREE.uniform(opts.fuzz ?? 0.0),            // a velvety remix's rim; wet skin keeps 0
         // passing clouds: strength, wavenumber (rad/m: ~20 cm between fronts), angular speed (rad/s: ~0.15 m/s
@@ -2869,11 +2879,12 @@ export async function create(opts = {}) {
         ? sprawlMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.sprawl ?? sp.sprawl ?? gltf.userData?.bestiary?.motion?.sprawl ?? null) : null;
     const crawls = sp.motion === 'crawl' && !opts.motion ? crawlMotion(bones, opts.seed ?? 1, group, { ...sp, crawl: gltf.userData?.bestiary?.motion?.crawl }, opts) : null;
     const jumps = sp.motion === 'jumper' && !opts.motion ? jumperMotion(bones, opts.seed ?? 1, group, { ...sp, motionRecord: gltf.userData?.bestiary?.motion }, opts) : null;
-    const loco = hex || limbed || swims || quad || shelled || rolling || clipped || paddles || sprawl || crawls || jumps || walker || fowl;
+    const arms8 = opts.motion !== 'none' && !limbed && sp.motion === 'soft_arms' ? softArms(bones, opts.seed ?? 1, group, sp, opts, gltf.userData.bestiary.motion.soft_arms, { mounts: cyb?.mounts, U, level: () => { try { return api.bodyCtl?.level ?? 0; } catch { return 0; } } }) : null;      // (level: far away on the screen a cheaper step does)
+    const loco = hex || limbed || swims || quad || shelled || rolling || clipped || paddles || sprawl || crawls || jumps || walker || fowl || arms8;
     const motion = opts.motion === 'none' ? () => {}
         : limbed ? limbed.motion
         : sp.motion === 'radial' ? radialMotion(bones, opts.seed ?? 1, group, sp, opts.pose, cyb?.mounts, reach, chains)
-        : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : () => {};
+        : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : arms8 ? arms8.motion : () => {};
     const cables = cyb?.cables || [];
     // C5f (the lead's call 9): the contact shadow's sweep toward the sun. The scene's brightest shadow-casting
     // directional light, looked for from the group's root when the creature joins a scene (the first update can come
@@ -3050,6 +3061,7 @@ export async function create(opts = {}) {
     if (shelled) api.animal = shelled.animal;                        // c.animal.look(yaw, pitch), .hide(), .come(), .bite(), .blink(), .jaw(x), .lids(x)
     if (walker) { api.animal = walker.animal; walker.mount(api); }     // c.animal.look(yaw, pitch), .crest(1), .tail({ down, fan }), .bill(x), .bob(2), .beat(4), .sun(6), .call(), .shake(), .blink()
     if (fowl) { api.animal = fowl.animal; fowl.mount(api); }           // c.animal.peck(3), .scratch(2), .drink(2), .preen('wing'), .shake(), .bathe(6), .brood(true), .sleep(true), .flap(), .perch({ to, high }), .crow(), .look(yaw, pitch), .call(2); c.plumage('white')
+    if (arms8) api.animal = arms8.animal;                            // c.animal.pose('rest' | 'rest2' | 'watch'), .jet({ heading, speed }), .feel(arm, seconds), .breathe(rate)
     if (quad) api.animal = quad.animal;                              // c.animal.pose('graze'), .look(yaw, pitch), .ears('back'), .chew(true), .gait('trot')
     // dust under heavy feet (foot_dust.js): footDust: true, or { amount, colour, wind, life }; without it that file is never read
     if (quad && opts.footDust) api.footDust = (await import('./foot_dust.js')).footDust(api, quad, opts.footDust);
