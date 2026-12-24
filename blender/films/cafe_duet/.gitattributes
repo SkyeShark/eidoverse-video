@@ -1,0 +1,8 @@
+*.blend binary
+*.npz binary
+*.npy binary
+*.ktx2 binary
+*.bin binary
+*.nav binary
+*.exr binary
+*.wasm binary

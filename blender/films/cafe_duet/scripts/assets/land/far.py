@@ -1,0 +1,24 @@
+"""far.py: what stands behind the gorge and across the lake: three ridges, paler and paler, drawn by their skyline in degrees as seen from the stage (the moon and the last glow need their gaps), and a low wooded shore in front, 250 to 400 m away.
+Height fields on polar grids, with ravines. Also places for trees on them. -> out/far.npz"""
+import os, numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__)); rng = np.random.default_rng(5)
+def h2(i, j, s): q = (i.astype(np.int64) * 374761393 + j.astype(np.int64) * 668265263 + s * 1274126177) & 0xffffffff; q = ((q ^ (q >> 13)) * 1274126177) & 0xffffffff; q = ((q ^ (q >> 16)) * 2246822519) & 0xffffffff; return ((q ^ (q >> 13)) & 0xffffff) / 0xffffff
+def vn(x, y, s): i, j = np.floor(x), np.floor(y); u, v = x - i, y - j; u, v = u * u * u * (u * (u * 6 - 15) + 10), v * v * v * (v * (v * 6 - 15) + 10); return (h2(i, j, s) * (1 - u) + h2(i + 1, j, s) * u) * (1 - v) + (h2(i, j + 1, s) * (1 - u) + h2(i + 1, j + 1, s) * u) * v
+def fb(x, y, l, s, o=5, g=.5): return sum(g ** k * (vn(x / l * 2 ** k + 17.3 * k, y / l * 2 ** k + 9.1 * k, s + k) - .5) for k in range(o)) * 2
+def rg(x, y, l, s, o=5): return sum(.5 ** k * (1 - np.abs(2 * vn(x / l * 2 ** k + 17.3 * k, y / l * 2 ** k + 9.1 * k, s + k) - 1)) for k in range(o)) / 1.9      # ribs
+SKY = dict(F1=[(-78, 14), (-56, 13), (-46, 11.4), (-40, 8.4), (-35, 5.5), (-30, 6.1), (-25, 8.3), (-20, 8.6), (-15, 6.6), (-10, 5.6), (-5, 6.1), (0, 5.4), (4, 4.9), (8, 5.9), (12, 7.8), (17, 9.6), (24, 12), (50, 14), (78, 14)],
+    F2=[(-78, 12), (-50, 11.5), (-42, 9.0), (-37, 6.5), (-32, 6.8), (-26, 9.8), (-21, 11.3), (-16, 9.5), (-11, 6.9), (-6, 7.3), (-2, 6.5), (3, 6.8), (7, 7.2), (11, 9.0), (16, 11.6), (22, 12.4), (50, 12), (78, 12)], F3=[(-78, 11), (-55, 12), (-44, 10.8), (-38, 7.3), (-33, 7.1), (-28, 9.4), (-24, 12.2), (-19, 12.3), (-14, 10.5), (-9, 7.5), (-4, 6.7), (0, 7.0), (4, 7.6), (8, 7.9), (11, 9.6), (15, 12.2), (20, 11.8), (40, 11), (78, 10)])
+SKY = {k: np.array(v, float) for k, v in SKY.items()}; out = {}; T = []
+def sst(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def ridge(k, r0, rc, r1, da, nr, rough, seed, trees, size):
+    """a chain whose crest runs at the distance rc and shows the skyline k; spurs come down towards the lake"""
+    az = np.radians(np.arange(-78, 78.01, da)); r = np.r_[np.linspace(r0, rc, int(nr * .75)), np.linspace(rc, r1, nr - int(nr * .75) + 1)[1:]]; A, RR = np.meshgrid(az, r, indexing='ij'); wob = 1 + .07 * fb(A * 9, 0 * A, 1., seed + 3, 3); X, Y = RR * wob * np.sin(A), RR * wob * np.cos(A); el = np.interp(np.degrees(A), SKY[k][:, 0], SKY[k][:, 1]); top = np.tan(np.radians(el)) * rc * wob + 3.4
+    t = np.where(RR < rc, (RR - r0) / (rc - r0), 1 - .5 * (RR - rc) / (r1 - rc)); L = rc * .16; body = np.clip(t, 0, 1) ** 1.25; H = top * (body + (.30 * (rg(X, Y, L, seed) - .55) + .10 * fb(X, Y, L * .35, seed + 9, 5)) * np.clip(t, 0, 1) * (1.25 - body) * rough) ; line = 1 + (.075 * fb(A * rc / (L * .55), 0 * A, 1., seed + 21, 5) * rough); H = H * np.where(t > .5, 1 + (line - 1) * sst(.5, 1., t), 1); lim = np.tan(np.radians(np.where(np.abs(np.degrees(A)) < 8.5, 7.9, 12.8))) * RR * wob + 3.4; H = np.minimum(H, lim - size * 6 * (1 if trees else 0)); H = np.where(t <= .001, -4, H); V = np.stack([X, Y, H], -1); out[k] = V.astype('f4')
+    if trees: i, j = rng.integers(0, V.shape[0], trees * 3), (V.shape[1] * (1 - .62 * rng.random(trees * 3) ** 2) - 1).astype(int); p = V[i, j]; ok = (p[:, 2] > 3) & (j > V.shape[1] * .1); p = p[ok][:trees] + np.r_[0, 0, 0]; T.append(np.c_[p, size * (.65 + .6 * rng.random(len(p)))])
+ridge('F1', 330, 500, 620, .14, 64, 1., 11, 3000, 1.0); ridge('F2', 720, 960, 1150, .16, 44, 1., 31, 1500, 1.15); ridge('F3', 1500, 2050, 2400, .20, 34, 1.15, 51, 0, 0)
+def shore(k, r0, rc, r1, hi, da, nr, seed, trees):
+    """the open side: low hills whose woods come down to the water"""
+    az = np.radians(np.arange(96, 264.01, da)); r = np.linspace(r0, r1, nr); A, RR = np.meshgrid(az, r, indexing='ij'); wob = 1 + .16 * fb(np.cos(A) * 4, np.sin(A) * 4, 1., seed, 4); X, Y = RR * wob * np.sin(A), RR * wob * np.cos(A); t = (RR - r0) / (rc - r0); H = hi * (.35 + 1.1 * vn(X / 130, Y / 130, seed + 5)) * (1 - np.exp(-1.6 * np.clip(t, 0, 9))) * np.where(RR > rc, 1 - .4 * (RR - rc) / (r1 - rc), 1) + 3.5 * fb(X, Y, 45, seed + 7, 5) * np.clip(t * 2, 0, 1) - .8 + 1.6 * np.clip(t * 9, 0, 1); V = np.stack([X, Y, H], -1); out[k] = V.astype('f4')
+    if trees: i, j = rng.integers(0, V.shape[0], trees * 3), (V.shape[1] * rng.random(trees * 3) ** 1.7).astype(int); p = V[i, j]; ok = p[:, 2] > .9; p = p[ok][:trees]; T.append(np.c_[p, .7 + .6 * rng.random(len(p))])
+shore('S1', 262, 360, 440, 24, .30, 40, 71, 2600); shore('S2', 520, 760, 900, 78, .35, 26, 91, 0)
+np.savez(os.path.join(HERE, 'out', 'far.npz'), trees=np.concatenate(T).astype('f4'), **out); print('far', {k: v.shape for k, v in out.items()}, 'trees', sum(map(len, T)))

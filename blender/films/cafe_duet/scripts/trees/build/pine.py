@@ -1,0 +1,67 @@
+"""System Python: the Huangshan pines (Pinus hwangshanensis), four individuals drawn after photographs: trunk and main limbs by hand, side branches and twigs by SeedThree's dials, sprays on the twigs.
+pine.py [0 1 2 3]  ->  data/tree_pine_<i>_<0 film | 1 desktop | 2 VR>.npz"""
+from kit import *
+TILE = 1.75
+# a limb: where on the trunk (0..1), azimuth (0 = valley, 90 = +X), length, slopes at start / middle / end, radius, then what differs from the habit
+PINES = [
+ dict(note='a broad dome over long level boughs, the lowest droop toward the valley', trunk=[(0, .80, -.90), (0, .02, 0), (.02, .06, 1.2), (-.05, .02, 2.4), (.02, .22, 3.6), (.05, .28, 4.7)], r=(.215, .115), limbs=[
+  (.42, 8, 4.7, (8, -6, -20), .070, dict(start=.42)), (.53, -30, 5.0, (14, 2, -18), .080, dict(start=.36)), (.60, 40, 4.4, (16, 2, -18), .075, {}), (.67, 0, 5.4, (30, 6, -15), .090, dict(start=.34)), (.73, -78, 3.9, (16, 4, -14), .070, {}), (.75, 98, 3.9, (18, 2, -15), .070, {}), (.80, 166, 3.7, (28, 6, -20), .072, {}), (.84, -148, 3.4, (30, 8, -14), .066, {}), (.88, -42, 4.2, (44, 18, -6), .072, {}),
+  (.90, 56, 3.9, (44, 15, -8), .070, {}), (.94, 132, 3.0, (46, 20, -5), .060, {}), (.96, -108, 2.9, (48, 20, -4), .058, {}), (.635, -52, 3.6, (18, 4, -16), .062, {}), (.70, 68, 3.3, (22, 6, -16), .060, {}), (.78, 30, 4.0, (34, 12, -12), .064, {}), (.82, -18, 4.4, (38, 14, -12), .066, {}), (.92, 8, 3.8, (50, 24, -4), .060, dict(start=.32)), (.93, -75, 3.2, (46, 20, -6), .056, {}), (.97, 100, 2.6, (50, 24, -2), .052, dict(start=.30)), (.985, 12, 3.1, (60, 32, 6), .060, dict(start=.30)), (1., -165, 2.2, (62, 35, 8), .050, dict(start=.28)), (1., 84, 2.1, (66, 40, 10), .048, dict(start=.28))], snags=[(.27, -20, .34, (10, -10), .030), (.35, 64, .28, (5, 0), .026), (.46, 30, .60, (12, 30, -20), .032), (.31, 150, .22, (0, 0), .028)], roots=[(-18, .75, 1.7), (34, .60, 1.4), (-74, .52, 1.3), (88, .55, 1.3), (150, .35, .9), (-140, .35, .9)]),
+ dict(note='a leaning trunk under a flat top, one long arm held out low over the valley', trunk=[(0, .85, -.85), (0, .03, 0), (.05, -.25, 1.3), (-.03, -.62, 2.7), (.02, -1.02, 4.0), (0, -1.40, 5.05)], r=(.215, .125), limbs=[
+  (.77, -4, 6.4, (10, -40, -32, -18), .098, dict(start=.45, kink=6, most=1.05)), (.975, -24, 4.4, (10, -5, -26), .080, dict(start=.30)), (.96, 28, 4.3, (8, -4, -28), .078, dict(start=.30)), (.98, 172, 3.4, (12, -6, -28), .070, dict(start=.30)), (.93, -150, 3.3, (0, -14, -20), .064, {}), (.95, 100, 3.4, (10, -2, -22), .066, {}), (.94, -86, 3.4, (10, -3, -22), .066, {}), (.88, 146, 3.0, (-4, -18, -12), .056, {}),
+  (1., 62, 2.5, (32, 8, -12), .056, dict(start=.24)), (1., -58, 2.6, (32, 10, -12), .056, dict(start=.24)), (1., 176, 2.1, (36, 12, -8), .050, dict(start=.24)), (.99, 4, 2.9, (30, 8, -14), .058, dict(start=.24))], snags=[(.62, 172, .95, (4, -4, -6), .046), (.55, 158, .85, (-25, -75, -88), .036), (.40, -40, .26, (10, 0), .030), (.47, 60, .20, (0, 0), .028)], roots=[(172, .55, 1.0), (-10, .60, 1.5), (52, .62, 1.5), (-64, .60, 1.5), (118, .5, 1.1), (-124, .5, 1.1)]),
+ dict(note='grown out of the rock face, first outward, then up; everything reaches for the light', trunk=[(0, 1.2, -.75), (0, .12, -.05), (.06, -.78, .28), (.14, -1.62, .86), (.05, -2.28, 1.80), (-.10, -2.72, 2.75), (-.06, -3.25, 3.45)], r=(.195, .095), limbs=[
+  (.42, 20, 3.3, (30, -10, -36), .062, dict(start=.40)), (.55, -28, 3.5, (26, 0, -25), .066, {}), (.62, 62, 2.8, (18, 0, -20), .056, {}), (.66, -84, 2.7, (18, 2, -18), .054, {}), (.74, 164, 2.3, (42, 16, -8), .050, {}), (.82, 2, 3.5, (18, 2, -24), .062, {}), (.87, -52, 2.9, (24, 4, -18), .054, {}), (.90, 46, 2.8, (26, 4, -18), .054, {}), (.95, 112, 2.2, (34, 10, -8), .046, {}), (.965, -122, 2.1, (36, 12, -8), .044, {}), (1., 8, 2.6, (24, 6, -18), .050, dict(start=.24)), (1., -172, 1.7, (44, 18, 0), .040, dict(start=.22)), (1., 70, 1.7, (50, 20, 0), .038, dict(start=.22))],
+  snags=[(.36, -40, .5, (-10, -30, -10), .032), (.50, 130, .32, (30, 10), .028), (.30, 60, .22, (0, 0), .026)], fat=1.7, bare=True, roots=[(92, .62, 1.7), (-88, .56, 1.5), (132, .40, 1.2), (-136, .44, 1.3)]),
+ dict(note='taller and slimmer, a bent stem, long level boughs in loose tiers with sky between them', trunk=[(0, .72, -.90), (0, 0, 0), (.20, .14, 1.4), (-.02, .34, 2.8), (-.30, .02, 4.3), (.02, -.34, 5.7), (.20, -.20, 7.0), (.04, -.36, 8.0)], r=(.20, .030), limbs=[
+  (.29, -22, 3.5, (12, -8, 2), .060, dict(start=.34)), (.345, 146, 2.7, (16, -2, 2), .050, dict(start=.30)), (.39, 58, 3.4, (18, -4, -4), .058, {}), (.43, -96, 3.2, (16, 0, 4), .055, {}), (.475, 8, 3.6, (20, 2, -2), .060, {}), (.52, 116, 2.6, (20, 2, 0), .048, {}), (.545, -150, 2.4, (24, 4, 2), .046, {}), (.585, -48, 3.1, (22, 2, 2), .054, {}), (.62, 38, 2.9, (24, 4, 0), .050, {}), (.655, 178, 2.1, (26, 6, 6), .042, {}), (.68, -84, 2.5, (26, 6, 2), .046, {}), (.715, 2, 2.7, (28, 6, 4), .048, {}), (.745, 92, 2.2, (28, 8, 4), .042, {}),
+  (.775, -132, 1.9, (30, 8, 8), .038, {}), (.80, -28, 2.2, (32, 10, 6), .040, dict(start=.28)), (.83, 52, 1.9, (34, 12, 8), .036, dict(start=.26)), (.86, 160, 1.5, (36, 14, 10), .032, dict(start=.24)), (.885, -72, 1.6, (38, 16, 12), .032, dict(start=.22)), (.91, 14, 1.5, (42, 20, 14), .030, dict(start=.20)), (.935, 108, 1.2, (44, 24, 18), .026, dict(start=.18)), (.955, -140, 1.0, (48, 30, 24), .023, dict(start=.15)), (.975, -20, .9, (52, 36, 30), .021, dict(start=.12)), (.985, 70, .8, (56, 42, 36), .019, dict(start=.12))],
+  snags=[(.16, 20, .30, (5, -10), .024), (.21, -120, .60, (4, 16, -4), .028), (.25, 84, .55, (0, 10, -20), .026), (.315, -60, .40, (10, -10), .022)], roots=[(-8, .66, 1.5), (50, .55, 1.2), (-60, .55, 1.3), (110, .45, 1.0), (-128, .45, 1.0)]),
+]
+HABIT = dict(levels=4, scale=1, scaleV=0, branches=[0, 0, 1, 1], branchSpacing=[0, 0, .135, .135], branchMin=[0, 0, 3, 2], branchMax=[0, 0, 60, 14], length=[1, 1, .335, .40], lengthV=[0, 0, .05, .08], lengthMin=[0, 0, .30, .20], lengthMax=[None, None, 1.65, .42], lengthScaleBase=[1, 1, .66, 1], lengthScaleMid=[None, None, 1.05, .9], lengthScaleTip=[1, 1, .34, .7], downAngle=[0, 0, 57, 46], downAngleV=[0, 0, 12, 13], downAngleProgress=[0, 0, -14, 0],
+  azimuthStart=[None, None, 90, 0], rotate=[0, 0, 180, 180], rotateV=[0, 0, 24, 24], branchStart=[0, 0, .36, .16], branchEnd=[1, 1, .985, .97], branchJitter=[0, 0, .012, .02], curve=[0, 0, 0, 0], curveBack=[0, 0, 0, 0], curveV=[0, 0, 46, 20], curveRes=[4, 8, 5, 3], level_=[0, 0, .55, .5], planeTilt=[0, 0, 0, 14], tipUp=[0, 0, .30, .7], attractionUp=0, ratioPower=1.12, flare=0, taper=[1, 1, .92, 1], radialSegments=[24, 10, 4, 3])
+# what each level spends: ring step, sides of trunk / root / limb (thick, middle, thin), every how many rings of a limb, rings of a side branch (none is left out: a spray never hangs free), sprays: closest distance, size, cards
+LEVELS = (dict(step=.16, trunk=24, root=9, limb=(9, 7, 6), every=1, side=4, gap=.098, size=1.0, cards=('top', 'side', 'end')), dict(step=.26, trunk=14, root=6, limb=(7, 5, 4), every=1, side=3, gap=.158, size=1.19, cards=('top', 'side')), dict(step=.42, trunk=8, root=4, limb=(5, 4, 3), every=2, side=2, gap=.34, size=1.70, cards=('top', 'side')))
+BOUGHS = (170, 175, 156, 167)                                                            # where in its row of random numbers each tree's boughs begin: the same boughs at every level
+def wood(D, i, q_):
+    """trunk, roots, limbs, snags"""
+    R = np.random.RandomState(100 + i); b = Bark(TILE); P = spline(D['trunk'], q_['step']); n = len(P); s = np.linspace(0, 1, n); r0, r1 = D['r']; foot = np.argmin(np.abs(P[:, 2])) / (n - 1); u = np.clip((s - foot) / (1 - foot), 0, 1); r = r1 + (r0 - r1) * (1 - u) ** .85; r = r * (1 + .035 * rough(n, R, 2.6)) * under(s, foot); fl = flare([(a, .5 * k) for a, k, _ in D['roots']], r0, .60, D.get('fat', 1.))
+    def shape(P_, X, Y, th): k = fl(P_, X, Y, th); g = np.stack([rough(len(th) - 1, R, 3.0) for _ in range(6)]); q = np.linspace(0, 5.001, len(P_)); j = np.minimum(q.astype(int), 4); f = (q - j)[:, None]; m = g[j] * (1 - f) + g[j + 1] * f; m[:, 0] = m[:, -1]; k[:, :-1] *= 1 + .045 * m; return k
+    b.tube(P, r, q_['trunk'], shape=shape); V0, N0 = b.o['V'][0].copy(), b.o['N'][0].copy(); kids = []; drawn = [dict(points=st(P[P[:, 2] > -.02]).tolist(), radii=r[P[:, 2] > -.02].tolist(), level=0, grow=False)]
+    kids += rooted(b, D['roots'], point_on(P, foot), r0, q_['step'], q_['root'], thin_=not D.get('bare'))
+    R = np.random.RandomState(100 + i); R.normal(size=BOUGHS[i]); Pf = spline(D['trunk'], LEVELS[0]['step']); ff = np.argmin(np.abs(Pf[:, 2])) / (len(Pf) - 1); on = lambda t: point_on(Pf, ff + t * (1 - ff))
+    for t, az, L, el, rad, o in D['limbs']:
+        q = limb(on(t), L, az, el, R, bend=R.normal() * 14, kink=o.get('kink', 11), step=.24, wave=2.3); m = len(q); w = np.linspace(0, 1, m); rr = rad * (1 - .84 * w ** .85) * (1 + .05 * rough(m, R, 2)); drawn.append(dict(points=st(q).tolist(), radii=rr.tolist(), level=1, parent=0, over=dict(branchStart=o.get('start', .36), lengthMax=o.get('most', 1.65)))); g = rr.copy(); g[0] *= 1.55; g[1] *= 1.12
+        if q_['every'] > 1: q, g = q[::2] if m % 2 else np.vstack([q[::2], q[-1]]), g[::2] if m % 2 else np.r_[g[::2], g[-1]]
+        kids.append(b.tube(q, g, q_['limb'][0 if rad > .085 else 1 if rad > .05 else 2]))
+    for t, az, L, el, rad in D['snags']: q = limb(on(t), L + r0 * .7, az, el, R, kink=16, step=.10); m = len(q); kids.append(b.tube(q, rad * np.linspace(1.35, .55, m), max(3, q_['root'] - 2), wood=ss(.35, .8, np.linspace(0, 1, m)), cap=True))
+    return b, drawn, kids, (V0, N0), P, foot
+def grow(i, page):
+    D = PINES[i]; out = []
+    for level, q_ in enumerate(LEVELS):
+        near = level == 0; b, drawn, kids, base, P, foot = wood(D, i, q_); sk = generate_skeleton(dict(HABIT, drawn=drawn), tree_rng('Huangshan Pine', 7 + i)); S = sk['stems']; pt = lambda s: bl(np.array([(p.x, p.y, p.z) for p in s['points']])); side = [s for s in S if s['level'] == 2]; twig = [s for s in S if s['level'] == 3]; R = np.random.RandomState(500 + i)
+        for s in side:
+            q = pt(s); r = np.maximum(np.array(s['radii']), .0032)
+            if near: k = [0, 1, 2, 3, 5] if len(q) == 6 and s['length'] > .7 else [0, 2, len(q) - 1]; b.tube(q[k], r[k], 4 if r[0] > .019 else 3)
+            else: k = [0, 3, len(q) - 1] if q_['side'] == 3 else [0, len(q) - 1]; b.tube(q[k], r[k] * (1 if q_['side'] == 3 else [.8, 1.6]), 3)
+        pos, fwd, siz = [], [], []
+        for s in twig: q = pt(s); pos.append(q[0]); fwd.append(nrm(q[-1] - q[0])); siz.append(np.clip(.80 + s['length'] * .8, .8, 1.12))
+        for s in side + [s for s in S if s['level'] == 1]: q = pt(s); pos.append(q[-2]); fwd.append(nrm(q[-1] - q[-3])); siz.append(.95)
+        for s in S:                                                                                                  # tufts along the back of every limb, so that no bough is bare down its middle
+            if s['level'] != 1: continue
+            q = pt(s); a = PINES[i]['limbs'][s['id'] - 1][5].get('start', .36); n = max(1, int(s['length'] * (1 - a) / .17))
+            for t in a + .03 + (1 - a) * .94 * (np.arange(n) + R.rand(n)) / n: k = min(int(t * (len(q) - 1)), len(q) - 2); T = nrm(q[k + 1] - q[k]); side_ = nrm(np.cross(T, [0, 0, 1.0])); pos.append(point_on(q, t)); fwd.append(nrm(T * R.uniform(.35, .9) + side_ * R.normal() * .75 + np.array([0, 0, R.uniform(.15, .6)]))); siz.append(R.uniform(.72, .95))
+        if i == 3: q = P; [(pos.append(q[-2 - k]), fwd.append(nrm(np.array([math.cos(a) * .55, math.sin(a) * .55, 1.0]))), siz.append(1.0)) for k, a in ((0, .3), (0, 2.4), (1, 4.4), (2, 1.2), (3, 3.4))]
+        pos, fwd, siz = np.array(pos), np.array(fwd), np.array(siz); keep = thin(pos + fwd * .22, .098, R.permutation(len(pos))); pos, fwd, siz = pos[keep], fwd[keep], siz[keep]
+        if not near: k = thin(pos + fwd * .22, q_['gap'], R.permutation(len(pos))); pos, fwd, siz = pos[k], fwd[k], siz[k] * q_['size']
+        L = Leaves(page)
+        for p, f, z in zip(pos, fwd, siz):
+            up = np.array([0, 0, 1.0]) + R.normal(size=3) * .16; part = 'abcd'[R.randint(4)] if f[2] < .5 else 'dab'[R.randint(3)]; f = nrm(f * [1, 1, .75] + [0, 0, .04]); lift = lambda v, V: V + np.stack([V[:, 0] * 0, V[:, 0] * 0, .01 + .24 * np.maximum(V[:, 0], 0) + .5 * np.maximum(np.abs(V[:, 1]) - .06, 0) ** 1.0 * .5], 1) if v == 'top' else V; L.put(part, q_['cards'] if R.rand() < .6 else q_['cards'][:2], p, f, up, z * R.uniform(.92, 1.08), bool(R.rand() < .5), shift=dict(end=(.25, 0, 0)), turn=dict(side=R.normal() * .30), shape=lift, tone=R.rand())
+        if near:                                                                                                      # bare, dead twigs on the longest snags and under the lowest boughs
+            for s in side:
+                if s['length'] > .5 and R.rand() < .16: q = pt(s); L.put('dry', ('top', 'side'), q[1], nrm(nrm(q[2] - q[0]) + [R.normal() * .25, R.normal() * .25, -.18 * R.rand()]), (0, 0, 1), .8, bool(R.rand() < .5), tone=R.rand())
+        b, l = b.done(), L.done(); weld(b, kids, *base, .14); mid = np.array([0, P[:, 1].mean() * .6, P[:, 2].max() * .5]); lit(b, l, page, mid, bias=.12 if near else .2); l['ao'] = l['ao'] * (1, .90, .80)[level]; out.append(save('pine', i, level, b, l, page))
+    return out
+if __name__ == '__main__':
+    rast.set_num_threads(int(os.environ.get('CARD_THREADS', 10))); pg = Page('pine')
+    for a in (sys.argv[1:] or '0123'): grow(int(a), pg)

@@ -1,0 +1,137 @@
+{
+ "terrace": {
+  "files": [
+   "terrace.blend"
+  ],
+  "triangles": 300602,
+  "objects": 5,
+  "megabytes": 7.4,
+  "materials": 5
+ },
+ "hall": {
+  "files": [
+   "hall.blend"
+  ],
+  "triangles": 1476452,
+  "objects": 20,
+  "megabytes": 34.3,
+  "materials": 20
+ },
+ "roof": {
+  "files": [
+   "roof.blend"
+  ],
+  "triangles": 1946531,
+  "objects": 183,
+  "megabytes": 57.5,
+  "materials": 8
+ },
+ "gate": {
+  "files": [
+   "gate.blend"
+  ],
+  "triangles": 59730,
+  "objects": 3,
+  "megabytes": 1.5,
+  "materials": 3
+ },
+ "stairs": {
+  "files": [
+   "stairs.blend"
+  ],
+  "triangles": 24184,
+  "objects": 5,
+  "megabytes": 0.7,
+  "materials": 5
+ },
+ "lights": {
+  "files": [
+   "lights.blend"
+  ],
+  "triangles": 897952,
+  "objects": 388,
+  "megabytes": 3.2,
+  "materials": 11
+ },
+ "table": {
+  "files": [
+   "table.blend"
+  ],
+  "triangles": 223624,
+  "objects": 64,
+  "megabytes": 4.4,
+  "materials": 12
+ },
+ "clock": {
+  "files": [
+   "clock.blend"
+  ],
+  "triangles": 234058,
+  "objects": 133,
+  "megabytes": 10.3,
+  "materials": 13
+ },
+ "traces": {
+  "files": [
+   "traces.blend"
+  ],
+  "triangles": 352886,
+  "objects": 63,
+  "megabytes": 9.0,
+  "materials": 17
+ },
+ "boat": {
+  "files": [
+   "boat.blend"
+  ],
+  "triangles": 546516,
+  "objects": 21,
+  "megabytes": 25.4,
+  "materials": 13
+ },
+ "land": {
+  "files": [
+   "land.blend"
+  ],
+  "triangles": 5376308,
+  "objects": 173,
+  "megabytes": 91.5,
+  "materials": 26
+ },
+ "lake": {
+  "files": [
+   "lake.blend"
+  ],
+  "triangles": 257808,
+  "objects": 22,
+  "megabytes": 4.3,
+  "materials": 6
+ },
+ "air": {
+  "files": [
+   "air.blend"
+  ],
+  "triangles": 1288,
+  "objects": 15,
+  "megabytes": 0.1,
+  "materials": 2
+ },
+ "steam": {
+  "files": [
+   "steam.blend"
+  ],
+  "triangles": 1152,
+  "objects": 2,
+  "megabytes": 0.1,
+  "materials": 2
+ },
+ "life": {
+  "files": [
+   "life.blend"
+  ],
+  "triangles": 36396,
+  "objects": 393,
+  "megabytes": 0.6,
+  "materials": 5
+ }
+}

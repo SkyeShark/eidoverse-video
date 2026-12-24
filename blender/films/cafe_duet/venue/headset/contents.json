@@ -1,0 +1,137 @@
+{
+ "terrace": {
+  "files": [
+   "terrace.blend"
+  ],
+  "triangles": 4338,
+  "objects": 3,
+  "megabytes": 0.2,
+  "materials": 3
+ },
+ "hall": {
+  "files": [
+   "hall.blend"
+  ],
+  "triangles": 45628,
+  "objects": 15,
+  "megabytes": 1.1,
+  "materials": 14
+ },
+ "roof": {
+  "files": [
+   "roof.blend"
+  ],
+  "triangles": 85684,
+  "objects": 14,
+  "megabytes": 2.6,
+  "materials": 7
+ },
+ "gate": {
+  "files": [
+   "gate.blend"
+  ],
+  "triangles": 15734,
+  "objects": 3,
+  "megabytes": 0.4,
+  "materials": 3
+ },
+ "stairs": {
+  "files": [
+   "stairs.blend"
+  ],
+  "triangles": 3312,
+  "objects": 4,
+  "megabytes": 0.2,
+  "materials": 4
+ },
+ "lights": {
+  "files": [
+   "lights.blend"
+  ],
+  "triangles": 17274,
+  "objects": 322,
+  "megabytes": 0.2,
+  "materials": 9
+ },
+ "table": {
+  "files": [
+   "table.blend"
+  ],
+  "triangles": 8828,
+  "objects": 58,
+  "megabytes": 0.3,
+  "materials": 11
+ },
+ "clock": {
+  "files": [
+   "clock.blend"
+  ],
+  "triangles": 9414,
+  "objects": 77,
+  "megabytes": 0.3,
+  "materials": 3
+ },
+ "traces": {
+  "files": [
+   "traces.blend"
+  ],
+  "triangles": 8501,
+  "objects": 51,
+  "megabytes": 0.3,
+  "materials": 2
+ },
+ "boat": {
+  "files": [
+   "boat.blend"
+  ],
+  "triangles": 21078,
+  "objects": 18,
+  "megabytes": 1.2,
+  "materials": 11
+ },
+ "land": {
+  "files": [
+   "land.blend"
+  ],
+  "triangles": 63488,
+  "objects": 23,
+  "megabytes": 3.0,
+  "materials": 18
+ },
+ "lake": {
+  "files": [
+   "lake.blend"
+  ],
+  "triangles": 3464,
+  "objects": 9,
+  "megabytes": 0.3,
+  "materials": 5
+ },
+ "air": {
+  "files": [
+   "air.blend"
+  ],
+  "triangles": 628,
+  "objects": 15,
+  "megabytes": 0.1,
+  "materials": 2
+ },
+ "steam": {
+  "files": [
+   "steam.blend"
+  ],
+  "triangles": 256,
+  "objects": 2,
+  "megabytes": 0.1,
+  "materials": 2
+ },
+ "life": {
+  "files": [
+   "life.blend"
+  ],
+  "triangles": 1760,
+  "objects": 70,
+  "megabytes": 0.1,
+  "materials": 2
+ }
+}

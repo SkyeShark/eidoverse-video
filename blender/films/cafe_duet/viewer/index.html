@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The pavilion on the lake</title>
+<link rel="icon" href="data:,">
+<style>
+html,body{margin:0;height:100%;background:#07090d;overflow:hidden;font:15px/1.5 Georgia,"Songti SC",serif;color:#e9dcc6;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100%;height:100%;outline:none}
+#veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#07090d;transition:opacity 1.6s;gap:14px;text-align:center}
+#veil h1{font-weight:400;font-size:26px;letter-spacing:.06em;margin:0}
+#bar{width:220px;height:2px;background:#2a1712}#bar i{display:block;height:2px;width:0;background:#d8622c;transition:width .3s}
+#hint{position:fixed;left:0;right:0;bottom:22px;padding:0 24px;line-height:1.6;text-align:center;opacity:0;transition:opacity 1.2s;text-shadow:0 1px 6px #000;pointer-events:none;font-size:14px}
+#tools{position:fixed;right:14px;top:12px;display:flex;gap:8px;opacity:.0;transition:opacity .6s}
+#tools.on{opacity:.82}
+button{font:inherit;font-size:13px;color:#e9dcc6;background:rgba(20,12,10,.55);border:1px solid rgba(216,150,90,.35);border-radius:3px;padding:5px 11px;cursor:pointer}
+button:hover{background:rgba(90,28,16,.7)}
+#num{position:fixed;left:12px;top:10px;font:12px/1.45 ui-monospace,Consolas,monospace;color:#bfb6a4;white-space:pre;text-shadow:0 1px 2px #000;display:none}
+#stick{position:fixed;left:26px;bottom:30px;width:108px;height:108px;border-radius:50%;border:1px solid rgba(233,220,198,.3);display:none}
+#stick i{position:absolute;left:34px;top:34px;width:40px;height:40px;border-radius:50%;background:rgba(233,220,198,.28)}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.webgpu.js","three/webgpu":"./lib/three.webgpu.js","three/tsl":"./lib/three.tsl.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+<div id="veil"><h1>The pavilion on the lake</h1><div id="bar"><i></i></div><div id="say">lighting the lanterns</div></div>
+<div id="hint"></div><div id="num"></div>
+<div id="tools"><button id="sky" title="blue hour, moonlit night, first light">sky</button><button id="vr" hidden>enter VR</button><button id="how" title="how to move">?</button></div>
+<div id="stick"><i></i></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

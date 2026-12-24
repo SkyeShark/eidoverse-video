@@ -1,0 +1,33 @@
+Photographed surfaces used in the textures. All from Poly Haven, all CC0 (public domain): https://polyhaven.com/license
+
+dark_wooden_planks             https://polyhaven.com/a/dark_wooden_planks
+green_rough_planks             https://polyhaven.com/a/green_rough_planks
+japanese_camphor_bark          https://polyhaven.com/a/japanese_camphor_bark
+bark_willow_02                 https://polyhaven.com/a/bark_willow_02
+pine_bark                      https://polyhaven.com/a/pine_bark
+sakura_bark                    https://polyhaven.com/a/sakura_bark
+lacquered_cherry_wood          https://polyhaven.com/a/lacquered_cherry_wood
+lichen_rock                    https://polyhaven.com/a/lichen_rock
+marble_cliff_05                https://polyhaven.com/a/marble_cliff_05
+mossy_rock                     https://polyhaven.com/a/mossy_rock
+old_planks_02                  https://polyhaven.com/a/old_planks_02
+rock_08                        https://polyhaven.com/a/rock_08
+rock_boulder_dry               https://polyhaven.com/a/rock_boulder_dry
+wood_peeling_paint_weathered   https://polyhaven.com/a/wood_peeling_paint_weathered
+wood_table_worn                https://polyhaven.com/a/wood_table_worn
+worn_rock_natural_01           https://polyhaven.com/a/worn_rock_natural_01
+
+Fonts, all SIL Open Font License 1.1
+Yuji Boku (Kinuta Font Factory)            the characters in the flower clock, cut as metal after its outlines; the font file is not here
+Cormorant Garamond (Christian Thalmann)    the words of the film; scripts/film/fonts
+Ma Shan Zheng                              the characters in the name seals; scripts/film/fonts
+LXGW WenKai TC                             scripts/film/fonts
+
+The film's last seconds: two field recordings from freesound.org, both CC0
+528154  "Small lake at night 2" by elmoustachio
+464798  "Tiny waves lapping #1" by guyburns
+
+Tree generator: SeedThree (MIT), https://github.com/SkyeShark/SeedThree
+Everything else, forms, drawings, colours, motion and code, was made for this.
+
+The browser version: three.js r188 (MIT; one line of its texture loader is changed), the Basis transcoder (Apache 2.0), meshopt decoder and zstddec (MIT); licences in viewer/lib

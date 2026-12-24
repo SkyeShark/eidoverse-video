@@ -1,0 +1,9 @@
+"""drift.py -- <shot:share> [n=24] [every=6] [frames=12] [mist=1]: the mist in motion: a few seconds of the film with a still camera, small, one picture every `every` frames (24 a second), so that flicker, bands and speed can be seen"""
+import bpy, os, sys, time
+R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path[:0] = [os.path.join(R, 'venue'), os.path.join(R, 'sky_render'), os.path.join(R, 'film')]
+import stage, sky, anim_air, shots
+A = sys.argv[sys.argv.index('--') + 1:]; kv = dict(q.split('=', 1) for q in A if '=' in q); s, k = A[0].split(':'); k = float(k); S = shots.SHOT[s]; c = S['cam']; i = max(j for j in range(len(c)) if c[j][0] <= k); cam = c[i]
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; P, T = os.path.join(R, 'parts'), os.path.join(R, 'parts_try'); names = ['terrace', 'hall', 'roof', 'lights', 'land', 'lake', 'air']; t_ = [n for n in names if os.path.exists(os.path.join(T, n + '.blend'))]; stage.load([n for n in names if n not in t_], P); stage.load(t_, T); stage.look(sc, (1280, 720), int(kv.get('n', 24)), S.get('x', .5)); stage.lamps(sc)
+for m in bpy.data.materials: m.use_transparent_shadow = False
+r = sky.load(S['sky'][0], strength=S['sky'][1]); anim_air.light(S['sky'][0], S['sky'][1]); sky.lamp(r); at = cam if 'cam' not in kv else (0, *[tuple(map(float, q.split(','))) for q in kv['cam'].split('/')]); sc.camera = stage.camera('drift', at[1], at[2], at[3][0]); O = os.path.join(R, 'out', 'land', 'drift'); os.makedirs(O, exist_ok=True); [os.remove(os.path.join(O, f)) for f in os.listdir(O)]
+for j in range(int(kv.get('frames', 12))): f = j * int(kv.get('every', 6)); anim_air.pose(20 + f / 24); sc.frame_set(f); sc.render.filepath = os.path.join(O, f'{j:03d}.jpg'); t = time.time(); bpy.ops.render.render(write_still=True); print(f'DRIFT {j} {time.time() - t:.1f} s', flush=True)
