@@ -1,0 +1,9 @@
+{
+    "width": 1080,
+    "height": 1350,
+    "fps": 30,
+    "duration": 5,
+    "script": "eidoverse/bestiary/human_creator/clothes.js",
+    "outputVideo": "work/bestiary/human_creator_clothes.mp4",
+    "assets": {}
+}

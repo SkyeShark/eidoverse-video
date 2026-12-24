@@ -36,7 +36,7 @@
 // the identity's base pigments, and the albedo comes from the skin LUT (forge/species/human_skin_lut.py: a two-layer
 // spectral model fitted to NIST's 100 measured forearms, dE*ab 1.47 mean; zones from Xiao et al. 2017), so one set of
 // maps serves every identity and the tone space is continuous (the uniforms melanin / blood; tint for beyond-human
-// skins: Hege's red, a green alien).
+// skins: a red alien, a green one).
 //   channels (forge/species/human_skin.py), read in this layout below:
 //     PIGMENT  R melanin zone multiplier, G blood zone multiplier (log2(f) / LOG_RANGE + 0.5), B freckle zone, A pores
 //     SURFACE  R curvature / CURV_MAX (1 / mm), G thickness to the other side / THICK_MAX mm, B roughness, A wet

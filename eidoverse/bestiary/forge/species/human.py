@@ -450,7 +450,7 @@ TAGS = {
     'rings.hip': ('[D §6.2]', 'the leg root (K 48)'),
     'rings.knee': ('[D §6.2]', 'distal thigh (K 32)'),
     'rings.ankle': ('[D §6.2]', 'distal shank (K 24)'),
-    'rings.waist': ('[D §6.2]', 'at the omphalion (K 64): Hege\'s cross'),
+    'rings.waist': ('[D §6.2]', 'at the omphalion (K 64): the cross'),
     'rings.back_limb': ('[D §6.2]', '3 x 3 cage plugs, K 24 on the low: the sisters\' tentacle ports'),
     'rings.back_shell': ('[D §6.2] [E]', 'a 4 x 4 cage plug on the dorsal midline [E: H1 places and sizes it]'),
     'rings.tail': ('[D §6.2]', 'the sacral 2 x 2 plug (K 16)'),

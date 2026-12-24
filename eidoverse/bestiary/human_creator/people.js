@@ -55,14 +55,14 @@ globalThis.setup = async function () {
     scene.add(key, key.target, edge, edge.target);
     portraitWindow(key);
 
-    const cloth = new THREE.MeshStandardNodeMaterial({ color: 0x46565e, roughness: 0.94 });
+    // what they wear: the wardrobe's own T-shirt, jeans, socks and sneakers, each shirt in another dye
+    const DYES = [0x7c2f3a, 0x2f4a5e, 0xd9d3c6, 0x4a5a3c];
     for (const [i, seed] of SEEDS.entries()) {
         const who = randomPerson(seed);
         // as for a group portrait: two rows, and shorter people on a step (position's height is their ground)
         const step = (174 - who.body.height_cm) * 0.0075;
-        const h = await createHumanCandidate({ ...who, position: [(i - (SEEDS.length - 1) / 2) * 0.27, step, i % 2 ? -0.3 : 0] });
-        h.vrm.scene.getObjectByName('skin_BODY').material = cloth;
-        h.underCloth();
+        const outfit = { wear: ['socks', 'sneakers', 'jeans', 'tee'], dye: { tee: DYES[i % DYES.length] } };
+        const h = await createHumanCandidate({ ...who, outfit, position: [(i - (SEEDS.length - 1) / 2) * 0.27, step, i % 2 ? -0.3 : 0] });
         scene.add(h.group);
         people.push(h);
         console.log('[people]', JSON.stringify(who));

@@ -3,6 +3,7 @@ const THREE = globalThis.THREE;
 import { due, through, whole, Tables, rowsOf, fixed } from './human_slices.js';
 import { attachCoat, loadCoat, hairTypeLook, hairColourLook, hairGreyLook, hairColourIsNatural } from './coat.js';
 import { fileBytes, fileSteps } from './gltf_cache.js';
+import { labOf, linOfLab, hairOnSkin } from './human_look.js';
 
 const A = 'work/bestiary/human_creator/beard/assets';
 export const BEARD_SLOTS = { pack: (sex) => `${A}/beard_${sex}.bdk`, cards: (sex) => `${A}/beard_${sex}.glb`, sexes: ['M'],
@@ -118,6 +119,14 @@ function beardTint(t) {
     return t.map((v, i) => v * k[i]);
 }
 
+const ON_SKIN = 0.3;
+function beardOnSkin(t, skinL) {
+    const own = labOf(t.map((v) => Math.sqrt(Math.max(0, v)))), on = hairOnSkin(own, own, skinL, ON_SKIN);
+    return on[0] < own[0] ? linOfLab(on).map((v) => Math.min(1, Math.max(0, v)) ** 2) : t;
+}
+
+const STUBS = { KEY: [0.24, 0.42], FULL: 0.35, LESS: 0.60 };
+
 function beardLayer(m, pack, U, B, seated = false) {
     const { texture, vec2, vec3, float, mix, smoothstep, sin, atan } = THREE;
     const ch = pack.meta.chart, R = pack.meta.reserve, V = (a) => vec3(...a);
@@ -166,6 +175,7 @@ function beardLayer(m, pack, U, B, seated = false) {
         .mul(smoothstep(35.5, 47.0, P.y).mul(smoothstep(60.0, 70.0, P.z)).oneMinus()).toVar();
     const a = fs.r.mul(nowS).mul(1.15).negate().exp().oneMinus().mul(fs.b.mul(1 - LIP).oneMinus()).mul(shaved);
     alb = alb.mul(V(SHADE).mul(a).oneMinus());
+    const stubs = smoothstep(0.0, STUBS.FULL, a.div(B.dark.max(0.05))).mul(smoothstep(STUBS.KEY[0], STUBS.KEY[1], U.melanin)).mul(STUBS.LESS);
     const cut = hair.r.mul(drawn(want)).mul(smoothstep(0.08, 0.26, hair.b).oneMinus()).mul(shaved).min(1.0);
     alb = alb.mul(V(CUT).mul(cut).oneMinus());
 
@@ -189,7 +199,7 @@ function beardLayer(m, pack, U, B, seated = false) {
     const cover = ink.max(far).max(occ.mul(0.9)).toVar();
     if (m.roughnessNode) m.roughnessNode = mix(m.roughnessNode, float(0.78), cover.mul(0.85));
 
-    if (m.specularIntensityNode) m.specularIntensityNode = m.specularIntensityNode.mul(cover.mul(B.dull).oneMinus());
+    if (m.specularIntensityNode) m.specularIntensityNode = m.specularIntensityNode.mul(cover.mul(B.dull).oneMinus()).mul(stubs.oneMinus());
     m.userData.beardLayer = true;
     m.needsUpdate = true;
 }
@@ -516,7 +526,7 @@ function* growBeard(ctx, first, head, base) {
 
         if (!L?.tint || Number(L.eumelanin) > 0 || Number(L.pheomelanin) > 0) L = hairColourLook(ctx.naturalName?.()) || hairColourLook('darkbrown');
         const t = L.tint.isColor ? L.tint.toArray() : Array.from(L.tint);
-        return byName && !hairColourIsNatural(S.colour) ? t : beardTint(t);
+        return byName ? (hairColourIsNatural(S.colour) ? beardTint(t) : t) : beardOnSkin(beardTint(t), ctx.skinL?.());
     }
     const greyNow = () => (st.opt?.grey != null ? st.opt.grey : clamp(ctx.greyAtAge(ctx.age()) * 1.1));
     function cardLook() {

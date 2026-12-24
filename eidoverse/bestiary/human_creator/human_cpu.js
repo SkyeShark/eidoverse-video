@@ -1,6 +1,8 @@
 const THREE = globalThis.THREE;
 
+import { sameTexts } from './human_kind.js';
 export const CPU = {
+    kinds: true,
     walk: true,
     gather: true,
     cull: true,
@@ -596,6 +598,7 @@ function share(m, who = null) {
         told.set(m, (t = { who, now: null, off: false }));
         const place = m.setupPosition, key = m.customProgramCacheKey, own = (k, f) => Object.defineProperty(m, k, { configurable: true, writable: true, enumerable: false, value: f });
         own('setupPosition', function (builder) {
+            if (CPU.kinds) sameTexts(builder.renderer);
             if (!t.off) adopt(builder);
             if (light.has(builder.object?.skeleton)) { const had = !!listener(builder.geometry), end = builder.buildUpdateNodes; builder.buildUpdateNodes = function () { end.call(this); slim(this, had); }; }
             return place.call(this, builder);

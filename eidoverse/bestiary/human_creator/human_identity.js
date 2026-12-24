@@ -193,6 +193,7 @@ import { EXPRESS_NAMES, fitExpressions, carryHairs } from './human_express.js';
 import { middleSteps, smoothMiddle } from './human_middle.js';
 import { dentition, teethOf } from './human_teeth.js';
 import { sharesOf, BLEND_REGIONS } from './human_blend.js';
+import { neckColumn, neckGirth, trapeziusOf } from './human_neck.js';
 import { buildOf } from './human_build.js';
 import { fitSpeechTongue, fitSpeechLining, freeSpeechLining } from './human_speech.js';
 import { mixOf, bodyMix, joinMix, mixWeights, hipShare, surveyOf, larynxMove, larynxOf, both, blend, other, MIX_SLOTS } from './human_mix.js';
@@ -510,6 +511,11 @@ export class BodyBasis {
             const q = this.mapFromSliders(base); this.extra = was;
             const s = N.sliders.neck_girth_cm, a = s.survey, b = surveyOf(this.sex, 'neck_girth_cm', { neck: 1 }), at = (l) => l.a + l.b * info.stature_mm + l.c * info.bmi;
             named.neck_girth_cm = (this.cheap(this.coeffs(q.P, q.regional)).neck_girth + this.tapeOf(s, info.stature_mm, info.bmi_lookup) + mix.neck * (at(b) - at(a))) / 10;
+        }
+
+        if (build && N.direct) {
+            const kit = this.sex === 'M' ? 1.5 : 0, man = this.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0;
+            if (man > 0) dask.trapezius = clampN((dask.trapezius ?? kit) - kit + man * trapeziusOf(info.stature_mm, info.bmi), -1.5, 1.5);
         }
         if (!Object.keys(named).length && !Object.keys(dask).length) return { P, regional, info };
         const so = N.solver, S = +info.stature_mm, bmi = +info.bmi, bl0 = +info.bmi_lookup;
@@ -2274,16 +2280,16 @@ function mixed({ body, face, mix }) {
 
 const NAMED_KEYS = ['neck_cm', 'neck_girth_cm', 'shoulders_cm', 'inseam_cm', 'upper_arm_cm', 'forearm_cm', 'hip_breadth_cm',
     'chest_cm', 'waist_cm', 'hips_cm', 'thigh_cm', 'calf_cm', 'hand_cm', 'foot_cm', 'trapezius'];
-const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', 'larynx_mm', ...NAMED_KEYS];
+const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', 'larynx_mm', 'column', ...NAMED_KEYS];
 
 function armShare(mesh) {
     const on = mesh.skeleton.bones.map((b) => (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|helper_(shoulder|elbow|wrist))/.test(b.name) ? 1 : 0)), J = mesh.geometry.attributes.skinIndex, W = mesh.geometry.attributes.skinWeight;
     return Float32Array.from({ length: J.count }, (_, v) => { let s = 0, w = 0; for (let k = 0; k < 4; k++) { const q = W.getComponent(v, k); w += q; s += q * on[J.getComponent(v, k)]; } return w > 0 ? s / w : 0; });
 }
 
-function* evalBody(st, { mix: mixIn, larynx_mm: _, ...sliders }) {
-    const keys = Object.keys(sliders), mix = bodyMix(mixIn);
-    if (!keys.length && !mix) return null;
+function* evalBody(st, { mix: mixIn, larynx_mm: _, column = null, ...sliders }) {
+    const keys = Object.keys(sliders), mix = bodyMix(mixIn), man = (st.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0) * clampN(+(column ?? (sliders.seed != null ? 1 : 0)) || 0, 0, 1);
+    if (!keys.length && !mix && !(man > 0)) return null;
     for (const k of keys) {
         if (!BODY_KEYS.includes(k)) throw new Error(`[Bestiary] human body option '${k}' (have: ${BODY_KEYS.join(', ')})`);
         if (!Number.isFinite(+sliders[k])) throw new Error(`[Bestiary] human body option ${k}: ${sliders[k]} is not a number`);
@@ -2333,6 +2339,13 @@ function* evalBody(st, { mix: mixIn, larynx_mm: _, ...sliders }) {
         if (less > 0) info.evenChest = yield* evenChest(B, r.moving, I, arm, less);
         info.chestLess = less > 0 ? less : 0;
         info.softCrest = slim;
+    }
+
+    if (man > 0) {
+        if (due(2)) yield;
+        const g = info.named?.neck_girth_cm && 'neck_girth_cm' in sliders ? B.lineOf('neck_girth_cm', mix) : null, z = g ? (10 * info.named.neck_girth_cm.cm - g.a - g.b * info.stature_mm - g.c * info.bmi) / g.sd : null;
+        info.column = { girth_mm: neckGirth(info.stature_mm, info.bmi, { man: st.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0, muscle: s.muscle, seed: s.seed, z }) };
+        info.column.most_mm = neckColumn(B, r, info.column.girth_mm, man);
     }
 
     const dJ = new Float64Array(3 * st.nj);
@@ -2777,7 +2790,7 @@ function* makeCarrier(st) {
     return yield* carrierOf(parts, nw);
 }
 
-function* carrierOf(parts, nw) {
+export function* carrierOf(parts, nw) {
     const acc = new Float64Array(3 * nw), tmp = new Float64Array(3);
     const surface = function* (useBase) {
         acc.fill(0);
@@ -4541,6 +4554,121 @@ function* seatLowerLashes(st,rec) {
         }
     }
 }
+
+function seatFaces(V, F, B, R, lining = null) {
+    const T = [];
+    for (let t = 0; t < F.length; t += 3) {
+        const a = 3 * F[t], b = 3 * F[t + 1], c = 3 * F[t + 2]; let d = 0;
+        for (; d < 3; d++) if (Math.min(V[a + d], V[b + d], V[c + d]) > B[d + 3] + R || Math.max(V[a + d], V[b + d], V[c + d]) < B[d] - R) break;
+        if (d !== 3) continue;
+        const ux = V[b] - V[a], uy = V[b + 1] - V[a + 1], uz = V[b + 2] - V[a + 2], vx = V[c] - V[a], vy = V[c + 1] - V[a + 1], vz = V[c + 2] - V[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+        if (l > 1e-13) T.push({ a, b, c, n: [nx / l, ny / l, nz / l], lid: !lining || !(lining(F[t]) || lining(F[t + 1]) || lining(F[t + 2])), lo: [0, 1, 2].map((d) => Math.min(V[a + d], V[b + d], V[c + d]) - R), hi: [0, 1, 2].map((d) => Math.max(V[a + d], V[b + d], V[c + d]) + R) });
+    }
+    return T;
+}
+
+function seatNearest(T, V, q, R) {
+    let best = R * R, at = null, by = null, N = [0, 0, 0];
+    for (const t of T) {
+        if (q[0] < t.lo[0] || q[0] > t.hi[0] || q[1] < t.lo[1] || q[1] > t.hi[1] || q[2] < t.lo[2] || q[2] > t.hi[2]) continue;
+        const h = closestOnTriangle(q, V, t.a, t.b, t.c); if (h.d2 > best * 1.000001 + 1e-16) continue;
+        if (h.d2 < best * 0.999999 - 1e-16) N = [0, 0, 0];
+        if (h.d2 < best || !at) { best = Math.min(best, h.d2); by = [t, h.b]; at = [0, 1, 2].map((d) => h.b[0] * V[t.a + d] + h.b[1] * V[t.b + d] + h.b[2] * V[t.c + d]); }
+        for (let d = 0; d < 3; d++) N[d] += t.n[d];
+    }
+    if (!at) return null; const l = Math.hypot(...N) || 1; N = N.map((x) => x / l); return { at, by, N, out: N[0] * (q[0] - at[0]) + N[1] * (q[1] - at[1]) + N[2] * (q[2] - at[2]) };
+}
+
+function seatJoints(places, { skinIndex: SI, skinWeight: SW }) {
+    const J = new Map(); for (const [t, w] of places) [t.a, t.b, t.c].forEach((o, k) => { for (let c = 0; c < 4; c++) { const x = w[k] * SW.getComponent(o / 3, c); if (x > 0) { const j = SI.getComponent(o / 3, c); J.set(j, (J.get(j) || 0) + x); } } });
+    return J;
+}
+function seatFour(J) { const L = [...J].sort((a, b) => b[1] - a[1]).slice(0, 4), s = L.reduce((a, [, x]) => a + x, 0) || 1; while (L.length < 4) L.push([L[0][0], 0]); return [L.map(([j]) => j), L.map(([, x]) => x / s)]; }
+const seatLists = (geo) => geo.userData.seatWeights ??= ['skinIndex', 'skinWeight'].map((k) => { const c = geo.attributes[k].clone(); geo.setAttribute(k, c); return c; });
+
+const WET_SEAT = { REACH: .0022, SINK: .00005, OVER: .00015, SHADE: [.29, [.38, .33, .29, .28, .27]], TURNED: .55 };
+function* seatWet(st) {
+    const head = st.recOf('skin_HEAD'), V = head?.pos.array, F = head?.geo.index?.array, draw = st.lidSkin, R = WET_SEAT.REACH; if (!F || !draw) return;
+    for (const sd of ['L', 'R']) {
+        const ring = st.recOf(`eyering_${sd}`), mound = st.recOf(`caruncle_${sd}`), ball = st.recOf(`eye_${sd}_mesh`), at = (u, row) => 5 * (sd === 'L' ? u : (40 - u) % 40) + row; if (!ring || ring.n !== 200) continue; if (due(1)) yield;
+        const parts = [ring, mound].filter(Boolean); if (parts.some((r) => r.mesh.skeleton !== draw && r.mesh.skeleton.bones.some((b, i) => draw.bones[i] !== b && draw.bones[i]?.eye !== b))) continue;
+        for (const r of parts) if (r.mesh.skeleton !== draw) { r.mesh.skeleton = draw; st.ctx.vrm.scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry === r.geo) o.skeleton = draw; }); }
+        const P = ring.pos.array, get = (A, i) => [A[3 * i], A[3 * i + 1], A[3 * i + 2]], box = (L) => { const B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (const q of L) for (let d = 0; d < 3; d++) { B[d] = Math.min(B[d], q[d]); B[d + 3] = Math.max(B[d + 3], q[d]); } return B; };
+        const upper = Array.from({ length: 19 }, (_, k) => at(21 + k, 4)), M = mound?.pos.array, all = M ? Array.from({ length: mound.n }, (_, i) => get(M, i)) : [], T = seatFaces(V, F, box([...upper.map((i) => get(P, i)), ...all]), R), [RI, RW] = seatLists(ring.geo);
+        for (const i of upper) { const s = seatNearest(T, V, get(P, i), R); if (!s) continue; for (let d = 0; d < 3; d++) P[3 * i + d] = s.at[d] - WET_SEAT.SINK * s.N[d]; const [j, w] = seatFour(seatJoints([s.by], head.geo.attributes)); RI.setXYZW(i, ...j); RW.setXYZW(i, ...w); }
+        if (due(1)) yield;
+        if (all.length) {
+            const on = all.map((q) => seatNearest(T, V, q, R)?.by).filter(Boolean), [MI, MW] = seatLists(mound.geo);
+            if (on.length) { const [j, w] = seatFour(seatJoints(on, head.geo.attributes)); for (let i = 0; i < mound.n; i++) { MI.setXYZW(i, ...j); MW.setXYZW(i, ...w); } MI.needsUpdate = MW.needsUpdate = true; }
+        }
+        if (ball?.geo.index) {
+
+            const low = [], o = 3 * st.jointAt.get('eye_' + sd), b = ball.mesh, M4 = new globalThis.THREE.Matrix4().compose(b.position, b.quaternion, b.scale), v = new globalThis.THREE.Vector3(), BV = new Float64Array(3 * ball.n); for (let u = 3; u <= 16; u++) low.push(at(u, 0), at(u, 1));
+            for (let i = 0; i < ball.n; i++) { v.fromBufferAttribute(ball.pos, i).applyMatrix4(M4); BV[3 * i] = v.x + st.J[o]; BV[3 * i + 1] = v.y + st.J[o + 1]; BV[3 * i + 2] = v.z + st.J[o + 2]; }
+            const BT = seatFaces(BV, ball.geo.index.array, box(low.map((i) => get(P, i))), .0008);
+            for (const i of low) { const s = seatNearest(BT, BV, get(P, i), .0008), up = s ? WET_SEAT.OVER - s.out : 0; if (up > 0) for (let d = 0; d < 3; d++) P[3 * i + d] += up * s.N[d]; }
+        }
+        const band = ring.geo.attributes._ring, [three, four] = WET_SEAT.SHADE; if (band) { four.forEach((z, k) => { const i = at(12 + k, 4); band.setZ(i, Math.max(band.getZ(i), z)); if (k > 1) band.setZ(i - 1, Math.max(band.getZ(i - 1), three)); }); band.needsUpdate = true; }
+        if (ring.nrm) {
+            const N = ring.nrm.array, less = (a, b) => a.map((x, d) => x - b[d]), unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); }, off = [];
+            for (let u = 10; u <= 16; u++) { const a = less(get(P, at(u + 1, 2)), get(P, at(u - 1, 2))), b = less(get(P, at(u, 3)), get(P, at(u, 1))), face = unit([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]); if (Math.abs(face.reduce((s, x, d) => s + x * N[3 * at(u, 2) + d], 0)) < WET_SEAT.TURNED) off.push(u); }
+            if (off.length && off.length < 4) { const a = off[0] - 1, b = off.at(-1) + 1, good = [1, 2, 3].map((r) => [get(N, at(a, r)), get(N, at(b, r))]); for (const u of off) good.forEach(([p, q], r) => N.set(unit(p.map((x, d) => x + (q[d] - x) * (u - a) / (b - a))), 3 * at(u, r + 1))); ring.nrm.needsUpdate = true; }
+        }
+        ring.mesh.userData.wetRun?.();
+        ring.pos.needsUpdate = RI.needsUpdate = RW.needsUpdate = true; dropBounds(ring.geo);
+    }
+}
+
+const UPPER_SEAT = { REACH: .0020, SINK: .00015, LEAST: .00001, LINING: .3, SHAFT: .62, BEND: [.00015, .00040], ALONG: .75, COST: .22, HANG: .00003, LIFT: .0007, OFF: .00012 };
+function* seatUpperLashes(st, rec) {
+    if (rec.part !== 'lashes' || !rec.moved || !rec.anchorOf) return;
+    const tab = st.ctx.faceHair?.lashes?.man?.lash2?.cards, head = st.recOf('skin_HEAD'), V = head.pos.array, F = head.geo.index?.array, p = rec.pos.array, of = rec.anchorOf, ctr = rec.ctr, S = UPPER_SEAT, R = S.REACH;
+    if (!tab || !F) return; const fd = rec.geo.attributes._furdata || rec.geo.attributes.furData || null, from = rec.geo.userData.seatFrom ??= [rec.geo.attributes.skinIndex, rec.geo.attributes.skinWeight], [LI, LW] = seatLists(rec.geo);
+    const hb = head.mesh.skeleton.bones, lb = new Map(rec.mesh.skeleton.bones.map((b, i) => [b.name, i])), back = hb.map((b) => /^(lining_pitch_)?eye_/.test(b.name)), { skinIndex: SI, skinWeight: SW } = head.geo.attributes, ofLining = (v) => { let s = 0; for (let c = 0; c < 4; c++) if (back[SI.getComponent(v, c)]) s += SW.getComponent(v, c); return s > S.LINING; };
+    const ends = [[], []], box = [0, 1].map(() => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    for (let i = 0, j; i < rec.n; i = j) {
+        const k = of[i]; j = i + 1; while (j < rec.n && of[j] === k) j++;
+        if (k < 0 || (tab.lid[k] & 1) || j - i < 4 || (j - i) % 2) continue;
+        const e = tab.lid[k] >> 1; ends[e].push([i, j]);
+        for (const v of [i, i + 1]) for (let d = 0; d < 3; d++) { const x = p[3 * v + d]; if (x < box[e][d]) box[e][d] = x; if (x > box[e][d + 3]) box[e][d + 3] = x; }
+    }
+    const at = (v) => [p[3 * v], p[3 * v + 1], p[3 * v + 2]], mid = (r) => [0, 1, 2].map((d) => (p[3 * r + d] + p[3 * r + 3 + d]) / 2), move = (v, D, w) => { for (let d = 0; d < 3; d++) p[3 * v + d] += w * D[d]; if (ctr) ctr.setXYZ(v, ctr.getX(v) + w * D[0], ctr.getY(v) + w * D[1], ctr.getZ(v) + w * D[2]); };
+
+    const hang = (v, J, w) => {
+        const L = new Map(); let s = 0; for (const [n, x] of J) if (lb.has(n)) s += x; if (!(s > .5)) return; for (const [n, x] of J) if (lb.has(n)) L.set(lb.get(n), w * x / s);
+        if (w < 1) for (let c = 0; c < 4; c++) { const x = (1 - w) * from[1].getComponent(v, c); if (x > 0) { const j = from[0].getComponent(v, c); L.set(j, (L.get(j) || 0) + x); } }
+        const [j, x] = seatFour(L); LI.setXYZW(v, ...j); LW.setXYZW(v, ...x);
+    };
+    for (const e of [0, 1]) {
+        if (!ends[e].length) continue; if (due(1)) yield;
+        const T = seatFaces(V, F, box[e], R, ofLining), own = T.filter((t) => t.lid);
+
+        const edge = (x, s) => { let y = Infinity; for (const t of own) { if (x < t.lo[0] + R || x > t.hi[0] - R || t.lo[2] + R > s[2] + .002 || t.hi[2] - R < s[2] - .002) continue; for (const [a, b] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) { const da = V[a] - x, db = V[b] - x; if (da * db > 0 || da === db) continue; const h = V[a + 1] + da / (da - db) * (V[b + 1] - V[a + 1]); if (h > s[1] - .0009 && h < y) y = h; } } return y; };
+        for (const [i, j] of ends[e]) {
+            if (due(0.5)) yield;
+            const end = mid(i), next = mid(i + 2), long = Math.hypot(...next.map((x, d) => x - end[d])), any = seatNearest(T, V, end, R); if (!any) continue;
+            const most = Math.max(any.out, ...[i, i + 1].map((v) => seatNearest(T, V, at(v), R)?.out ?? 0));
+            if (most >= S.LEAST) {
+                let a = 0, best = Infinity; for (let k = 0; k <= 8; k++) { const x = S.ALONG * k / 8, q = end.map((e, d) => e + x * (next[d] - e)), s = seatNearest(own, V, q, R); if (!s) continue; const c = Math.hypot(...q.map((y, d) => y - s.at[d])) + S.COST * x * long; if (c < best) { best = c; a = x; } }
+                const D = [0, 0, 0];
+                for (const v of [i, i + 1]) { const q = at(v).map((x, d) => x + a * (p[3 * v + 6 + d] - x)), s = seatNearest(own, V, q, R) || seatNearest(T, V, q, R); if (s) for (let d = 0; d < 3; d++) { D[d] += (s.at[d] - q[d]) / 2; p[3 * v + d] = s.at[d] - S.SINK * s.N[d]; } }
+                const now = mid(i), much = lidStep(...S.BEND, Math.hypot(...D)); if (ctr) for (const v of [i, i + 1]) ctr.setXYZ(v, ...now);
+                if (fd && much > 0) for (let r = i + 2; r < j; r += 2) { const w = much * (1 - lidStep(0, S.SHAFT, fd.getY(r))); if (!(w > 0)) break; move(r, D, w); move(r + 1, D, w); }
+            }
+            const seat = mid(i), s = seatNearest(own, V, seat, R); if (!s || !fd) continue;
+            const J = [...seatJoints([s.by], head.geo.attributes)].map(([k, x]) => [hb[k].name, x]); for (let r = i; r < j; r += 2) { const w = 1 - lidStep(0, S.SHAFT, fd.getY(r)); if (!(w > 0)) break; hang(r, J, w); hang(r + 1, J, w); }
+            let need = 0, low = 0; for (let r = i + 2; r < j && fd.getY(r) <= S.SHAFT + .1; r += 2) { const q = mid(r), n = edge(q[0], s.at) + S.HANG - q[1]; if (n < 1 && n > need) { need = n; low = fd.getY(r); } }
+            if (need > 0) { need = Math.min(need, S.LIFT);
+            const w = (r) => 1 - lidStep(low, 1, fd.getY(r)), clear = (k) => { for (let r = i + 2; r < j; r += 2) { const q = mid(r), h0 = seatNearest(T, V, q, R); if (!h0 || !(w(r) > 0)) continue; q[1] += k * need * w(r); const h = seatNearest(T, V, q, R); if (h && h.out < Math.min(S.OFF, h0.out)) return false; } return true; };
+            let k = 1; while (k > .2 && !clear(k)) k -= .25; if (k > .2) for (let r = i + 2; r < j; r += 2) for (const v of [r, r + 1]) move(v, [0, k * need, 0], w(r)); }
+
+            const out = (q) => { const h = seatNearest(T, V, q, R); return h ? h.out : 1; }, S4 = [0, .25, .5, .75]; let leaves = null;
+            for (let r = i; r + 2 < j && fd.getY(r) <= S.SHAFT; r += 2) { const a = mid(r), b = mid(r + 2); for (const x of S4) if ((r > i || x) && out(a.map((y, d) => y + x * (b[d] - y))) < 0) leaves = [r, x]; }
+            if (leaves) for (let r = leaves[0]; r > i; r -= 2) { const a = mid(r), b = mid(r + 2), q = r === leaves[0] ? a.map((y, d) => y + leaves[1] * (b[d] - y)) : a, h = seatNearest(T, V, q, R); if (!h || (h.out < -S.SINK && r !== leaves[0])) continue; if (r === leaves[0] && out(a) < 0) continue; const D = h.at.map((y, d) => y - S.SINK * h.N[d] - a[d]); move(r, D, 1); move(r + 1, D, 1); }
+        }
+    }
+    rec.pos.needsUpdate = true; if (ctr) ctr.needsUpdate = true; LI.needsUpdate = LW.needsUpdate = true;
+}
 function* writeCoats(st, bev, fev) {
     const head = st.recOf('skin_HEAD'), HP = head.pos.array, HP0 = head.pos0, dJb = st.dJbody;
 
@@ -4629,7 +4757,8 @@ function* writeCoats(st, bev, fev) {
 }
 
 function makeGarments(st) {
-    if (![...st.meshes].some(([name, mesh]) => name.startsWith('garment_') && mesh.isSkinnedMesh && isPlain(mesh.geometry.attributes.position))) return [];
+
+    if (![...st.meshes].some(([name, mesh]) => name.startsWith('garment_') && !mesh.userData.sewn && mesh.isSkinnedMesh && isPlain(mesh.geometry.attributes.position))) return [];
     const body = st.recOf('skin_BODY'), sk = st.sk, P = body.pos0, nb = body.n;
 
     const limb = new Int8Array(st.nj);
@@ -4653,7 +4782,7 @@ function makeGarments(st) {
     for (let i = 0; i < nb; i++) { const k = key(P[3 * i], P[3 * i + 1], P[3 * i + 2]); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(i); }
     const K = 8, out = [];
     for (const [name, mesh] of st.meshes) {
-        if (!name.startsWith('garment_') || !mesh.isSkinnedMesh || !isPlain(mesh.geometry.attributes.position)) continue;
+        if (!name.startsWith('garment_') || mesh.userData.sewn || !mesh.isSkinnedMesh || !isPlain(mesh.geometry.attributes.position)) continue;
         const r = geoRec(mesh), n = r.n, G = r.pos0, SG = limbShares(mesh, n);
         const idx = new Int32Array(K * n).fill(-1), wt = new Float32Array(K * n);
         let far = 0;
@@ -4918,7 +5047,7 @@ function restExtent(st) {
     let lo = Infinity, hi = -Infinity;
     const scan = (A) => { for (let i = 1; i < A.length; i += 3) { if (A[i] < lo) lo = A[i]; if (A[i] > hi) hi = A[i]; } };
     for (const nm of SKIN_NAMES) { const r = st.recOf(nm); if (r) scan(r.pos.array); }
-    for (const [nm, m] of st.meshes) if (nm.startsWith('garment_') && isPlain(m.geometry.attributes.position)) scan(m.geometry.attributes.position.array);
+    for (const [nm, m] of st.meshes) if (nm.startsWith('garment_') && !m.userData.sewn && isPlain(m.geometry.attributes.position)) scan(m.geometry.attributes.position.array);
     return { lo, hi };
 }
 
@@ -5059,6 +5188,7 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
         try { const B = bodyBasis(st.sex); st.bodyOk = st.meshes.get('skin_BODY')?.geometry.attributes.position.count === B.J.meshes[0].count; } catch (_) { st.bodyOk = false; }
     }
 
+    api.over?.lift();
     if (!st.coats) st.coats = yield* makeCoats(st);
     if (!st.sockets) st.sockets = yield* makeSockets(st);
     if (due(1)) yield;
@@ -5117,6 +5247,8 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
         }
     }
     roundNasalRim(st,fev);
+
+    if (api.clothes) { if (due(6)) yield; api.clothes.follow(); }
     ms.normals = now() - t; t = now();
 
     writeSkeleton(st, bev, fev);
@@ -5132,16 +5264,20 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
 
     st.moveTick = (st.moveTick || 0) + 1;
     if (due(1)) yield;
+    yield* seatWet(st);
     yield* writeCoats(st, bev, fev);
     for (const r of st.coats || []) { if (due(1)) yield; r.geo.userData.lashLever?.(); }
     for(const r of st.coats||[]){
         if (due(1)) yield;
         yield* seatLowerLashes(st,r);
+        yield* seatUpperLashes(st, r);
         if (r.drySteps) yield* r.drySteps();
     }
 
     const solids = yield* writeColliders(st, bev, fev), cagePose = yield* springPose(st, bev, fev);
     if (solids && cagePose) solids.push(`cages: ${cagePose}`);
+    if (due(3)) yield;
+    api.over?.again();
     if (due(1)) yield;
     writeSockets(st);
     ctx.vrm.scene.traverse((o) => { if (o.isSkinnedMesh) { o.boundingBox = null; o.boundingSphere = null; } });
@@ -5165,7 +5301,7 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
         eye: fev ? fev.eye : null,
         blink_textures: st.blinkInfo || null, arm_open_deg: open.deg, leg_ratio: legRatio(st), rig, ms,
         coats: st.coats.map((c) => `${c.part}: ${c.how}`), hairSolids: solids, sockets: st.sockets.length,
-        garments: (st.garments || []).map((g) => `${g.name}: ${g.r.n} vertices on the skin's move${g.far ? ` (${g.far} found no skin within 20 cm: left where they are)` : ''}`) };
+        garments: (st.garments || []).map((g) => `${g.name}: ${g.r.n} vertices on the skin's move${g.far ? ` (${g.far} found no skin within 20 cm: left where they are)` : ''}`).concat((api.clothes?.meshes || []).map((m) => `${m.name}: ${m.geometry.attributes.position.count} vertices on the skin's move`)) };
     return st.info;
 }
 

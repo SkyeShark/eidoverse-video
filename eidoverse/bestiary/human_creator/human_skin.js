@@ -60,8 +60,8 @@ export const K = {
     EYE_CORNER: { AT: [-12.1, -1.4], NASAL: [-11.2, -10.2], REACH: [7.0, 9.5], ROUGH: 0.5, PACK: [0.0, 0.03], AO: 0.45,
         POCKET: { DEPTH_MM: [6.9, 7.7], WITHIN_MM: [1.6, 3.4], MEL: [1.0, 0.62], TONE: [0.15, 0.42], BLOOD: 6.0, ROUGH: 0.9, WET: 0.62 } },
 
-    CARUNCLE: { MEL: [0.34, 0.62], TONE: [0.15, 0.42], BLOOD: 8.0, TINT: [0.86, 0.60, 0.58], TINT_DEEP: [0.52, 0.30, 0.28],
-        ROUGH: 0.20, GLINT: 0.85, BUMP_MM: 0.035 },
+    CARUNCLE: { MEL: [0.34, 0.75], TONE: [0.12, 0.30], BLOOD: [8.0, 10.0], TINT: [0.90, 0.66, 0.62], TINT_DEEP: [1.0, 0.92, 0.88],
+        ROUGH: 0.16, GLINT: 0.80, BUMP_MM: 0.0045, SPARK_MM: 0.010, GRAIN: 0.18, COVER: 0.80, FLAT: 0.45 },
     TISSUE_ROUGH: 0.30,
     TEAR_IOR: 1.336,
     TEAR_ROUGH: 0.14,
@@ -70,6 +70,23 @@ export const K = {
     RING_MEL: [0.30, 0.10],
     RING_BLOOD: [4.5, 20.0],
 
+    RIM: { TONE: [0.10, 0.20], EDGE: [0.98, 3.2], FOLD: [0.50, 12.0], THROUGH: [0.17, 0.14, 0.13], AO: 0.45, SHOWN: 1.0,
+
+        WHITE: [0.30, 0.44], CORNER: [0.70, 5.0], WALLS: 1.8, LAMP: 1.0,
+
+        UNDER: 0.8, UNDER_AT: [0.42, 0.28],
+
+        ROWS: [0.6, 2.4], FOLD_W: [0.50, 0.92],
+
+        MAP: [0.95, 2.6, 0.7], DRY: 0.8,
+
+        LINE: 0.87,
+
+        COVER: 0.72, OPEN: 0.35, PALE: 0.42, PALE_TO: 2.6,
+
+        BEHIND: [-0.30, -0.05],
+
+        ECHO: { AT: [-13.6, 0.3], R: [5.0, 3.6], FROM: 0.22, PER: 2.0, FACE: [0.25, 0.80] } },
     RING_AO_FLOOR: 0.75,
 
     WET_AO_FLOOR: 0.40,
@@ -196,6 +213,10 @@ export const K = {
             COVER_LOD: 4.0, COVER: [0.75, 0.84], GLOSS_ROUGH: 0.16 },
 
         EYE: { SHELL: 0.85, SCLERA: [0.80, 0.74, 0.64], MEL: [0.16, 0.62] },
+
+        SHOWN: { FROM: 0.32, POW: [0.20, 0.20, 0.14] },
+
+        DARK_YELLOW: { FROM: 0.39, PER: 1.8, MOST: 0.35, K: [0.0, 0.14, 1.0] },
     },
 
     SKIN1: {
@@ -241,7 +262,9 @@ export const K = {
         ZONE: { BLOOD: { cheek: 1.3, nose: 0.65, bridge: 0.40, chin: 1.0, ear: 0.5, forehead: -0.25, temple: -0.10 },
             MEL: { forehead: 0.03 },
 
-            DEEP: { KEY: [0.20, 0.62], BLOOD: 0.5, CALM: 0.5, MEL: { centre: -0.16, rim: 0.18, perioral: 0.16 } },
+            DEEP: { KEY: [0.20, 0.62], BLOOD: 0.5, CALM: 0.5, MAP: -0.20, MEL: { centre: -0.16, rim: 0.18, perioral: 0.16 } },
+
+            FLUSH: { KEY: [0.14, 0.30], LESS: 0.8, SOFT: { BLOOD: 0.88, YELLOW: 7.5, MOST: 0.12, UPPER: [39.0, 34.0], EYE: 1.4, LOWER: [34.0, 38.0], SHARE: 0.45 } },
             UNEVEN: [0.16, 0.10] },
 
         UNDER: { COOL: [0.91, 0.95, 0.99], BLOOD: 0.10, MEL: 0.10, MEL0: 0.06, MEL_KEY: [0.12, 0.36], TEMPLE: 0.45,
@@ -261,7 +284,9 @@ export const K = {
         FRECKLE: { SADDLE: [0.12, 1.25] },
 
         GLOSS: { KEYS: [0.0575, 0.188, 0.365, 0.556], SPEC: [1.0, 1.0, 0.9, 0.50], ROUGH: [1.04, 1.04, 1.06, 1.10],
-            MIX: [0.70, 0.72, 0.85, 0.85], VAR: 5.0, ZONE: { forehead: 1.10, nose: 0.92, cheek: 1.0, chin: 1.0 } },
+            MIX: [0.70, 0.72, 0.85, 0.85], VAR: 5.0, ZONE: { forehead: 1.10, nose: 0.92, cheek: 1.0, chin: 1.0 },
+
+            BROW: { KEY: [0.24, 0.42], LESS: 0.85 } },
 
         PORE: { SHADE: 0.24, UP: 2.0, LOD: 4.0, CAV_AO: { HEAD: 0.14, BODY: 0.30 }, OPEN: [0.60, 0.85] },
         DEBUG: null,
@@ -309,6 +334,7 @@ export function skinOptions(skinO = {}, opts = {}) {
     if (opts.face && typeof opts.face === 'object') id.skinFace = opts.face;
     if (skinO.lines != null) id.skinLines = skinO.lines;
     if (skinO.oil != null) id.skinOil = skinO.oil;
+    if (skinO.shown != null) id.skinShown = skinO.shown;
     if (skinO.pores != null) id.pores = Math.min(1.6, Math.max(0.4, +skinO.pores || 1));
     if (opts.teeth != null) id.teeth = opts.teeth;
     if (opts.pupil != null) id.pupil = opts.pupil;
@@ -465,6 +491,7 @@ function nailsAt(pigG, p, sex) {
 export function applySkinOptions(U, skinO = {}) {
 
     if (skinO.zones != null && U.skinZones) U.skinZones.value = skinO.zones;
+    if (skinO.shown != null && U.skinShown) U.skinShown.value = skinO.shown;
     if (skinO.underEye != null && U.skinUnder) U.skinUnder.value = skinO.underEye;
     if (skinO.beardShade != null && U.skinBeard) U.skinBeard.value = skinO.beardShade;
     if (skinO.age != null && U.teethTint) setTeeth(U, U.teeth.asked, skinO.age);
@@ -558,6 +585,7 @@ export function humanUniforms(opts = {}) {
                 skinWrBodyB: U(new THREE.Vector4(...w.bodyB)) };
         })(),
         skinOil: U(opts.skinOil ?? 0.5),
+        skinShown: U(opts.skinShown ?? 1.0),
 
         skinZones: U(opts.skinZones ?? 1.0),
         skinUnder: U(opts.skinUnder ?? 1.0),
@@ -1015,7 +1043,8 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
         const a = rho.mul(2.0404).sub(0.3324), b = rho.mul(-4.7951).add(0.6417), c = rho.mul(2.7552).add(0.6903);
         const bounce = a.mul(x).add(b).mul(x).add(c).mul(x).max(vec3(x));
         const lining=builder.material.oralReturn;
-        reflectedLight.indirectDiffuse.mulAssign(lining?bounce.add(lining):bounce);
+        const own = lining ? bounce.add(lining) : bounce;
+        reflectedLight.indirectDiffuse.mulAssign(S.echo ? own.add(S.echo.mul(rho.dot(vec3(0.2126, 0.7152, 0.0722)).mul(K.RIM.ECHO.PER).add(K.RIM.ECHO.FROM))) : own);
 
         const sv = S.specVis ? aoSpec.mul(S.specVis) : aoSpec;
         reflectedLight.indirectSpecular.mulAssign(S.cavity ? sv.mul(S.cavity) : sv);
@@ -1097,6 +1126,15 @@ class SkinNodeMaterial extends THREE.MeshPhysicalNodeMaterial {
     setupSpecular() {
         super.setupSpecular();
         honourSpecularNodes(this);
+    }
+
+    setupLighting(builder) {
+        const out = super.setupLighting(builder), SH = K.LOOK && K.LOOK.SHOWN, S = this.skin;
+        if (!SH || !S || !S.shown) return out;
+        const { vec3, mix, toneMappingExposure } = THREE;
+        const c = vec3(out).toVar(), y = c.dot(vec3(0.2126, 0.7152, 0.0722)).max(1.0e-5).toVar();
+        const k = vec3((toneMappingExposure ? y.mul(toneMappingExposure) : y).div(SH.FROM)).pow(vec3(...SH.POW)).min(vec3(1.0));
+        return mix(vec3(y), c, mix(vec3(1.0), k, S.shown.mul(S.asLit.clamp(0.0, 1.0).oneMinus()))).max(vec3(0.0));
     }
 
     setupPosition(builder) {
@@ -1621,10 +1659,17 @@ function palmDepthMM(p,fw,pack){
     return height.mul(.125).mul(palm).mul(footprint).mul(outside);
 }
 
-function bumpFromHeight(hM, nBase = null) {
+const _flat = new WeakSet();
+function flattenOnce(part, share) {
+    const N = part?.geometry?.attributes?.normal; if (!N || !(share > 0) || _flat.has(N)) return; _flat.add(N);
+    const v = new THREE.Vector3(), m = new THREE.Vector3(); for (let i = 0; i < N.count; i++) m.add(v.fromBufferAttribute(N, i)); m.normalize();
+    for (let i = 0; i < N.count; i++) { v.fromBufferAttribute(N, i).multiplyScalar(1 - share).addScaledVector(m, share).normalize(); N.setXYZ(i, v.x, v.y, v.z); } N.needsUpdate = true;
+}
+
+function bumpFromHeight(hM, nBase = null, slope = null, at = null) {
 
     const { positionView, normalView, faceDirection } = THREE;
-    const dHdx = hM.dFdx(), dHdy = hM.dFdy();
+    const dHdx = slope ? slope.dot(at.dFdx()) : hM.dFdx(), dHdy = slope ? slope.dot(at.dFdy()) : hM.dFdy();
     const sx = positionView.dFdx(), sy = positionView.dFdy();
     const n = nBase || normalView;
     const r1 = sy.cross(n), r2 = n.cross(sx);
@@ -2041,6 +2086,15 @@ function skinZones2(set, L, p) {
     const cheek = max(ell(rot(L.ex + 10.0, L.ey - 40.0, 16.0), 26.0, 21.0, 0.1),
         ell(vec2(ax.sub(L.ex + 17.0), y.sub(L.ey - 60.0)), 24.0, 25.0, 0.1).mul(0.6)).mul(front);
 
+    const SF = K.SKIN2?.ZONE?.FLUSH?.SOFT;
+    let blush = null;
+    if (SF) {
+        const q = rot(L.ex + 11.0, L.ey - 42.0, 16.0);
+        const upperBell = ell(vec2(q.x, q.y.max(0.0).mul(SF.EYE).add(q.y.min(0.0))), SF.UPPER[0], SF.UPPER[1], 0.0);
+        const lowerBell = ell(vec2(ax.sub(L.ex + 17.0), y.sub(L.ey - 60.0)), SF.LOWER[0], SF.LOWER[1], 0.0).mul(SF.SHARE);
+        blush = upperBell.oneMinus().mul(lowerBell.oneMinus()).oneMinus().mul(rise(L.ez - 84.0, L.ez - 50.0, z));
+    }
+
     const eye = ell(vec2(ax.sub(L.ex), y.sub(L.ey)), 24.0, 16.0, 0.5).mul(rise(L.ez - 22.0, L.ez - 8.0, z));
     const innerEye = ell(vec2(ax.sub(L.ex - 14.0), y.sub(L.ey - 3.0)), 9.0, 9.0, 0.2).mul(rise(L.ez - 12.0, L.ez, z));
 
@@ -2062,6 +2116,8 @@ function skinZones2(set, L, p) {
     const bridge = noseAll.mul(fall(0.45, 0.85, tn)).mul(rise(0.0, 0.2, tn));
 
     const chin = ell(vec2(ax, y.sub(Y0 - 31.0)), 23.0, 18.0, 0.15).mul(rise(L.ez - 40.0, L.ez - 24.0, z));
+
+    const tired = fall(L.ey - 6.0, L.ey + 4.0, y).mul(rise(L.luy - 2.0, L.luy + 16.0, y)).mul(rise(L.ez - 62.0, L.ez - 40.0, z)).mul(noseAll.oneMinus());
 
     const ear = rise(66.0, 74.0, ax).mul(rise(L.ez - 124.0, L.ez - 110.0, z)).mul(fall(L.ez - 76.0, L.ez - 64.0, z))
         .mul(rise(L.ey - 52.0, L.ey - 42.0, y)).mul(fall(L.ey + 6.0, L.ey + 16.0, y));
@@ -2091,7 +2147,7 @@ function skinZones2(set, L, p) {
     const saddle = max(ell(vec2(ax, y.sub(L.ey - 22.0)), 46.0, 20.0, 0.25).mul(front), cheek.mul(0.8));
 
     const lipGrad = fall(0.8, mix(float(9.5), float(7.0), upper), y.sub(Y0).abs());
-    return { cheek, nose, bridge, chin, ear, forehead, temple, lid, centre, rim, perioral, beard, upper, lipGrad, cheekTop, saddle, eye, innerEye, foldEnd, pocket, pocketLeft, lowerLid,
+    return { cheek, blush, tired, nose, bridge, chin, ear, forehead, temple, lid, centre, rim, perioral, beard, upper, lipGrad, cheekTop, saddle, eye, innerEye, foldEnd, pocket, pocketLeft, lowerLid,
         underJaw };
 }
 
@@ -2193,7 +2249,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
     }
 
     let lakeOut = null, lakePocket = null, lakeHollow = null, lakeFill = null, tearWall = null;
-    let cornerSky=null;
+    let cornerSky=null, eyeFront=null, echoAt=null;
     {
         const EC = K.EYE_CORNER || null;
         const LM = EC && SM && src.userData.set === 'HEAD' && U.skinMaps.meta?.landmarks ? U.skinMaps.meta.landmarks.HEAD : null;
@@ -2201,6 +2257,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
             const pr = (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).mul(1000.0);
             const u = pr.x.abs().sub(LM.ex), v = pr.y.sub(LM.ey), w = pr.z.sub(LM.ez);
             const d = vec2(u.sub(EC.AT[0]), v.sub(EC.AT[1])).length();
+            if (K.RIM && K.RIM.ECHO) { const E = K.RIM.ECHO; echoAt = smoothstep(0.35, 1.10, vec2(u.sub(E.AT[0]).div(E.R[0]), v.sub(E.AT[1]).div(E.R[1])).length()).oneMinus().mul(smoothstep(4.0, 7.0, w)); }
+            if (K.RIM) eyeFront = smoothstep(0.86, 1.10, vec2(u.sub(0.5).div(19.0), v.add(0.5).div(11.0)).length()).oneMinus().mul(smoothstep(-6.0, 1.0, w));
             const zone = float(1.0).sub(smoothstep(EC.NASAL[0], EC.NASAL[1], u))
                 .mul(float(1.0).sub(smoothstep(EC.REACH[0], EC.REACH[1], d)))
                 .mul(smoothstep(-16.0, -10.0, w));
@@ -2374,6 +2432,11 @@ export function skinMaterial(src, U, lut, opts = {}) {
                 surf = vec4(surf.r, surf.g, mix(surf.b, float(PO.ROUGH), lakePocket),
                     mix(surf.a, float(PO.WET), smoothstep(0.0, 0.35, lakePocket)));
             }
+        }
+        if (K.RIM && eyeFront) {
+            const M = K.RIM.MAP, code = (x) => 0.5 + Math.log2(x) / K.LOG_RANGE, k = eyeFront.mul(smoothstep(K.RIM.TONE[0], K.RIM.TONE[1], U.melanin)).mul(lakePocket ? lakePocket.oneMinus() : 1.0);
+            pig = vec4(mix(pig.r, pig.r.max(code(M[0])), k), mix(pig.g, pig.g.min(code(M[1])), k), pig.b, pig.a);
+            surf = vec4(surf.r, surf.g, surf.b, surf.a.mul(k.mul(M[2]).oneMinus()));
         }
         aux = vec4(aT.r, float(K.TISSUE_REF / K.TISSUE_MAX), 0.0, 0.0);
 
@@ -2815,15 +2878,21 @@ export function skinMaterial(src, U, lut, opts = {}) {
         lBlood = lBlood.add(ue.mul(S1.AGE.UNDER_BLOOD));
     }
 
-    let coolW = null, beardW = null, beardZ = null;
+    let coolW = null, beardW = null, beardZ = null, flushY = null;
     if (S2 && Z2 && Z2.cheek) {
         const ZK = S2.ZONE, UK = S2.UNDER, BK = S2.BEARD;
         const deep = smoothstep(ZK.DEEP.KEY[0], ZK.DEEP.KEY[1], U.melanin);
         const skinOnly = dry.mul(float(1.0).sub(smoothstep(3.0, 3.4, pig.g.sub(0.5).mul(K.LOG_RANGE))));
         const life = U.skinZones.mul(skinOnly).mul(deep.mul(-(ZK.DEEP.CALM ?? 0)).add(1.0));
-        const warm = Z2.cheek.mul(ZK.BLOOD.cheek).add(Z2.nose.mul(ZK.BLOOD.nose)).add(Z2.bridge.mul(ZK.BLOOD.bridge))
+        if (ZK.DEEP.MAP != null) lMel = lMel.sub(pig.r.sub(0.5).mul(K.LOG_RANGE).sub(ZK.DEEP.MAP).clamp(0.0, 0.5).mul(deep.mul(ZK.DEEP.CALM ?? 0)).mul(Z2.tired).mul(skinOnly));
+        const brown = ZK.FLUSH ? smoothstep(ZK.FLUSH.KEY[0], ZK.FLUSH.KEY[1], U.melanin).toVar() : null, SF = Z2.blush ? ZK.FLUSH.SOFT : null;
+        let flush = brown ? brown.mul(-ZK.FLUSH.LESS).add(1.0).mul(ZK.BLOOD.cheek) : float(ZK.BLOOD.cheek);
+        if (SF) flush = flush.mul(mix(float(SF.BLOOD), float(1.0), brown));
+        const cheekW = SF ? mix(Z2.blush, Z2.cheek, brown).toVar() : Z2.cheek;
+        if (SF) flushY = cheekW.mul(brown.oneMinus()).mul(life);
+        const warm = cheekW.mul(flush).add(Z2.nose.mul(ZK.BLOOD.nose)).add(Z2.bridge.mul(ZK.BLOOD.bridge))
             .add(Z2.chin.mul(ZK.BLOOD.chin)).add(Z2.ear.mul(ZK.BLOOD.ear));
-        const un = zUn ? zUn.mul(Z2.cheek.add(Z2.nose).add(Z2.chin).clamp(0.0, 1.0)) : float(0.0);
+        const un = zUn ? zUn.mul(cheekW.add(Z2.nose).add(Z2.chin).clamp(0.0, 1.0)) : float(0.0);
         lBlood = lBlood.add(warm.add(un).mul(deep.mul(-ZK.DEEP.BLOOD).add(1.0))
             .add(Z2.forehead.mul(ZK.BLOOD.forehead)).add(Z2.temple.mul(ZK.BLOOD.temple)).mul(life));
         lMel = lMel.add(Z2.forehead.mul(ZK.MEL.forehead).add(Z2.centre.mul(ZK.DEEP.MEL.centre).add(Z2.rim.mul(ZK.DEEP.MEL.rim))
@@ -3008,6 +3077,12 @@ export function skinMaterial(src, U, lut, opts = {}) {
     const uMel = sqrt(fMel.div(K.MEL_MAX).clamp(0.0, 1.0));
     const vBlood = sqrt(fBlood.div(K.BLOOD_MAX).clamp(0.0, 1.0));
     let alb = texture(lut.albedo, vec2(uMel, vBlood)).rgb;
+    if (K.LOOK && K.LOOK.DARK_YELLOW && lut.lip) {
+        const DY = K.LOOK.DARK_YELLOW;
+        const yl = fMel.sub(DY.FROM).mul(DY.PER).clamp(0.0, DY.MOST);
+        const SF = flushY ? S2.ZONE.FLUSH.SOFT : null;
+        alb = alb.mul(THREE.exp(vec3(...DY.K).mul(SF ? yl.add(flushY.mul(fBlood).mul(SF.YELLOW).min(SF.MOST)) : yl).negate()));
+    }
     if (nail) alb = mix(mix(alb, vec3(...NAILS.MOON), nail.moon), vec3(...NAILS.EDGE), nail.edge);
 
     if (lipT && lut.lip) alb = mix(alb, texture(lut.lip, vec2(uMel, vBlood)).rgb, lipT);
@@ -3023,6 +3098,9 @@ export function skinMaterial(src, U, lut, opts = {}) {
         alb = alb.mul(mix(vec3(1.0), vec3(...LT), U.lip ? lipZone.mul(U.lip) : lipZone));
     }
     if (lipCover) alb = mix(alb, U.lipstick, lipCover.mul(U.lipstickAmount));
+    let asLit = lipCover ? lipCover.mul(U.lipstickAmount) : float(0.0);
+
+    if (lipT && S2 && S2.ZONE && S2.ZONE.FLUSH) asLit = asLit.max(lipT.mul(smoothstep(S2.ZONE.FLUSH.KEY[0], S2.ZONE.FLUSH.KEY[1], U.melanin).oneMinus()));
 
     if (deepT && K.VEIN) {
         const vg = smoothstep(K.VEIN.MEL[1], K.VEIN.MEL[0], fMel).mul(dry);
@@ -3031,7 +3109,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         alb = alb.mul(mix(vec3(1.0), vec3(...K.VEIN.TINT), deepT.r.mul(vS).mul(vg).clamp(0.0, 1.0)));
     }
 
-    let browW = deepT ? deepT.b : null;
+    let browW = deepT ? deepT.b : null, browDull = null;
     if (opts.browUnderlay && opts.browUnderlay.map) {
         const bu = opts.browUnderlay, r = bu.rect;
         bu.map.colorSpace = THREE.NoColorSpace;
@@ -3056,6 +3134,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
     }
     if (browW && K.BROW) {
         let bw = browW.mul(U.brow).mul(dry).clamp(0.0, 1.0);
+        const GB = S2 && S2.GLOSS && S2.GLOSS.BROW;
+        if (GB) browDull = browW.mul(dry).clamp(0.0, 1.0).mul(smoothstep(GB.KEY[0], GB.KEY[1], U.melanin)).mul(GB.LESS);
         if (K.BROW.STREAK) {
             const [sl, sp] = K.BROW.STREAK_MM;
 
@@ -3126,6 +3206,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
             const k = makeupAt(U, THREE.uv(), madeP, U.skinMaps.meta.landmarks.HEAD), warm = mix(bare, made.blush[0], k.w.mul(bare.dot(THREE.vec3(0.2126, 0.7152, 0.0722)).div(0.40).clamp(0.10, 1.0).pow(0.85)));
             return mix(mix(mix(warm, made.shadow[0], k.x), made.liner[0], k.z), made.liner[0], k.y);
         });
+        const painted = alb.sub(bare).abs().dot(vec3(1.0)).div(alb.add(bare).dot(vec3(1.0)).max(1.0e-4));
+        asLit = asLit.max(byMakeup(m, float(0.0), () => smoothstep(0.06, 0.20, painted)));
     }
     m.colorNode = alb.mul(U.tint);
     if(foldContact)m.colorNode=m.colorNode.mul(foldContact.mul(.285).oneMinus());
@@ -3359,7 +3441,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
 
     if (S2 && S2.GLOSS && SM) {
         const ks = mix(float(1.0), piece(U.melanin, S2.GLOSS.KEYS, S2.GLOSS.SPEC), dry);
-        m.specularIntensityNode = ks.min(1.0);
+        m.specularIntensityNode = browDull ? ks.min(1.0).mul(browDull.oneMinus()) : ks.min(1.0);
         m.specularColorNode = vec3(ks.max(1.0));
     }
 
@@ -3403,11 +3485,15 @@ export function skinMaterial(src, U, lut, opts = {}) {
         thickM: thickMM.mul(1e-3),
         ao: rim549 ? aux.r.max(rim549.mul(.91)) : aux.r,
         cornerSky,
+        echo: echoAt ? echoAt.mul(smoothstep(K.RIM.ECHO.FACE[0], K.RIM.ECHO.FACE[1], THREE.normalWorldGeometry.y.negate())) : null,
         aoDirect: aoD || m.aoNode,
         msFloor: K.MICRO_SHADOW_FLOOR ? dry.mul(K.MICRO_SHADOW_FLOOR) : null,
         faceFilm:lipFilm ? lipFilm.max(film569 || float(0.)) : film569,
         combPoint: pmm,
         nGeo: nMacro,
+
+        asLit: asLit.max(K.MOUTH ? mouthMask : float(0.0)).max(smoothstep(0.45, 0.65, U.tint.r.min(U.tint.g).min(U.tint.b).div(U.tint.r.max(U.tint.g).max(U.tint.b).max(1.0e-4))).oneMinus()),
+        shown: U.skinShown || null,
         nDiff,
 
         lobeMix: S2 && S2.GLOSS && S2.GLOSS.MIX && SM ? piece(U.melanin, S2.GLOSS.KEYS, S2.GLOSS.MIX) : null,
@@ -3424,7 +3510,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         lipMask: K.MOUTH ? lipNear : null,
 
         lipBehind: K.MOUTH && K.MOUTH.ROLL_SPEC_OPEN_M ? (L) => mix(float(1.0), smoothstep(-0.30, -0.05, L.dot(THREE.cameraViewMatrix.mul(THREE.vec4(U.mouthN, 0.0)).xyz.normalize())),
-            lipNear.mul(smoothstep(K.MOUTH.ROLL_SPEC_OPEN_M[0], K.MOUTH.ROLL_SPEC_OPEN_M[1], U.mouthAB.y))) : null,
+            eyeFront ? lipNear.mul(smoothstep(K.MOUTH.ROLL_SPEC_OPEN_M[0], K.MOUTH.ROLL_SPEC_OPEN_M[1], U.mouthAB.y)).max(eyeFront) : lipNear.mul(smoothstep(K.MOUTH.ROLL_SPEC_OPEN_M[0], K.MOUTH.ROLL_SPEC_OPEN_M[1], U.mouthAB.y))) : null,
     };
     m.name = TEX ? `human_skin_${src.userData?.set || 'tex'}` : 'human_skin';
 
@@ -3621,7 +3707,8 @@ class EyeLightingModel extends HumanLightingModel {
     direct({ lightDirection, lightColor, lightNode, reflectedLight }, builder) {
         const { normalView, positionViewDirection, cameraViewMatrix, diffuseColor, specularColor, specularF90, roughness,
             BRDF_Lambert, vec2, vec3, vec4, float, mix, smoothstep, fwidth, length } = THREE;
-        const N = builder.material.corneaView || normalView, V = positionViewDirection, L = lightDirection;
+        const N = builder.material.corneaView || builder.material.glintView || normalView, V = positionViewDirection, L = lightDirection;
+        if (builder.material.behind) lightColor = lightColor.mul(builder.material.behind(lightDirection));
         const ballLight=globeLight(lightNode,lightColor,builder);
         const irisNormal=builder.material.irisDiffuseView || normalView;
         let incident=ballLight;
@@ -3692,7 +3779,7 @@ class EyeLightingModel extends HumanLightingModel {
         if(window && film){
             const p=THREE.positionView, row=film.x;
             const tan=p.dFdx().mul(row.dFdy()).sub(p.dFdy().mul(row.dFdx()));
-            const T=tan.div(tan.length().max(.00000001));
+            const T=builder.material.wetAlong || tan.div(tan.length().max(.00000001));
             const H=L.add(V).normalize();
             const along=T.dot(H);
             const width=half.x.mul(.58).add(.026);
@@ -3767,11 +3854,18 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
     const { attribute, texture, vec2, float, mix, sqrt, positionGeometry, positionWorld, normalWorld, normalView,
         mx_noise_float } = THREE;
     const a = attribute('_ring', 'vec4');
-    const alpha = a.x.clamp(0.0, 1.0);
     const CA = kind === 'caruncle' ? (K.CARUNCLE || null) : null;
+
+    const RM = kind === 'ring' && part?.geometry?.attributes?._ring?.count === 200 ? K.RIM || null : null, rimDeep = RM ? THREE.smoothstep(RM.TONE[0], RM.TONE[1], U.melanin) : null;
+    const inFold = RM ? THREE.smoothstep(RM.FOLD_W[0], RM.FOLD_W[1], a.w) : null, rimEdge = RM ? THREE.smoothstep(RM.ROWS[0], RM.ROWS[1], attribute('_filmSection', 'vec3').x).mul(inFold.oneMinus()) : null;
+    const white = RM ? THREE.smoothstep(RM.WHITE[0], RM.WHITE[1], U.melanin).mul(inFold.oneMinus()) : null, above = RM ? attribute('_filmSection', 'vec3').y.negate().clamp(0.0, 1.0) : null;
+    const under = RM ? white.mul(above).mul(THREE.smoothstep(RM.UNDER_AT[0], RM.UNDER_AT[1], a.z)).mul(RM.UNDER) : null, byWhite = RM ? white.mul(above.oneMinus()).add(under) : null;
+    const corner = RM ? white.mul(above.oneMinus()).mul(a.z.div(0.65).clamp(0.0, 1.0).pow(K.RING_CAVITY).oneMinus()).add(under) : null;
+    const cover = a.x.clamp(0.0, 1.0), alpha = RM ? mix(cover, THREE.smoothstep(0.0, RM.COVER, cover), inFold) : CA && CA.COVER ? THREE.smoothstep(0.0, CA.COVER, cover) : cover;
     const caDeep = CA ? THREE.smoothstep(CA.TONE[0], CA.TONE[1], U.melanin) : null;
-    const mel = U.melanin.mul(CA ? mix(float(CA.MEL[0]), float(CA.MEL[1]), caDeep) : mix(float(K.RING_MEL[0]), float(K.RING_MEL[1]), a.w));
-    const bl = U.blood.mul(CA ? float(CA.BLOOD) : mix(float(K.RING_BLOOD[0]), float(K.RING_BLOOD[1]), a.w));
+    const own = (fair, k) => (RM ? mix(fair, mix(float(RM.FOLD[k]), mix(float(RM.EDGE[k]), float(RM.CORNER[k]), corner), rimEdge), rimDeep) : fair);
+    const mel = U.melanin.mul(CA ? mix(float(CA.MEL[0]), float(CA.MEL[1]), caDeep) : own(mix(float(K.RING_MEL[0]), float(K.RING_MEL[1]), a.w), 0));
+    const bl = U.blood.mul(CA ? mix(float(CA.BLOOD[0]), float(CA.BLOOD[1]), caDeep) : own(mix(float(K.RING_BLOOD[0]), float(K.RING_BLOOD[1]), a.w), 1));
     let alb = texture(lut.albedo, vec2(sqrt(mel.div(K.MEL_MAX).clamp(0, 1)), sqrt(bl.div(K.BLOOD_MAX).clamp(0, 1)))).rgb;
     if (CA) alb = alb.mul(mix(THREE.vec3(...CA.TINT), THREE.vec3(...CA.TINT_DEEP), caDeep));
     const m = K.EYE_LIGHT ? new EyeNodeMaterial() : new HumanPhysicalNodeMaterial();
@@ -3782,7 +3876,10 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
         .pow(mix(float(1.0), float(K.RING_CAVITY_INNER ?? 1.0), a.w.clamp(0.0, 1.0)).mul(K.RING_CAVITY)) : null;
     if (cav) {
 
-        const through=mix(THREE.vec3(.41,.32,.30),THREE.vec3(1.),cav);
+        const least = RM ? mix(THREE.vec3(.41, .32, .30), THREE.vec3(...RM.THROUGH), rimDeep.mul(byWhite.oneMinus())) : THREE.vec3(.41, .32, .30);
+        const seen = RM ? mix(cav, a.z.div(0.65).clamp(1.0e-3, 1.0).pow(K.RING_CAVITY * RM.OPEN), inFold) : cav;
+        const through=mix(least,THREE.vec3(1.),seen);
+        if (RM) { const pale = THREE.smoothstep(0.7, RM.PALE_TO, attribute('_filmSection', 'vec3').x).oneMinus().mul(inFold).mul(RM.PALE); alb = mix(alb, THREE.vec3(1.50, 1.14, 1.05).mul(alb.dot(THREE.vec3(0.2126, 0.7152, 0.0722))), pale); }
         alb = alb.mul(through);
         if (m.eyeGlintNode) m.eyeGlintNode = m.eyeGlintNode.mul(cav);
         m.specVis = cav;
@@ -3797,9 +3894,13 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
     if (kind === 'caruncle') {
 
         const pmm = positionGeometry.mul(1000.0);
-        const n = mx_noise_float(pmm.div(0.30));
-        alb = alb.mul(n.mul(0.18).add(1.0));
-        nrm = bumpFromHeight(n.mul(CA ? CA.BUMP_MM : 0.018).mul(1e-3).mul(alpha));
+
+        const grain = CA?.GRAIN ?? 0.30, at = (x, y, z) => mx_noise_float(pmm.add(THREE.vec3(x, y, z)).div(grain)), n = at(0, 0, 0), step = 0.25 * grain;
+        alb = alb.mul(n.mul(CA?.GRAIN ? 0.10 : 0.18).add(1.0));
+        flattenOnce(part, CA?.FLAT ?? 0);
+        const slope = THREE.vec3(at(step, 0, 0), at(0, step, 0), at(0, 0, step)).sub(n).div(step).mul(1e-3).mul(alpha);
+        nrm = bumpFromHeight(n, null, slope.mul(CA ? CA.BUMP_MM : 0.018), pmm);
+        if (CA?.SPARK_MM) m.glintView = bumpFromHeight(n, null, slope.mul(CA.SPARK_MM), pmm);
         m.normalNode = nrm;
     }
     m.colorNode = alb.mul(alpha);
@@ -3813,12 +3914,23 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
     m.metalnessNode = float(0.0);
     m.ior = K.TEAR_IOR;
     m.specularIntensity = 1.0;
-    m.specularIntensityNode = a.y.clamp(0.0, 1.0);
+    m.specularIntensityNode = CA && CA.COVER ? a.y.clamp(0.0, 1.0).mul(alpha) : RM ? a.y.clamp(0.0, 1.0).mul(rimEdge.mul(rimDeep).mul(RM.DRY).oneMinus()) : a.y.clamp(0.0, 1.0);
     if (K.TEAR_FADE_MM) {
         const fwR = THREE.fwidth(positionGeometry.mul(1000.0)).length();
         m.specularIntensityNode = m.specularIntensityNode.mul(THREE.smoothstep(K.TEAR_FADE_MM[1], K.TEAR_FADE_MM[0], fwR));
     }
-    m.aoNode = float(K.RING_AO_FLOOR).add(a.z.clamp(0.0, 1.0).mul(1.0 - K.RING_AO_FLOOR));
+    const aoLeast = RM ? mix(float(K.RING_AO_FLOOR), float(RM.AO), rimDeep.mul(inFold.oneMinus())) : float(K.RING_AO_FLOOR);
+    m.aoNode = aoLeast.add(a.z.clamp(0.0, 1.0).mul(aoLeast.oneMinus())); if (RM) m.aoNode = m.aoNode.mul(corner.mul(RM.WALLS).add(1.0));
+    if (K.RIM) {
+        m.behind = (L) => THREE.smoothstep(K.RIM.BEHIND[0], K.RIM.BEHIND[1], L.dot(THREE.cameraViewMatrix.mul(THREE.vec4(U.mouthN, 0.0)).xyz.normalize())).mul(corner ? corner.mul(RM.LAMP).oneMinus() : 1.0);
+        const SH = K.LOOK && K.LOOK.SHOWN;
+        if (SH && U.skinShown) {
+            const { output, vec3, vec4, toneMappingExposure } = THREE, share = (rimDeep || caDeep || float(0.0)).mul(alpha).mul(K.RIM.SHOWN).mul(U.skinShown);
+            const y = output.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).max(1.0e-5), lit = y.div(alpha.max(0.25));
+            const k = vec3((toneMappingExposure ? lit.mul(toneMappingExposure) : lit).div(SH.FROM)).pow(vec3(...SH.POW)).min(vec3(1.0));
+            m.outputNode = vec4(mix(vec3(y), output.rgb, mix(vec3(1.0), k, share)).max(vec3(0.0)), output.a);
+        }
+    }
     let lift = float(K.RING_SHADOW_LIFT_MM * .001);
     const band = part?.geometry?.attributes?._ring;
     if (kind === 'ring' && band?.count === 200 && band.itemSize === 4 &&
@@ -3838,16 +3950,22 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
         const blink = THREE.uniform(0.);
         m.userData.faceControls = { [left ? 'eyeBlinkLeft' : 'eyeBlinkRight']: blink };
         m.userData.useBlinkContact = true;
-        const section=new Float32Array(2*band.count);
-        for(let i=0;i<band.count;i++){
-            const col=Math.floor(i/5), u=(left ? col : 40-col);
-            section[2*i]=i%5;
-            section[2*i+1]=Math.min(1,Math.max(0,(u-3)/3),Math.max(0,(17-u)/3));
-        }
-        part.geometry.setAttribute('_filmSection',new THREE.BufferAttribute(section,2));
-        const film=attribute('_filmSection','vec2');
+
+        const section=new Float32Array(3*band.count), [v3,n3,s3,a3]=[0,0,0,0].map(()=>new THREE.Vector3());
+        part.geometry.setAttribute('_filmSection',new THREE.BufferAttribute(section,3));
+        (part.userData.wetRun=()=>{
+            const {position:P,normal:N,_filmSection:S}=part.geometry.attributes;
+            for(let i=0;i<band.count;i++){
+                const col=Math.floor(i/5), u=(left ? col : (40-col)%40);
+                n3.fromBufferAttribute(N,i); v3.fromBufferAttribute(P,(i+5)%200).sub(s3.fromBufferAttribute(P,(i+195)%200)); a3.set(1,0,0).addScaledVector(n3,-n3.x).normalize(); const across=v3.dot(s3.crossVectors(n3,a3)), run=v3.dot(a3);
+                S.setXYZ(i,i%5,u>20?-Math.min(1,(u-20)/2):Math.min(1,Math.max(0,(u-3)/3),Math.max(0,(17-u)/3)),Math.atan(across/(Math.abs(run)>1e-9?run:1e-9)));
+            }
+            S.needsUpdate=true;
+        })();
+        const film=attribute('_filmSection','vec3');
+        if (U.mouthU) { const n = THREE.normalViewGeometry, A = THREE.cameraViewMatrix.mul(THREE.vec4(U.mouthU, 0.0)).xyz, a1 = A.sub(n.mul(A.dot(n))).normalize(); m.wetAlong = a1.mul(film.z.cos()).add(n.cross(a1).mul(film.z.sin())).normalize(); }
         const opened=THREE.smoothstep(.45,.93,blink).oneMinus();
-        if(K.EYE_LIGHT)m.wetStrip=vec2(film.x,film.y.mul(opened).mul(a.y.clamp(0,1)));
+        if(K.EYE_LIGHT)m.wetStrip=vec2(film.x,film.y.max(0).mul(opened).mul(a.y.clamp(0,1)).mul(RM ? RM.LINE : 1));
         const closing = THREE.smoothstep(.06,.30,blink);
         const opaque = THREE.smoothstep(.998,1.,alpha);
         const weight = attribute('_rimReceiver','float').mul(closing).mul(opaque);
@@ -3858,7 +3976,7 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
         const nasal=THREE.smoothstep(.66,.90,a.w);
         const fold=film.x.add(a.w.oneMinus().mul(2.15));
         const edge=THREE.smoothstep(1.52,3.98,fold)
-            .mul(THREE.smoothstep(.72,.99,alpha)).mul(nasal)
+            .mul(THREE.smoothstep(.72,.99,cover)).mul(nasal)
             .mul(THREE.smoothstep(.20,.59,blink).oneMinus());
         m.colorNode=m.colorNode.mul(mix(THREE.vec3(1),THREE.vec3(.72,.68,.59),edge));
         m.specularIntensityNode=m.specularIntensityNode.mul(edge.mul(-.50).add(1.));

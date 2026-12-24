@@ -110,6 +110,7 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
         if (name === 'mouth_lining') lining.push([o, o.layers.mask]);
         if (WET.test(name)) wet.push([o, o.layers.mask]);
         const own = o.geometry.index, m = B.man.base[name];
+        if (o.userData.levels) return;
         if (!m) return;
 
         if (o.geometry.attributes.position.count !== m[0] || own.count !== m[1] || printOf(own.array) !== m[2]) {
@@ -151,10 +152,10 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
         st.by.set(camera, st.level);
         return st.level;
     }
-    for (const w of worn) {
-        const [o, own, lists] = w, before = o.onBeforeRender, after = o.onAfterRender, stack = w[3] = [];
+    const hook = (w) => {
+        const o = w[0], before = o.onBeforeRender, after = o.onAfterRender, stack = w[3] = [];
         o.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-            const k = pick(renderer, scene, camera), L = lists[k];
+            const k = pick(renderer, scene, camera), own = w[1], lists = w[2], L = lists[k];
             stack.push(geometry.index);
 
             if (L && (geometry.index === own || lists.includes(geometry.index))) geometry.index = L;
@@ -164,7 +165,11 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
             after.call(this, renderer, scene, camera, geometry, material, group);
             if (stack.length) geometry.index = stack.pop();
         };
-    }
+    };
+    worn.forEach(hook);
+
+    const wear = (o) => { const L = o.userData.levels, lists = [null, ...L.slice(1), L.at(-1)], w = worn.find((q) => q[0] === o); if (w) { w[1] = L[0]; w[2] = lists; } else { const n = [o, L[0], lists]; worn.push(n); hook(n); } };
+    const leave = (o) => { const i = worn.findIndex((q) => q[0] === o); if (i >= 0) worn.splice(i, 1); };
     const on = (list, yes) => { for (const [o, mask] of list) o.layers.mask = yes ? mask : 0; };
 
     function open() {
@@ -240,5 +245,5 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
     Object.defineProperty(h, 'detail', { get: () => st.level, enumerable: true });
     Object.defineProperty(h, 'ladder', { get: () => ({ level: st.level, size: st.size, force: st.force, open: st.open, ajar: st.ajar, gap: st.gap, drawn: st.drawn, triangles: count() }), enumerable: true });
     if (opts.detail != null && opts.detail !== true) h.setDetail(opts.detail);
-    return { update, state: st };
+    return { update, state: st, wear, leave };
 }

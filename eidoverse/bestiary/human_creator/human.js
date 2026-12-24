@@ -19,10 +19,12 @@ import { vrmSpine } from './spine.js';
 import * as HS from './human_skin.js';
 import { setOldSkin, hasOldSkin, stanceAt, gaitOf } from './human_age.js';
 import { garmentMaterial } from './garment_material.js';
+import { hairOver } from './human_over.js';
+import { closet, nothing, wardrobe } from './human_clothes.js';
 import { SPECIES, manifestOf } from './species.js';
 import { installLadder } from './human_ladder.js';
 import { parseShared, fileBytes, fileSteps } from './gltf_cache.js';
-import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf } from './human_look.js';
+import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf, skinLightness } from './human_look.js';
 import * as FB from './human_brows.js';
 import * as BEARD from './human_beard.js';
 import { mixOf } from './human_mix.js';
@@ -66,6 +68,7 @@ export const HUMAN_SLOTS = {
 
     base: (sex) => (sex === 'M' ? SPECIES.human?.variants?.M?.path : SPECIES.human?.path) || `${W}/human/hb1/build/glb/human_${sex}.glb`,
     outfits: ['tee', 'shirt_ss', 'shirt_ls', 'shirt_ls_tie'],
+    sewn: (sex, o) => !!wardrobe(sex, o),
     outfit: (sex, top) => `${W}/human/clothing_b2/glb/human_${sex}_${top}_base.glb`,
     hand: (sex) => `${W}/cyborg_robot/c3/glb/human_${sex}_c3.glb`,
 
@@ -106,22 +109,22 @@ export const HUMAN_SLOTS = {
 };
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
-    longGuard: `${W}/human_creator/hair9/assets/coat_human_long_side_part_F.glb`,
-    long: `${W}/human_creator/hair9/assets/coat_human_long_side_part_F.glb`,
+    longGuard: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_F.glb`,
+    long: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_F.glb`,
     longDense: `${W}/human_creator/hair8/assets/coat_human_long_side_part_F.glb`,
     long790: `${W}/human_creator/hair6/bend638/coat_human_long_side_part_F.glb`,
-    shoulder: `${W}/human_creator/hair9/assets/coat_human_shoulder_side_part_F.glb`,
-    bob: `${W}/human_creator/hair9/assets/coat_human_bob_swept_fringe_F.glb`,
-    pixie: `${W}/human_creator/hair9/assets/coat_human_pixie_swept_fringe_F.glb`,
+    shoulder: `${W}/human_creator/hair9/curtain/assets/coat_human_shoulder_side_part_F.glb`,
+    bob: `${W}/human_creator/hair9/curtain/assets/coat_human_bob_swept_fringe_F.glb`,
+    pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_F.glb`,
 });
 
 Object.assign(HUMAN_SLOTS.realistic.M, {
-    crop: `${W}/human_creator/hair9/assets/coat_human_crop_side_part_M.glb`,
-    swept: `${W}/human_creator/hair9/assets/coat_human_medium_swept_back_M.glb`,
+    crop: `${W}/human_creator/hair11/assets/coat_human_crop_side_part_M.glb`,
+    swept: `${W}/human_creator/hair11/assets/coat_human_medium_swept_back_M.glb`,
 
     buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_M.glb`,
-    receded: `${W}/human_creator/hair9/assets/coat_human_crop_receded_M.glb`,
-    fade: `${W}/human_creator/hair9/assets/coat_human_fade_M.glb`,
+    receded: `${W}/human_creator/hair11/assets/coat_human_crop_receded_M.glb`,
+    fade: `${W}/human_creator/hair11/assets/coat_human_fade_M.glb`,
 });
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
@@ -132,23 +135,23 @@ Object.assign(HUMAN_SLOTS.realistic.F, {
 Object.assign(HUMAN_SLOTS.realistic.M, { bun: `${W}/human_creator/hair9/assets/coat_human_bun_M.glb` });
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
-    crop: `${W}/human_creator/hair9/assets/coat_human_crop_side_part_F.glb`,
-    fade: `${W}/human_creator/hair9/assets/coat_human_fade_F.glb`,
-    swept: `${W}/human_creator/hair9/assets/coat_human_medium_swept_back_F.glb`,
+    crop: `${W}/human_creator/hair11/assets/coat_human_crop_side_part_F.glb`,
+    fade: `${W}/human_creator/hair11/assets/coat_human_fade_F.glb`,
+    swept: `${W}/human_creator/hair11/assets/coat_human_medium_swept_back_F.glb`,
     buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_F.glb`,
 });
 Object.assign(HUMAN_SLOTS.realistic.M, {
-    long: `${W}/human_creator/hair9/assets/coat_human_long_side_part_M.glb`,
-    shoulder: `${W}/human_creator/hair9/assets/coat_human_shoulder_side_part_M.glb`,
-    bob: `${W}/human_creator/hair9/assets/coat_human_bob_swept_fringe_M.glb`,
-    pixie: `${W}/human_creator/hair9/assets/coat_human_pixie_swept_fringe_M.glb`,
+    long: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_M.glb`,
+    shoulder: `${W}/human_creator/hair9/curtain/assets/coat_human_shoulder_side_part_M.glb`,
+    bob: `${W}/human_creator/hair9/curtain/assets/coat_human_bob_swept_fringe_M.glb`,
+    pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_M.glb`,
     ponytail: `${W}/human_creator/hair9/assets/coat_human_ponytail_M.glb`,
     braid: `${W}/human_creator/hair9/assets/coat_human_braid_M.glb`,
     ringlets: `${W}/human_creator/hair9/assets/coat_human_curly_medium_M.glb`,
 });
 
 for (const x of ['F', 'M']) Object.assign(HUMAN_SLOTS.realistic[x], Object.fromEntries([['wavy', 'long'], ['wavy_shoulder', 'shoulder'], ['wavy_bob', 'bob']]
-    .map(([name, cut]) => [name, `${W}/human_creator/hair9/assets/coat_human_wavy_${cut}_${x}.glb`])));
+    .map(([name, cut]) => [name, `${W}/human_creator/hair9/curtain/assets/coat_human_wavy_${cut}_${x}.glb`])));
 
 for (const x of ['F', 'M']) for (const name of ['box_braids', 'locs', 'cornrows']) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/hair9/assets/coat_human_${name}_${x}.glb`;
 
@@ -165,7 +168,7 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
     afroDense: `${W}/human_creator/hair4/assets/coat_human_afro_short_M.glb`,
 });
 
-HUMAN_SLOTS.realistic.F.receded = `${W}/human_creator/mix791/assets/coat_human_crop_receded_F.glb`;
+HUMAN_SLOTS.realistic.F.receded = `${W}/human_creator/hair11/assets/coat_human_crop_receded_F.glb`;
 
 const REF_ID = { F: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 3, iris: 0x433a2c, irisInner: [1.95, 1.51, 0.91],
     browHair: [0.50, 0.49, 0.52] },
@@ -435,9 +438,11 @@ function* building(opts, pace, so) {
     const defaultBrow=opts.brows===undefined;
     if (opts.brows === undefined) opts.brows = {density:sex==='F'?1.18:1.07,
         underlay:{near:sex==='F'?1.19:1.13, gain:sex==='F'?1.72:1.52}};
-    const outfitOpt = typeof opts.outfit === 'string' ? { top: opts.outfit } : (opts.outfit || null);
+    if (nothing(opts.outfit)) opts.outfit = null;
+    const sewn = wardrobe(sex, opts.outfit);
+    const outfitOpt = sewn ? { top: sewn[0].kind } : typeof opts.outfit === 'string' ? { top: opts.outfit } : (opts.outfit || null);
     const top = outfitOpt ? (outfitOpt.top || (outfitOpt.tie != null ? 'shirt_ls_tie' : 'tee')) : null;
-    if (top && !HUMAN_SLOTS.outfits.includes(top)) {
+    if (top && !sewn && !HUMAN_SLOTS.outfits.includes(top)) {
         throw new Error(`[Bestiary] human outfit '${top}' (have: ${HUMAN_SLOTS.outfits.join(', ')})`);
     }
     const handOpt = opts.hand === 'robot' || opts.hand === true ? { L: 'robot', R: 'robot' }
@@ -445,7 +450,7 @@ function* building(opts, pace, so) {
     const robotHand = !!(handOpt && (handOpt.L === 'robot' || handOpt.R === 'robot'));
     const report = [];
 
-    const bodyPath = opts.path || (robotHand ? HUMAN_SLOTS.hand(sex) : top ? HUMAN_SLOTS.outfit(sex, top) : HUMAN_SLOTS.base(sex));
+    const bodyPath = opts.path || (robotHand ? HUMAN_SLOTS.hand(sex) : top && !sewn ? HUMAN_SLOTS.outfit(sex, top) : HUMAN_SLOTS.base(sex));
     const own = opts.bytes || globalThis.ASSETS?.[opts.asset];
 
     let skinPack = null;
@@ -459,8 +464,8 @@ function* building(opts, pace, so) {
     if (!vrm) throw new Error(`[Bestiary] human: ${bodyPath} did not load as a VRM (is VRMLoaderPlugin injected?)`);
     const bx = gltf.userData?.bestiary || gltf.parser?.json?.extras?.bestiary || {};
     const human = bx.human || {};
-    let outfitGltf = top && !robotHand ? gltf : null;
-    if (top && robotHand) {
+    let outfitGltf = top && !sewn && !robotHand ? gltf : null;
+    if (top && !sewn && robotHand) {
         outfitGltf = yield parseVRM(fileBytes(HUMAN_SLOTS.outfit(sex, top)), HUMAN_SLOTS.outfit(sex, top), { pace });
         report.push(`outfit '${top}' composed on the robot-handed body (no forge build of the pair)`);
     }
@@ -577,6 +582,8 @@ function* building(opts, pace, so) {
         }
     }
 
+    let clothes = null, over = null;
+
     const faceHair = {};
     for (const part of ['brows', 'lashes']) {
         if (opts[part] === false) continue;
@@ -685,6 +692,7 @@ function* building(opts, pace, so) {
     const garmentU = {};
     for (const o of garments) {
         const g = o.name.replace('garment_', '');
+        if (o.userData.sewn) { garmentU[g] = o.material; continue; }
         const dye = g === 'trousers' ? hex(oc.pants, 0x35322e) : g === 'shoes' ? hex(oc.shoes, 0x221d18)
             : g === 'tie' ? hex(oc.tie, 0x8a1f2c) : hex(oc.shirt, 0x3a6ea8);
         const trim = g === 'shoes' ? 0x15120f : g === 'tee' ? dye : 0xeceae4;
@@ -821,6 +829,7 @@ function* building(opts, pace, so) {
             { look: real ? realHair.coatLook(look) : look, skinLayer: false, longForehead, temporalAA: globalThis._taa === true,
                 auto: false,
 
+                overCloth: real && !!man.springs,
                 ...(real ? { receiveAO: false, ...(hairO.whip === false ? {} : { whip: typeof hairO.whip === 'object' ? hairO.whip : {} }),
                     ...(hairO.attach || {}) } : {}),
                 ...(hairO.springs && typeof hairO.springs === 'object' ? { springs: hairO.springs } : {}) });
@@ -1094,7 +1103,7 @@ function* building(opts, pace, so) {
             if (due(1)) yield;
             fb = yield* FB.faceHairSteps({ sex, defaultBrow, seed: opts.seed ?? opts.face?.seed, vscene, gltf, faceHair, faceCoats, U, report,
                 underlay: browUnder?.fields ? browUnder : null, browUl: () => browUl, natural: () => faceNatural,
-                sexNatural: BROW_NATURAL[sex], api: () => apiNow,
+                sexNatural: BROW_NATURAL[sex], api: () => apiNow, skinL: () => skinLightness(lutBytes.albedo, HS.K, U),
 
                 age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt,
                 attach: async (part, cg) => {
@@ -1118,7 +1127,7 @@ function* building(opts, pace, so) {
         const wants = opts.beard ?? (skinO.beardShade != null ? { style: 'shaved', shade: skinO.beardShade / 0.6 } : null);
         if (due(1)) yield;
         beard = yield* BEARD.beardSteps({ sex, seed: opts.seed ?? opts.face?.seed ?? 0, vscene, gltf, U, report, have, rideMissing: rideMissingJoints,
-            natural: () => faceNatural, naturalName: () => id.naturalHair || BROW_NATURAL[sex],
+            natural: () => faceNatural, naturalName: () => id.naturalHair || BROW_NATURAL[sex], skinL: () => skinLightness(lutBytes.albedo, HS.K, U),
             age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, greyAtAge: (a) => hairGreyAtAge(a, sex, id.naturalHair),
             rescan: () => faceEval?.rescan?.() }, wants);
         if (!beard && opts.beard != null && opts.beard !== 'none') report.push(`beard: no ${sex} build`);
@@ -1215,11 +1224,13 @@ function* building(opts, pace, so) {
             setGroupWorld(new THREE.Matrix4());
             stop = () => { try { ctrl?.world?.free?.(); } catch (_) {                          } slab?.geometry.dispose(); slab?.material.dispose(); };
             if (due(9)) yield;
+            const shod = clothes?.barefoot();
             ctrl = yield globalThis.EidoverseRobotController.create(vrm, null, {}, {
                 collisionMeshes: coll, startPosition: [pos[0], gy, pos[2]], startHeading: heading, skipVrmOptimize: true,
                 footLock: true,
                 ...(o.walkSpeed != null || opts.walkSpeed != null ? { walkSpeed: o.walkSpeed ?? opts.walkSpeed } : {}),
             });
+            shod?.();
 
             if (c3) ctrl.onPreVrmUpdate = (hdt) => { keepArmPose(vrm); applyGraftDOF(vrm, handStats, hdt); };
 
@@ -1299,7 +1310,7 @@ function* building(opts, pace, so) {
                     const d = lookDerived({ melanin: U.melanin.value, blood: U.blood.value }, { K: HS.K, lut: lutBytes.albedo });
                     applyLook(U, d);
                     id.naturalHair = d.naturalHair;
-                    if (!wornHairLook) lookFaceHair(toneHair());
+                    lookFaceHair(toneHair());
                 }
                 HS.applySkinOptions(U, so);
             }
@@ -1325,7 +1336,8 @@ function* building(opts, pace, so) {
                 coat.look(realHair ? realHair.coatLook(wornHairLook) : wornHairLook);
                 lookFaceHair(wornHairLook);
             }
-            const z = { shirt: ['tee', 'shirt_ss', 'shirt_ls'], pants: ['trousers'], shoes: ['shoes'], tie: ['tie'] };
+            if (p.dye != null) clothes?.dye(p.dye);
+            const z = { shirt: ['tee', 'shirt_ss', 'shirt_ls', 'shirt', 'longsleeve'], pants: ['trousers', 'jeans', 'chinos', 'skirt'], shoes: ['shoes', 'sneakers', 'boots'], tie: ['tie'] };
             for (const [k, gs] of Object.entries(z)) {
                 if (p[k] == null) continue;
                 for (const g of gs) garmentU[g]?.userData?.garment?.uniforms?.dye?.value?.set?.(p[k]);
@@ -1396,6 +1408,7 @@ function* building(opts, pace, so) {
                 cpu?.hold();
                 setGroupWorld(tmpM);
                 cpu?.settle();
+                if (clothes?.lift) { vscene.position.y = clothes.lift; vscene.updateMatrixWorld(true); }
                 const wp2 = worldPose();
                 last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())); last.set = true;
             } else {
@@ -1407,6 +1420,7 @@ function* building(opts, pace, so) {
             }
             if (faceEval && opts.browMotion === true) updateBrowFold(U.skinWrA, faceEval.lastControls());
             if (mcal && HS.setAperture) HS.setAperture(U, vscene, mcal);
+            clothes?.update();
             ladder?.update();
 
             const n8 = globalThis._n8ao;
@@ -1429,7 +1443,7 @@ function* building(opts, pace, so) {
                 }
             }
 
-            if (hairSprings && !(coat.lod?.screen > 0 && coat.lod.screen < hairSpringsFar)) hairSprings.step(t);
+            if (hairSprings && !(coat.lod?.screen > 0 && coat.lod.screen < hairSpringsFar)) { over?.update(); hairSprings.step(t); }
             if (coat) coat.update();
 
             for (const c of Object.values(faceCoats)) c.update();
@@ -1544,6 +1558,17 @@ function* building(opts, pace, so) {
         api.setAge = (years, o) => api.setIdentity({ age: years }, o);
     }
 
+    if (bodySkin?.geometry?.index && !(top && !sewn)) over = api.over = hairOver({ h: api, body: bodySkin });
+    if (bodySkin?.geometry?.index && !(top && !sewn)) clothes = api.clothes = closet({ h: api, sex, body: bodySkin, names: garmentU, ladder: () => ladder, hair: over, asBuilt: (f) => {
+        if (!cloth?.on) return f();
+        const { position: P, normal: N } = bodySkin.geometry.attributes, p = P.version, n = N.version;
+        const was = cloth.on; cloth.set(false); try { return f(); } finally { cloth.set(was); P.version = p; N.version = n; }
+    } });
+    const dressing = (o, how) => { if (!clothes) throw new Error('[Bestiary] human: this person was made in an older outfit, which is a body of its own: h.dress() is for people made without one'); return clothes.steps(o, how); };
+    api.dress = (o, how = {}) => (how?.slices ? sliced(dressing(o, how), new Pace(how.slices)) : whole(dressing(o, how)));
+    api.dye = (o) => clothes?.dye(o) ?? null;
+    api.wears = () => clothes?.wears() ?? null;
+
     if (faceEval && opts.speech !== false) voice = speechOf(api, { vrm, face: human.face, joints: faceEval.joints, seed: opts.seed ?? opts.face?.seed ?? 1, now: () => lastT ?? 0 });
     if (ID) {
 
@@ -1570,6 +1595,7 @@ function* building(opts, pace, so) {
     if (opts.heading != null) group.rotation.y = opts.heading;
     if (!opts.deferStart) yield* api._start();
     if (due(1)) yield;
+    if (sewn) { yield* dressing(opts.outfit); report.push(clothes.say); if (due(1)) yield; }
 
     let thrown = false;
     const auto = (t) => {
@@ -1581,6 +1607,7 @@ function* building(opts, pace, so) {
     api.dispose = () => {
         if (gone) return;
         gone = true;
+        clothes?.dispose();
         const list = globalThis._autoCreatures, at = list ? list.indexOf(auto) : -1;
         if (at >= 0) list.splice(at, 1);
         const theirs = [U.ownLines?.map, U.ownNeck?.map, browUnder?.map, coat?.uniforms?.look?.greyZones];

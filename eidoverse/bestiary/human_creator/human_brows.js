@@ -2,6 +2,7 @@ const THREE = globalThis.THREE;
 
 import { hairTypeLook, hairColourLook, HAIR_COLOURS, HAIR_PIGMENTS, COAT_LOOK, loadCoat } from './coat.js';
 import { fileBytes } from './gltf_cache.js';
+import { hairOnSkin } from './human_look.js';
 import { due, through, whole, Tables, fixed } from './human_slices.js';
 
 const W = 'work/bestiary';
@@ -131,7 +132,7 @@ export const greyAtAge = (age) => 0.75 * sstep(48, 92, Number(age) || 0) ** 1.3;
 const LASH_AGE = 0.04;
 const GREY_TINT = 0.55;
 
-export function partColour(part, natural, opt, personAge = null) {
+export function partColour(part, natural, opt, personAge = null, skinL = null) {
     const R = FACE_RULE[part];
     let o = opt;
     if (o == null || o === 'natural') o = {};
@@ -140,7 +141,7 @@ export function partColour(part, natural, opt, personAge = null) {
     else if (o === 'mascara') o = { mascara: 'black' };
     else if (o === 'brown_mascara') o = { mascara: 'brown' };
     else if (isHex(o) || typeof o === 'string') o = { base: o };
-    let lab, grey = 0, extra = {};
+    let lab, grey = 0, extra = {}, down = 0;
     const base = o.base;
     if (isHex(base) || (typeof base === 'string' && !hairByName(base))) {
 
@@ -149,6 +150,11 @@ export function partColour(part, natural, opt, personAge = null) {
         const hair = (typeof base === 'string' ? hairByName(base) : (base && typeof base === 'object' ? base : null)) || natural || {};
         const shown = hairShownLab(hair);
         lab = ruleLab(shown, R);
+        if (base == null && skinL != null) {
+            const own = lab[0];
+            lab = hairOnSkin(lab, shown, skinL, blackLess(own, R));
+            down = own - lab[0];
+        }
 
         grey = hair.grey != null ? hair.grey * 0.85 : (Math.hypot(shown[1], shown[2]) < 5 ? 0.85 * sstep(62, 94, shown[0]) : 0);
     }
@@ -163,7 +169,7 @@ export function partColour(part, natural, opt, personAge = null) {
     if (part === 'lashes' && o.mascara) {
 
         lab = o.mascara === 'brown' ? [11, 5, 6] : [4.5, 0.5, 0.5];
-        grey = 0;
+        grey = down = 0;
         extra = { covGain: 1.75, specular: 0.3 };
     }
     const albedo = labToAlbedo(lab);
@@ -171,19 +177,21 @@ export function partColour(part, natural, opt, personAge = null) {
     const ageLash=part==='lashes' && o.grey==null && base==null &&
         grey>0 && grey<=greyAtAge(age)*LASH_AGE && !o.mascara;
     const t = grey > 0 ? Math.max(ageLash ? 0.25 : GREY_TINT, ...albedo) : 1;
-    return { albedo, grey, lab, look: { tint: [t, t, t], dye: albedo.map((x) => x / (2 * t)), dyeAmount: 1.0, eumelanin: 0, pheomelanin: 0,
+    return { albedo, grey, lab, down, look: { tint: [t, t, t], dye: albedo.map((x) => x / (2 * t)), dyeAmount: 1.0, eumelanin: 0, pheomelanin: 0,
         pigment: 1.0, grey, ...extra } };
 }
 
-export function partLook(part, man, natural, opt, sexNatural = 'dirtyblonde', personAge = null) {
+const blackLess = (L, R) => 0.6 + 0.4 * sstep(36, 42, L / R.Ls);
+
+export function partLook(part, man, natural, opt, sexNatural = 'dirtyblonde', personAge = null, skinL = null) {
     const L = hairTypeLook('straight', sexNatural);
     for (const [k, v] of Object.entries(man.look || {})) if (k in COAT_LOOK) L[k] = v;
-    const col = partColour(part, natural, opt, personAge);
+    const col = partColour(part, natural, opt, personAge, skinL);
     Object.assign(L, col.look);
     if(part==='brows' && col.look.covGain==null && L.covGain) L.covGain*=.86;
     L.covLine = part === 'brows' ? 3.25 : 3.5;
 
-    L.scatter = (L.scatter ?? 0.45) * (0.6 + 0.4 * sstep(36, 42, col.lab[0] / FACE_RULE[part].Ls));
+    L.scatter = (L.scatter ?? 0.45) * blackLess(col.lab[0] + col.down, FACE_RULE[part]);
     return { look: L, albedo: col.albedo, grey: col.grey, lab: col.lab };
 }
 
@@ -1194,7 +1202,7 @@ export function* faceHairSteps(ctx) {
         const out = {};
         for (const part of ['brows', 'lashes']) {
             if (!fc[part]) continue;
-            const pl = partLook(part, fh[part].man, hairPigment, st[part].colour, ctx.sexNatural, ctx.age?.() ?? null);
+            const pl = partLook(part, fh[part].man, hairPigment, st[part].colour, ctx.sexNatural, ctx.age?.() ?? null, ctx.skinL?.() ?? null);
             let pale=GREY_TINT;
             if(part==='brows'){
                 pl.look.browPortrait=portraitShare();

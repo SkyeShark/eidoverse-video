@@ -101,7 +101,7 @@ function half2float(h) {
 }
 // THE SKIN TONE FROM A HEX (the old creator's skin / color): the identity's base melanin and blood whose LUT albedo is
 // nearest in L*a*b* (the LUT: 64 x 64 over u = sqrt(mel / MEL_MAX), v = sqrt(blood / BLOOD_MAX), human_skin.js K); a hex
-// past the human gamut (dE > 20: a green alien, Hege's red) keeps the nearest tone and takes the rest as the tint
+// past the human gamut (dE > 20: a green alien, a red one) keeps the nearest tone and takes the rest as the tint
 // (human_skin's tint: beyond-human skins). The old colour is a display albedo of the whole skin: matched to the LUT cell
 // (the inner arm's, the zones' multipliers on top), so it is mapped approximately
 export function skinFromHex(hex, lutBytes) {

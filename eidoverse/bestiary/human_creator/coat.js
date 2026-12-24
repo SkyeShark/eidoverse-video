@@ -724,6 +724,9 @@ function coatSampleMask(isOut) {
 }
 
 const CAP_WINS = 0.0025;
+const CU_OVER = (CU) => CU.overCloth || (CU.overCloth = THREE.uniform(new THREE.Vector4(0, 0, -1, 0)));
+const OVER_Y = (CU) => CU.overY || (CU.overY = THREE.positionGeometry.y.toVarying('v_overY'));
+const OVER_FADE = 0.09;
 function coatWinnerLose(builder, m, pdoZ, eps, CU, cs = null) {
     if (builder.material !== m) return null;
     const copy = coatDepthCopy();
@@ -1037,26 +1040,36 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
                         const fine = float(F.fine ?? 0.4), foot = max(gx.mul(vec2(sz[0], sz[1])).length(), gy.mul(vec2(sz[0], sz[1])).length());
                         const puv = vec2(R[0], R[1]).add(q.fract().mul(S));
-                        const hairs = texture(covTex, puv).grad(gx.mul(fine), gy.mul(fine)).r, one = texture(attrTex, puv).grad(gx.mul(fine), gy.mul(fine));
+
+                        const hairs = texture(covTex, puv).grad(gx.mul(fine), gy.mul(fine)).r, one = texture(attrTex, puv).grad(gx.mul(fine), gy.mul(fine)), rank = F.first ? float(1).sub(smoothstep(F.first.high[0], F.first.high[1], one.r)) : one.g;
                         let share = smoothstep(F.share[0], F.share[1], cov).mul(1.06);
 
                         if (Array.isArray(man.scalp_pack?.opts?.shaved)) thinEnd = mix(float(1), smoothstep(0.30, 0.90, share), on);
 
-                        if (CU.look.greyZones?.isTexture && !man.form.turn) share = share.mul(float(1).sub(thinShare(CU, rd.xy).mul(1.42).min(0.97)));
-                        const there = hairs.mul(mix(smoothstep(one.g.sub(0.04), one.g.add(0.04), share), share.min(1.0), smoothstep(5.0, 11.0, foot)));
+                        const left = CU.look.greyZones?.isTexture && !man.form.turn ? float(1).sub(thinShare(CU, rd.xy).mul(1.42).min(0.97)) : null;
+                        if (left) share = share.mul(left);
+                        let there = hairs.mul(mix(smoothstep(rank.sub(0.04), rank.add(0.04), share), share.min(1.0), smoothstep(5.0, 11.0, foot))), own = one;
+                        if (F.first) {
+
+                            const Q = F.first.rect, few = smoothstep(F.first.share[0], F.first.share[1], cov).mul(1.06).mul(left ?? 1);
+                            const f1 = texture(attrTex, vec2(Q[0], Q[1]).add(q.mul(vec2(R[2] / Q[2], R[3] / Q[3])).fract().mul(vec2(Q[2], Q[3])))).grad(gx.mul(fine), gy.mul(fine));
+                            const thin = f1.r.mul(mix(smoothstep(f1.g.sub(0.05), f1.g.add(0.05), few), few.min(1.0), smoothstep(5.0, 11.0, foot)));
+                            own = mix(one, vec4(float(0.45), f1.g.mul(7.0).fract().mul(2.0).sub(1.0).abs(), f1.b, f1.a), THREE.step(there, thin));
+                            there = float(1).sub(float(1).sub(there).mul(float(1).sub(thin)));
+                        }
                         cap = { on, alpha: there, frac: there.mul(F.gain ?? 1.15).clamp(0, 1), fracS: there };
-                        h = mix(h, one.b, on);
-                        hStrand = mix(hStrand, one.b, on);
+                        h = mix(h, own.b, on);
+                        hStrand = mix(hStrand, own.b, on);
 
                         const hairsSeen = max(gx.x.abs(), gy.x.abs()).mul(sz[0]).mul((F.mm?.[0] ?? 75.6) / (R[2] * sz[0]) / 0.088).max(1.0), calm = mix(float(1), hairsSeen.inverseSqrt(), CU.calm.clamp(0, 1));
-                        idSeen = mix(strandId, one.g.sub(0.5).mul(calm).add(0.5), on);
+                        idSeen = mix(strandId, own.g.sub(0.5).mul(calm).add(0.5), on);
                         seenOne = { on, var: calm.mul(calm).mul(0.0833) };
-                        strandId = mix(strandId, one.g, on);
-                        const low = float(1).sub(one.r).mul(F.deep ?? 0.9).add(float(1).sub(at.r).mul(F.lock ?? 0.35)).mul(dGain).clamp(0, 1);
+                        strandId = mix(strandId, own.g, on);
+                        const low = float(1).sub(own.r).mul(F.deep ?? 0.9).add(float(1).sub(at.r).mul(F.lock ?? 0.35)).mul(dGain).clamp(0, 1);
                         depth = mix(depth, low, on);
                         if (idWide) idWide = mix(idWide, idSeen, on);
 
-                        if (F.wave) { const lean = one.a.mul(2.0).sub(1.0).mul(on); flow = vec2(lean.mul(F.wave), F.rise ? lean.mul(F.rise) : float(0)); }
+                        if (F.wave) { const lean = own.a.mul(2.0).sub(1.0).mul(on); flow = vec2(lean.mul(F.wave), F.rise ? lean.mul(F.rise) : float(0)); }
                     }
                 }
 
@@ -1100,7 +1113,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         fade(strandEnds);
     }
 
-    const pvFin = CU.look.finOnly > 0 ? THREE.positionView.toVarying('v_coatPv') : null;
+    const pvFin = CU.look.finOnly > 0 || opts.overCloth ? THREE.positionView.toVarying('v_coatPv') : null;
     const cardFacing = (pvFin ? pvFin.dFdx().cross(pvFin.dFdy()).normalize() : THREE.normalFlat)
         .dot(THREE.positionViewDirection).abs().clamp(0, 1);
     fade(mix(float(1), smoothstep(CU.edgeLo, CU.edgeHi, cardFacing), CU.edgeFade));
@@ -1637,7 +1650,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
         shortCut,
         T, h, rough: (panelWidth ? CU.roughness.mul(panelWidth) : CU.roughness).mul(float(1).add(strandId.sub(0.5).mul(2.0).mul(CU.roughJitter))).max(0.05),
-        specular: CU.specular, shift: CU.shift, backlit: CU.backlit, envSpec: CU.envSpec, trt: CU.trt, ttBundle: CU.ttBundle, Nd, ndComp,
+
+        specular: opts.overCloth ? CU.specular.mul(float(1).sub(smoothstep(CU_OVER(CU).z, CU_OVER(CU).y.add(0.03), OVER_Y(CU)).oneMinus().mul(THREE.step(1e-6, CU_OVER(CU).x)).mul(man.form?.turn ? float(0.75) : smoothstep(0.70, 0.95, h).mul(0.6)))) : CU.specular,
+        shift: CU.shift, backlit: CU.backlit, envSpec: CU.envSpec, trt: CU.trt, ttBundle: CU.ttBundle, Nd, ndComp,
 
         rTint: CU.look.rTint ? CU.rTint : null,
 
@@ -1735,7 +1750,14 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     covMats.push(m);
     const shadowCovOn = (CU.look.shadowCov ?? 0) > 0 && !!CU.shadowCov;
     m.colorNode = THREE.Fn((builder) => {
+
+        if (opts.overCloth) THREE.positionView.toVar();
         const c = colourOut.toVar();
+
+        if (opts.overCloth && builder.material?.isShadowPassMaterial === true) {
+            const U = CU_OVER(CU);
+            U.x.greaterThan(0).and(THREE.smoothstep(U.z, U.y.add(OVER_FADE), OVER_Y(CU)).greaterThanEqual(thrD)).discard();
+        }
 
         if (shadowCovOn && builder.material?.isShadowPassMaterial === true && fracS) {
             fracS.mul(CU.shadowCov).lessThanEqual(thrD).discard();
@@ -1762,6 +1784,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             transparent: false, alphaTest: 0.0, alphaToCoverage: false, fog: false, toneMapped: false });
         covMats.push(dm);
         dm.colorNode = covSamples ? THREE.Fn((builder) => {
+            if (opts.overCloth) THREE.positionView.toVar();
 
             const cs = covSamples(builder);
             if (cs) {
@@ -1772,6 +1795,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
             }
             return vec4(0.0, 0.0, 0.0, 1.0);
         })() : THREE.Fn(() => {
+            if (opts.overCloth) THREE.positionView.toVar();
             alpha.lessThanEqual(float(cut)).discard();
             return vec4(0.0, 0.0, 0.0, 1.0);
         })();
@@ -1783,6 +1807,11 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
         m.depthWrite = !!pdoZ && CU.look.pdoDepth > 0;
         if (cap && pdoZ) m.depthNode = THREE.viewZToPerspectiveDepth(THREE.select(cap.on.greaterThan(0.5), pdoZ.add(float(2e-5).add(pdoZ.mul(pdoZ).mul(4.0e-7).div(THREE.cameraNear))), THREE.positionView.z), THREE.cameraNear, THREE.cameraFar);
+
+        if (m.depthNode) {
+            const eye = m.depthNode;
+            m.depthNode = THREE.Fn((builder) => (builder.camera?.isOrthographicCamera ? THREE.viewZToOrthographicDepth(THREE.positionView.z, THREE.cameraNear, THREE.cameraFar) : eye))();
+        }
         m.addEventListener('dispose', () => dm.dispose());
     } else if (pdoZ) {
         m.depthNode = THREE.viewZToPerspectiveDepth(pdoZ, THREE.cameraNear, THREE.cameraFar);
@@ -1941,23 +1970,6 @@ export const HAIR_PIGMENTS = {
     sandy: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.414, 0.21, 0.085], rootDark: 0.75, rootDarkEnd: 0.4, tipLift: 0.05 },
     golden: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.9, 0.58, 0.285], rootDark: 0.62, rootDarkEnd: 0.4, tipLift: 0.05 },
     dirtyblonde: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.283, 0.177, 0.088], rootDark: 0.7, rootDarkEnd: 0.4, tipLift: 0.03 },
-
-    aporia: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.0018, 0.0018, 0.0019], rootDark: 0.6, rootDarkEnd: 0.4, tipLift: 0.0,
-        specular: 0.6, roughness: 0.19, specVar: 0.6, trt: 0.5, envSpec: 0.1, valueJitter: 0.12, layerOcc: 0.4, layerRef: 1.5 },
-
-    aletheia_golden: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.89, 0.615, 0.30], rootDark: 0.95, rootDarkEnd: 0.4, tipLift: 0.05,
-        scatter: 0.6, msFill: 1.5, strandJitter: 0.45, aoDepth: 0.5, specular: 2.8 },
-
-    aletheia_sandy: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.46, 0.277, 0.162], rootDark: 0.85, rootDarkEnd: 0.4, tipLift: 0.05,
-        scatter: 0.55, msFill: 1.1, strandJitter: 0.5, aoDepth: 0.5, specular: 1.8 },
-
-    aletheia_dirty_blonde: { eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dyeAmount: 0.0, tint: [0.44, 0.205, 0.066], rootDark: 0.45, rootDarkEnd: 0.25, tipLift: 0.12,
-        scatter: 0.45, msFill: 0.75, strandJitter: 0.7, aoDepth: 0.5, specular: 1.8, trt: 1.4,
-        valueJitter: 0.12, hueJitter: 0.03, layerOcc: 0.4, layerRef: 1.5, depthShadow: 0.8, rTint: 0.8, specVar: 0.5,
-
-        roughness: 0.25,
-
-    },
 };
 
 const HAIR_COLOUR_KEYS = { pigment: 1.0, eumelanin: 0.0, pheomelanin: 0.0, pigmentPath: 4.0, dye: [0.5, 0.5, 0.5], dyeAmount: 0.0,
@@ -2372,6 +2384,13 @@ export function coatPosition(m, mesh, CU, opts = {}) {
             const dz = Pm.element(3).element(2).mul(back).mul(float(1).sub(Pm.element(3).element(3)));
             return vec4(clip.x, clip.y, clip.z.sub(dz), clip.w);
         })();
+    }
+
+    if (opts.overCloth && !m.vertexNode) {
+        const U = CU_OVER(CU);
+        mesh.userData.nearer = U;
+        const v = THREE.positionView, by = U.x.mul(float(1).sub(THREE.smoothstep(U.z, U.y, THREE.positionGeometry.y))), Pm = THREE.cameraProjectionMatrix;
+        m.vertexNode = Pm.mul(vec4(v.mul(float(1).sub(by.div(v.length().max(0.2)).mul(float(1).sub(Pm.element(3).element(3))))), 1));
     }
 
     m.castShadowPositionNode = offPosed ? centre.add(off).add(disp) : P;
@@ -3323,6 +3342,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         yields: 0, stuck: 0, steps: 0, cpuMs: 0, ms: { integrate: 0, links: 0, collide: 0, bones: 0, probes: 0 } };
 
     const ctl = { params: P, colliders: [], stats, groups, enabled: true, wind: null, parent };
+    groups.reduce((s, G, i) => { G.no = i; if (G.vp) { G.vp.first = s; s += G.vp.n; } return s; }, nAll);
 
     function frameAt(G, X, j, k, out) {
         const g = G.g, o = 3 * G.base;
@@ -3372,10 +3392,47 @@ export function coatSprings(spec, bones, parent, opts = {}) {
     }
 
     let poseOff = null;
+
+    let ownOff = null, overOff = null, cloth = null;
+    const both = () => { if (!overOff) return ownOff; if (!ownOff) return overOff; const o = Float64Array.from(ownOff); for (let i = 0; i < o.length; i++) o[i] += overOff[i]; return o; };
     ctl.setPoseOffset = (D) => {
-        poseOff = D && D.length === 3 * nAll ? Float64Array.from(D) : null;
+        ownOff = D && D.length === 3 * nAll ? Float64Array.from(D) : null;
+        poseOff = both();
         for (const G of groups) G.E.ready = false;
         ctl.reset();
+    };
+    ctl.setOver = (o) => {
+        if (!o && !overOff && !cloth) return;
+        const was = poseOff;
+        overOff = o?.D && o.D.length === 3 * nAll ? Float64Array.from(o.D) : null;
+        poseOff = both();
+        if (cloth) { const i = ctl.colliders.indexOf(cloth); if (i >= 0) ctl.colliders.splice(i, 1); cloth = null; }
+        if (o?.collider) { cloth = o.collider; cloth.M0 = null; ctl.colliders.unshift(cloth); }
+        for (const G of groups) { G.E.ready = false; if (G.vp) { G.vp.over = o?.probes?.[G.no] ?? null; G.vp.seen = null; } }
+        seen = null;
+        if (last === null) { ctl.reset(); return; }
+        parent.updateWorldMatrix(true, false);
+        const e = parent.matrixWorld.elements;
+        for (let i = 0; i < nAll; i++) {
+            const a = 3 * i, x = (poseOff ? poseOff[a] : 0) - (was ? was[a] : 0), y = (poseOff ? poseOff[a + 1] : 0) - (was ? was[a + 1] : 0), z = (poseOff ? poseOff[a + 2] : 0) - (was ? was[a + 2] : 0);
+            if (x === 0 && y === 0 && z === 0) continue;
+            poseFlat[a] = restFlat[a] + (poseOff ? poseOff[a] : 0); poseFlat[a + 1] = restFlat[a + 1] + (poseOff ? poseOff[a + 1] : 0); poseFlat[a + 2] = restFlat[a + 2] + (poseOff ? poseOff[a + 2] : 0);
+            const u = e[0] * x + e[4] * y + e[8] * z, v = e[1] * x + e[5] * y + e[9] * z, w = e[2] * x + e[6] * y + e[10] * z;
+            for (const L of [cur, prev, tgt0, tgt1]) { L[a] += u; L[a + 1] += v; L[a + 2] += w; }
+        }
+        for (const C of ctl.colliders) if (!C.M0) { C.object.updateWorldMatrix(true, false); C.M0 = C.object.matrixWorld.clone(); }
+
+        for (const G of groups) for (let q = 0; q < G.n; q++) { const b = G.bones[q], a = 3 * (G.base + q); if (b && !G.pinned[q]) b.position.set(b.position.x + ((poseOff ? poseOff[a] : 0) - (was ? was[a] : 0)), b.position.y + ((poseOff ? poseOff[a + 1] : 0) - (was ? was[a + 1] : 0)), b.position.z + ((poseOff ? poseOff[a + 2] : 0) - (was ? was[a + 2] : 0))); }
+    };
+
+    ctl.leadOver = (D) => { if (!overOff || !D || D.length !== 3 * nAll) return; overOff.set(D); poseOff = both(); for (let i = 0; i < 3 * nAll; i++) poseFlat[i] = restFlat[i] + poseOff[i]; for (const G of groups) G.E.ready = false; };
+
+    ctl.poseAt = (D = null) => {
+        const at = Float64Array.from(restFlat);
+        for (const o of [ownOff, D]) if (o) for (let i = 0; i < at.length; i++) at[i] += o[i];
+        let turn = null;
+        for (const G of groups) { const tw = G.D ? (G.D.twist ?? 0) : 1; if (tw > 0 || (G.D.turn ?? 1) > 0) { if (!turn) { turn = new Float64Array(4 * nAll); for (let i = 0; i < nAll; i++) turn[4 * i + 3] = 1; } turnsOf(G, at, turn); } }
+        return { at, turn };
     };
     function reset() {
         poseFlat.set(restFlat);
@@ -3412,23 +3469,34 @@ export function coatSprings(spec, bones, parent, opts = {}) {
     const gvec = [0, 0, 0];
 
     let seen = null;
+
+    const stale = () => {
+        cloth.felt = cloth.tick;
+        const nc = ctl.colliders.length, c = ctl.colliders.indexOf(cloth);
+        if (seen) for (let i = 0; i < nAll; i++) if (cloth.moved(i)) seen[4 * (i * nc + c) + 3] = -1e9;
+        for (const G of groups) { const V = G.vp; if (V?.seen) for (let v = 0; v < V.n; v++) if (cloth.moved(V.first + v)) V.seen[4 * (v * nc + c) + 3] = -1e9; }
+    };
     function collide(i, G, q, more, Ms) {
 
         const nc = ctl.colliders.length;
         if (!seen || seen.length !== 4 * nAll * nc) seen = new Float64Array(4 * nAll * nc).fill(-1e9);
+        if (cloth && cloth.tick !== cloth.felt) stale();
+        let under = null;
         for (let c = 0; c < nc; c++) {
             const C = ctl.colliders[c], m = Ms[c], s = 4 * (i * nc + c);
-            const clearLocal = (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
+            if (C === under) continue;
+            const clearLocal = C.cl ? Math.min(C.most, C.cl[i] + more) : (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
             v3.set(cur[3 * i], cur[3 * i + 1], cur[3 * i + 2]).applyMatrix4(m.inv);
             const mx = v3.x - seen[s], my = v3.y - seen[s + 1], mz = v3.z - seen[s + 2];
             const room = seen[s + 3] - clearLocal - 1e-4;
             if (room > 0 && mx * mx + my * my + mz * mz < room * room) continue;
 
-            const d0 = C.grid.sample(v3.x, v3.y, v3.z, null);
+            const d0 = C.read ? C.read(i, v3.x, v3.y, v3.z, gvec) : C.grid.sample(v3.x, v3.y, v3.z, null);
+            if (C.read && d0 < C.most) under = C.over;
 
             seen[s] = v3.x; seen[s + 1] = v3.y; seen[s + 2] = v3.z; seen[s + 3] = d0 < 1e2 ? d0 : clearLocal;
             if (d0 >= clearLocal) continue;
-            const d = C.grid.sample(v3.x, v3.y, v3.z, gvec);
+            const d = C.read ? d0 : C.grid.sample(v3.x, v3.y, v3.z, gvec);
             const gl = Math.sqrt(gvec[0] * gvec[0] + gvec[1] * gvec[1] + gvec[2] * gvec[2]) || 1;
             const push = clearLocal - d;
             v3.x += gvec[0] / gl * push; v3.y += gvec[1] / gl * push; v3.z += gvec[2] / gl * push;
@@ -3444,12 +3512,12 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         let t = 1;
         for (let c = 0; c < Ms.length; c++) {
             const C = ctl.colliders[c], m = Ms[c];
-            const cl = (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
+            const cl = C.cl ? Math.min(C.most, C.cl[G.base + q] + more) : (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
             yv.set(nx, ny, nz).applyMatrix4(m.inv);
-            const dNew = C.grid.sample(yv.x, yv.y, yv.z, null);
+            const dNew = C.read ? C.read(G.base + q, yv.x, yv.y, yv.z, null) : C.grid.sample(yv.x, yv.y, yv.z, null);
             if (dNew >= cl) continue;
             yv.set(ox, oy, oz).applyMatrix4(m.inv);
-            const dNow = C.grid.sample(yv.x, yv.y, yv.z, null);
+            const dNow = C.read ? C.read(G.base + q, yv.x, yv.y, yv.z, null) : C.grid.sample(yv.x, yv.y, yv.z, null);
             const floor = Math.min(cl, dNow);
             if (dNew >= floor) continue;
             t = Math.min(t, dNow > floor ? (dNow - floor) / (dNow - dNew) : 0);
@@ -3638,17 +3706,19 @@ export function coatSprings(spec, bones, parent, opts = {}) {
             const V = G.vp;
             if (!V) continue;
             const b = G.base, stick = !!(G.D && G.D.stick);
+            const O = V.over, Vp = O ? O.p : V.p, Vr = O ? O.r : V.r, level = !!G.D && !((G.D.twist ?? 0) > 0) && !((G.D.turn ?? 1) > 0);
 
             if (!V.seen || V.seen.length !== 4 * V.n * nc) V.seen = new Float64Array(4 * V.n * nc).fill(-1e9);
             const seenP = V.seen;
             for (let v = 0; v < V.n; v++) {
                 const wh = V.wh[v];
-                let x = wh * V.p[3 * v], y = wh * V.p[3 * v + 1], z = wh * V.p[3 * v + 2];
+                let x = wh * Vp[3 * v], y = wh * Vp[3 * v + 1], z = wh * Vp[3 * v + 2];
                 for (let s = 0; s < 4; s++) {
                     const q = V.q[4 * v + s];
                     if (q < 0) break;
                     const i = b + q, w = V.w[4 * v + s], o = 12 * v + 3 * s;
-                    const rx = V.r[o], ry = V.r[o + 1], rz = V.r[o + 2];
+                    const rx = Vr[o], ry = Vr[o + 1], rz = Vr[o + 2];
+                    if (level) { x += w * (loc[3 * i] + rx); y += w * (loc[3 * i + 1] + ry); z += w * (loc[3 * i + 2] + rz); continue; }
                     const qx = quat[4 * i], qy = quat[4 * i + 1], qz = quat[4 * i + 2], qw = quat[4 * i + 3];
 
                     const tx = 2 * (qy * rz - qz * ry), ty = 2 * (qz * rx - qx * rz), tz = 2 * (qx * ry - qy * rx);
@@ -3656,20 +3726,23 @@ export function coatSprings(spec, bones, parent, opts = {}) {
                     y += w * (loc[3 * i + 1] + ry + qw * ty + (qz * tx - qx * tz));
                     z += w * (loc[3 * i + 2] + rz + qw * tz + (qx * ty - qy * tx));
                 }
+                let under = null;
                 for (let c = 0; c < nc; c++) {
                     const C = ctl.colliders[c], e = C._pm.elements, ei = C._pmi.elements;
-                    const clr = (C.set && V.clrSets && V.clrSets[C.set] ? V.clrSets[C.set][v] : V.clr[v]) * C._psc;
+                    if (C === under) continue;
+                    const clr = (C.pcl ? C.pcl[G.no][v] : C.set && V.clrSets && V.clrSets[C.set] ? V.clrSets[C.set][v] : V.clr[v]) * C._psc;
                     const cx = e[0] * x + e[4] * y + e[8] * z + e[12], cy = e[1] * x + e[5] * y + e[9] * z + e[13],
                         cz = e[2] * x + e[6] * y + e[10] * z + e[14];
                     const sn = 4 * (v * nc + c), room = seenP[sn + 3] - clr - 1e-4;
                     const sx = cx - seenP[sn], sy = cy - seenP[sn + 1], sz = cz - seenP[sn + 2];
                     if (room > 0 && sx * sx + sy * sy + sz * sz < room * room) continue;
-                    const d = C.grid.sample(cx, cy, cz, null);
+                    const d = C.read ? C.read(V.first + v, cx, cy, cz, gvec) : C.grid.sample(cx, cy, cz, null);
+                    if (C.read && d < C.most) under = C.over;
                     stats.probeReads++;
 
                     seenP[sn] = cx; seenP[sn + 1] = cy; seenP[sn + 2] = cz; seenP[sn + 3] = d < 1e2 ? d : clr;
                     if (d >= clr) continue;
-                    C.grid.sample(cx, cy, cz, gvec);
+                    if (!C.read) C.grid.sample(cx, cy, cz, gvec);
                     const gl = Math.sqrt(gvec[0] * gvec[0] + gvec[1] * gvec[1] + gvec[2] * gvec[2]) || 1, push = (clr - d) / gl;
                     const vx = gvec[0] * push, vy = gvec[1] * push, vz = gvec[2] * push;
                     seenP[sn] = cx + vx; seenP[sn + 1] = cy + vy; seenP[sn + 2] = cz + vz; seenP[sn + 3] = clr;
@@ -3706,6 +3779,22 @@ export function coatSprings(spec, bones, parent, opts = {}) {
             }
         }
     }
+
+    function turnsOf(G, X, out) {
+        const tw = G.D ? (G.D.twist ?? 0) : 1, swing = G.D ? (G.D.turn ?? 1) > 0 : true;
+        for (let j = 0; j < G.g.cols; j++) for (let k = 1; k < G.g.rows; k++) {
+            const q = G.idx(j, k), i = G.base + q;
+            if (tw >= 1) frameAt(G, X, j, k, qa).multiply(G.restQ[q]);
+            else if (!swing) qa.identity();
+            else {
+                vFrom.set(G.restDown[3 * q], G.restDown[3 * q + 1], G.restDown[3 * q + 2]);
+                lockDir(G, X, j, k, vTo);
+                qa.setFromUnitVectors(vFrom, vTo);
+                if (tw > 0) { frameAt(G, X, j, k, qb).multiply(G.restQ[q]); qa.slerp(qb, tw); }
+            }
+            out[4 * i] = qa.x; out[4 * i + 1] = qa.y; out[4 * i + 2] = qa.z; out[4 * i + 3] = qa.w;
+        }
+    }
     function writeBones() {
 
         const m = Mi.copy(parent.matrixWorld).invert().elements;
@@ -3716,21 +3805,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
             loc[3 * i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
         }
 
-        for (const G of groups) {
-            const tw = G.D ? (G.D.twist ?? 0) : 1, swing = G.D ? (G.D.turn ?? 1) > 0 : true;
-            for (let j = 0; j < G.g.cols; j++) for (let k = 1; k < G.g.rows; k++) {
-                const q = G.idx(j, k), i = G.base + q;
-                if (tw >= 1) frameAt(G, loc, j, k, qa).multiply(G.restQ[q]);
-                else if (!swing) qa.identity();
-                else {
-                    vFrom.set(G.restDown[3 * q], G.restDown[3 * q + 1], G.restDown[3 * q + 2]);
-                    lockDir(G, loc, j, k, vTo);
-                    qa.setFromUnitVectors(vFrom, vTo);
-                    if (tw > 0) { frameAt(G, loc, j, k, qb).multiply(G.restQ[q]); qa.slerp(qb, tw); }
-                }
-                quat[4 * i] = qa.x; quat[4 * i + 1] = qa.y; quat[4 * i + 2] = qa.z; quat[4 * i + 3] = qa.w;
-            }
-        }
+        for (const G of groups) turnsOf(G, loc, quat);
         if (anyProbes && ctl.colliders.length && !ctl.noProbes) {
             const c0 = performance.now();
 

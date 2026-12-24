@@ -16,7 +16,11 @@ deno run --allow-read eidoverse/bestiary/human_creator/check_assets.js
 python eido.py render eidoverse/bestiary/human_creator/people.json --at 1.0
 ```
 
-[people.js](people.js) is a group portrait of four strangers; change `SEEDS` for others.
+[people.js](people.js) is a group portrait of four strangers; change `SEEDS` for others. [clothes.js](clothes.js) shows two people
+dressed from head to foot.
+
+![Four strangers in T-shirts, a group portrait](group.png)
+
 [portrait.json](portrait.json) is the smile study of the previous version and still runs.
 
 ## Make a person
@@ -212,6 +216,43 @@ for single strands. On the living person: `h.palette({ hair: { colour: 'red', ti
   `{ colour, amount }`; the shadow with `shimmer`, the line with `wing` and `lower`. Mascara is
   `lashes: { colour: 'mascara' }`. Nobody wears any by default.
 
+## Clothes
+
+Every garment is cut from a flat pattern, sewn, and hung on the creator's own woman or man by a cloth simulation. What ships is
+a light skinned mesh with the folds, seams and hems in one picture, and the yarn or weave as a small tile over it.
+
+```js
+const h = await createHumanCandidate({ sex: 'F', outfit: ['socks', 'sneakers', 'jeans', 'tee'] });     // from the skin outwards
+await h.dress({ wear: ['jeans', 'tee'], dye: { tee: 0x2a3f5c } });     // the living person changes; null takes everything off
+h.dye({ tee: 0x7c2f3a });                                              // another colour, at once
+h.wears();                                                             // { wear: [...], dye: { ... } }
+```
+
+| Garment | Triangles near, further, far (her) | (him) | Fabric, drawn thread by thread |
+|---|---|---|---|
+| `tee` | 7,488, 3,138, 1,386 | 8,640, 3,102, 1,380 | jersey, 84 wales in 60 mm |
+| `jeans` | 10,452, 3,682, 1,416 | 10,644, 3,656, 1,424 | denim, a 3/1 twill, 25 warp yarns a centimetre |
+| `sneakers` | 8,444, 2,200, 888 | the same | cotton canvas, with laces, eyelets and rubber |
+| `socks` | 1,536, 448, 164 | the same | ribbed jersey |
+
+[clothes.json](clothes.json) shows two people from head to foot; the render below is this scene from this folder:
+
+```sh
+python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
+```
+
+![A woman and a man in T-shirt, jeans and sneakers](clothes.png)
+
+- A garment follows the body: another height, weight or build takes it along, and it moves with every pose. Skin that lies under
+  it in every pose is not drawn. Known limit: beside the outline of a wide sleeve a strip of skin a few millimetres wide can still
+  show.
+- Things worn together lie in layers and give way to one another. In a scene that is running, `h.dress(outfit, { slices: true })`
+  does its work between two pictures. Known limit: standing and walking a shirt covers the waistband; with the legs far apart or
+  deep in a squat parts of the jeans can still show through its hem.
+- Hanging hair lies on the cloth, over the shoulder or down the back, and springs on it. Known limit: with both arms high up, thick braids and locs still
+  touch the sleeve.
+- More garments are in the making: a hoodie, long sleeves, boots, and an outfit of their own.
+
 ## Contents and limits
 
 - The base files and the two skin packs are stored in binary parts under
@@ -227,8 +268,9 @@ for single strands. On the living person: `h.palette({ hair: { colour: 'red', ti
   fits a 1080 picture, 8,200 below 367 pixels, 2,758 below 151 (the woman; the man is within 400). Whole edge loops
   were taken out of the quads, no vertex moves, and the inside of the mouth is drawn only behind parted lips.
   `h.setDetail('auto' | 0 | 1 | 2 | 3)` sets it by hand, `detail: false` leaves the levels out.
-- Bodies are plain skin: put your own clothing on them, or an opaque material as the example scene does.
-  `h.underCloth()` smooths chest and navel where cloth lies over them, `h.underCloth(false)` takes that back.
+- Without an outfit bodies are plain skin: put your own clothing on them, or an opaque material as the example scene does.
+  `h.underCloth()` smooths chest and navel where cloth lies over them; `h.underCloth('suit')` also spans the chest the way
+  stretch cloth does, for an opaque suit over the whole body. `h.underCloth(false)` takes either back.
   The outfits and robot hands of the older humans do not fit this version.
 - In harsh back light the ends of light hair can look dry. Without temporal antialiasing fine hair ends keep a little grain; ordinary 4x antialiasing is enough for the rest.
 

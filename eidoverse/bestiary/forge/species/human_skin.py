@@ -4,7 +4,7 @@ same channels per texel then: species/human_skin_lut.py holds the optics and the
 
 THE PIGMENT MODEL. An identity carries its BASE pigments as uniforms: f_mel0, f_blood0, the inner arm's fractions
 (m01_skin_fit: NIST's 100 forearms, f_mel 0.075-0.287 p1-p99 (model units: Jacques's 550 nm melanosome absorption,
-slope 2.0), f_blood 0.0005-0.0096, median 0.0018), so the tone space is continuous and reaches past human (Hege's red,
+slope 2.0), f_blood 0.0005-0.0096, median 0.0018), so the tone space is continuous and reaches past human (a red alien,
 a green alien: the shader's tint uniforms, not the maps). The maps hold only each ZONE's multipliers of those, log2-
 encoded (pack R: log2(mel factor) / 12 + 0.5, G: the blood's likewise: 0.5 is x1, 0 is x1/64, 1 is x64; 8-bit
 steps of 3.3 %; the lips need x21 blood, the mucosa x14), so twelve crowd identities share one set of maps (HUMAN_PLAN

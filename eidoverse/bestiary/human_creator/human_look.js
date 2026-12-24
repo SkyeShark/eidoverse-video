@@ -39,10 +39,17 @@ export const LIPSTICKS = {
 
 const _M3 = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]];
 const _WHITE = [0.95047, 1.0, 1.08883];
-function labOf(c) {
+export function labOf(c) {
     const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
     const [fx, fy, fz] = _M3.map((r, i) => f((r[0] * c[0] + r[1] * c[1] + r[2] * c[2]) / _WHITE[i]));
     return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+const _M3i = [[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560], [0.0556434, -0.2040259, 1.0572252]];
+
+export function linOfLab([L, a, b]) {
+    const fy = (L + 16) / 116, g = (t) => (t * t * t > 216 / 24389 ? t * t * t : (116 * t - 16) / (24389 / 27));
+    const xyz = [g(fy + a / 500) * _WHITE[0], g(fy) * _WHITE[1], g(fy - b / 200) * _WHITE[2]];
+    return _M3i.map((r) => r[0] * xyz[0] + r[1] * xyz[1] + r[2] * xyz[2]);
 }
 const linOfHex = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -65,6 +72,21 @@ export function albedoAt(lutBytes, K, melanin, blood) {
         + (at(x0, y1, c) * (1 - ax) + at(x1, y1, c) * ax) * ay);
 }
 export const yellowTint = (y) => YELLOW_K.map((k) => Math.exp(-k * y));
+
+export function hairOnSkin(part, hair, skinL, light = 1) {
+    if (!(skinL >= 0)) return part;
+    const Y = (L) => (L > 8 ? ((L + 16) / 116) ** 3 : L * 27 / 24389), l_ = (y) => (y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : y * 24389 / 27);
+    const [L, a, b] = part, C = Math.hypot(a, b), hC = Math.hypot(hair[1], hair[2]);
+    const has = sstep(5, 10, hC), grey = (1 - has) * sstep(45, 62, hair[0]);
+    const l = L - Math.max(0, L - l_(Y(skinL) / light)) * (1 - grey), c0 = C * (l + 16) / (L + 16), own = hC / (hair[0] + 16) * (l + 16);
+    const more = Math.max(0, own - c0) * (1 - sstep(34, 48, skinL)) * has, k = C > 1e-6 ? (c0 + more) / C : 0;
+    return l === L && !(more > 0) ? part : [l, a * k, b * k];
+}
+
+export function skinLightness(lutBytes, K, U) {
+    const a = albedoAt(lutBytes, K, U.melanin.value, U.blood.value), t = U.tint?.value;
+    return labOf(t ? [a[0] * t.r, a[1] * t.g, a[2] * t.b] : a)[0];
+}
 
 export function hexToSkin(hex, lutBytes, K) {
     const tl = linOfHex(hex), want = labOf(tl);
