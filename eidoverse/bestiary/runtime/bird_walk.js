@@ -41,8 +41,8 @@ const LEAST = { acc: 4, brake: 9, jerk: 90, bob: 0.25, hold: 0.5, first: 2.6, qu
 function pathOf(N) {
     const cmd = [{ t: 0, v: 0, w: 0, to: null }], P = [];                                     // P: one row a step { x, z, th, v, a, w, stop }
     const hook = { move: null };                                                               // (set down somewhere else: he has flown)
-    const next = (i) => {
-        const p = P[i - 1], t = i * DT; let c = cmd[0]; for (const q of cmd) if (q.t <= t) c = q;
+    const next = (i, p = P[i - 1]) => {
+        const t = i * DT; let c = cmd[0]; for (const q of cmd) if (q.t <= t) c = q;
         const m = hook.move?.(t - DT, t); if (m) return { x: m.x, z: m.z, th: m.th, v: 0, a: 0, w: 0, vt: 0, there: false, c, moved: true };
         let vt = c.v, wt = c.w;
         if (c.to) {                                                                            // to a place: he turns toward it as he goes, and slows down before it
@@ -55,12 +55,14 @@ function pathOf(N) {
         const w = p.w + clamp(wt - p.w, -16 * DT, 16 * DT), th = p.th + w * DT;
         return { x: p.x + Math.sin(th) * v * 1000 * DT, z: p.z + Math.cos(th) * v * 1000 * DT, th, v: vt === 0 && v < 0.004 ? 0 : v, a: vt === 0 && v < 0.004 ? 0 : a, w: Math.abs(wt) < 1e-6 && Math.abs(w) < 0.02 ? 0 : w, vt, there: !!(c.to && (p.there && p.c === c || Math.hypot(c.to[0] - p.x, c.to[1] - p.z) < 18)), c };
     };
+    // a row that was let go (makeWalk, letGo) and is asked for again, as the place she flew up from a while ago: reckoned from the nearest kept one, and then it stays
+    const row = (i) => { if (P[i]) return P[i]; let m = i, p; while (!P[m]) m--; p = P[m]; while (m < i) p = next(++m, p); return P[i] = p; };
     const upTo = (t) => { if (!P.length) P.push({ x: 0, z: 0, th: 0, v: 0, a: 0, w: 0, vt: 0, there: false, c: cmd[0] }); const n = Math.ceil(t / DT) + 2; while (P.length <= n) P.push(next(P.length)); };
     return {
-        P, cmd, upTo, hook,
+        P, cmd, upTo, hook, row,
         cut(t) { P.length = Math.max(Math.min(P.length, 1), Math.min(P.length, Math.floor(t / DT) + 1)); },
         say(t, c) { while (cmd.length > 1 && cmd[cmd.length - 1].t > t) cmd.pop(); cmd.push({ to: null, ...c, t }); },
-        at(t) { upTo(t); const u = Math.max(0, t / DT), i = Math.floor(u), f = u - i, a = P[i], b = P[i + 1].moved ? P[i] : P[i + 1]; return { x: mix(a.x, b.x, f), z: mix(a.z, b.z, f), th: mix(a.th, b.th, f), v: mix(a.v, b.v, f), a: mix(a.a, b.a, f), w: mix(a.w, b.w, f), vt: a.vt }; },
+        at(t) { upTo(t); const u = Math.max(0, t / DT), i = Math.floor(u), f = u - i, a = row(i), c = row(i + 1), b = c.moved ? a : c; return { x: mix(a.x, b.x, f), z: mix(a.z, b.z, f), th: mix(a.th, b.th, f), v: mix(a.v, b.v, f), a: mix(a.a, b.a, f), w: mix(a.w, b.w, f), vt: a.vt }; },
     };
 }
 
@@ -79,7 +81,7 @@ export function makeWalk(table, opts = {}) {
     function rate(v) { return Math.max(N.least ?? 1.1, v * 1000 / stride(v)); }
     const R = [];                                                                             // one row a step: { c, f, feet: [{ x, z, th, on, s, from, to, du }], head .., tail .., crest .. }
     const hipAt = (b, v) => along(N.v, N.hip, v);
-    const air = N.air ? makeAir(N, { body, seed }) : null, leaves = (t) => path.P[Math.max(0, Math.min(path.P.length - 1, Math.round(t / DT)))];
+    const air = N.air ? makeAir(N, { body, seed }) : null, leaves = (t) => path.row(Math.max(0, Math.min(path.P.length - 1, Math.round(t / DT))));
     if (air) path.hook.move = (a, b) => air.move(a, b, leaves);
     function first(b = path.at(0)) {
         const h = headGoal(b, 0, 0);
@@ -173,8 +175,13 @@ export function makeWalk(table, opts = {}) {
         }
         return null;
     }
-    const cut = (t) => { path.cut(t); if (air) for (const a of air.acts) if (a.t >= t) a.made = null; if (R.length) R.length = Math.max(1, Math.min(R.length, Math.floor(t / DT) + 1)); };
-    const upTo = (t) => { path.upTo(t + 1.5); if (!R.length) R.push(first()); const n = Math.ceil(t / DT) + 2; while (R.length <= n) R.push(step(R.length)); };
+    // THE LISTS LET GO: a step needs only the one before it. Ten seconds stay, and one entry every ten seconds for whoever goes back in time (from there it is reckoned forward again, to the same bird); without this
+    // a walking bird kept a third of a megabyte more every second
+    const KEEP = 10, MARK = Math.round(10 / DT), P_ = path.P; let gone = 0;
+    const letGo = (t) => { const to = Math.min(Math.floor((t - KEEP) / DT), R.length - 2); for (; gone < to; gone++) if (gone % MARK) { delete P_[gone]; delete R[gone]; } };
+    const goBack = (t) => { const i = Math.max(0, Math.floor(t / DT)); if (i >= gone) return; const m = Math.floor(i / MARK) * MARK; P_.length = Math.min(P_.length, m + 1); R.length = Math.min(R.length, m + 1); gone = m; };
+    const cut = (t) => { goBack(t); path.cut(t); if (air) for (const a of air.acts) if (a.t >= t) a.made = null; if (R.length) R.length = Math.max(1, Math.min(R.length, Math.floor(t / DT) + 1)); };
+    const upTo = (t) => { goBack(t); path.upTo(t + 1.5); if (!R.length) R.push(first()); const n = Math.ceil(t / DT) + 2; while (R.length <= n) R.push(step(R.length)); letGo(t); };
 
     // ============================================================================================================================ 7 THE STATE AT A TIME (what bird_body.js poses)
     function at(t) {
@@ -216,7 +223,7 @@ export function makeWalk(table, opts = {}) {
         // ---- the legs
         const legs = {}, r0 = pitch - N.rest.pitch;
         LEGS.forEach(([s, sd], j) => {
-            const a = A.feet[j], q = B.feet[j], on = a.on && q.on, L = {};
+            const a = A.feet[j], q = B.feet[j], on = a.on && q.on, L = N.floor != null ? { floor: N.floor } : {};      // (table floor: 0: no toe of his goes under the ground he walks on)
             const vv = Math.max(v, 0.25), hp_ = put({ ...b, th: yaw * RAD }, side + sd * hipRest[0], 0);
             if (a.on) {
                 const S_ = on && q.s >= a.s ? mix(a.s, q.s, f) : a.s, k = go * sm(A.f / 0.5), peel = sm((S_ - N.peelFrom) / (1 - N.peelFrom)) * along(N.v, N.peel, v) * k * (A.f > 0 ? 1 : 0), Lt = N.toe, up_ = Lt * Math.sin(peel * RAD), fw = Lt * (1 - Math.cos(peel * RAD)), strike = N.strike * (1 - sm(S_ / 0.16)) * k * (A.f > 0 ? 1 : 0);

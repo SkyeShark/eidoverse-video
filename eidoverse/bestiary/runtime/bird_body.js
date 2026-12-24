@@ -114,21 +114,38 @@ export function makeBody(rest) {
             for (let i = 0; i < 24; i++) { d = len(sub(F, K)); if (d <= reach && d >= least) break; const a = d > reach ? 1 : -1, e1 = len(sub(F, knee(fem + 1))), e2 = len(sub(F, knee(fem - 1))); fem += (a > 0 ? (e1 < e2 ? 1 : -1) : (e1 > e2 ? 1 : -1)) * clamp(Math.abs(d - (a > 0 ? reach : least)) / Math.max(1e-6, Math.abs(e1 - e2)) * 2, 0.4, 9); fem = clamp(fem, -75, 75); K = knee(fem); }
             d = clamp(len(sub(F, K)), least, L.lt + L.ls);
             // the heel: behind the line from knee to foot, in the leg's own plane
-            const dir = unit(sub(F, K)), back = unit(add(scale(fwd, -1), dir, dot(fwd, dir))), ca = clamp((L.lt * L.lt + d * d - L.ls * L.ls) / (2 * L.lt * d), -1, 1), sa = Math.sqrt(1 - ca * ca), A_ = add(add(K, dir, L.lt * ca), back, L.lt * sa), Ff = add(A_, unit(sub(F, A_)), L.ls);
+            // (tuck 0 .. 1: a leg in the air. By the heading alone the heel would fall over to the side and below as soon as the foot stands higher than the knee; the leg keeps its plane: what was behind while he stood is above when it is laid back)
+            const dir = unit(sub(F, K)), b0 = unit(add(scale(fwd, -1), dir, dot(fwd, dir))), back = l.tuck ? unit(add(scale(b0, 1 - l.tuck), unit(cross(sideB, dir)), l.tuck)) : b0, ca = clamp((L.lt * L.lt + d * d - L.ls * L.ls) / (2 * L.lt * d), -1, 1), sa = Math.sqrt(1 - ca * ca), A_ = add(add(K, dir, L.lt * ca), back, L.lt * sa), Ff = add(A_, unit(sub(F, A_)), L.ls);
             const nl = unit(cross(back, dir)), sideL = dot(nl, sideB) < 0 ? scale(nl, -1) : nl;
             const mf = mul(frame(sub(K, H_), sideB, H_), inv(L.F0.f)), mt = mul(frame(sub(A_, K), sideL, K), inv(L.F0.t)), ms = mul(frame(sub(Ff, A_), sideL, A_), inv(L.F0.s));
             by(`femur_${s}`, mf); by(`tibiotarsus_${s}`, mt); by(`thigh_${s}`, mt); by(`tarsometatarsus_${s}`, ms);
             // the toes: flat on the ground (their own heading), or hanging from the shank, half shut
             const curl = l.curl || 0, flat = mul(shift(Ff), mul(l.ground ? mul(l.ground, about(up, yawF)) : about(up, yawF), shift(scale(L.F, -1))));                                                 // flat as at rest, turned to the foot's heading
             const hang = ms, pk = l.palm ?? sm(curl * 1.6);
-            const M0 = blend(flat, hang, pk); { const f = way(M0, L.F); M0[9] = Ff[0] - f[0]; M0[10] = Ff[1] - f[1]; M0[11] = Ff[2] - f[2]; }                              // (the ankle's end stays where it is)
+            const M0 = l.point ? mul(blend(flat, hang, pk), about(lat, l.point, L.F)) : blend(flat, hang, pk); { const f = way(M0, L.F); M0[9] = Ff[0] - f[0]; M0[10] = Ff[1] - f[1]; M0[11] = Ff[2] - f[2]; }                              // (the ankle's end stays where it is)
             by(`palm_${s}`, M0);
+            const m3 = L.toes.find((t) => t.t === 'd3'), mid = l.shut && m3 ? Math.atan2(m3.d[0], m3.d[2]) : 0;
             for (const t of L.toes) {
-                const ax = unit(cross(up, t.d)), p0 = P0(t.j[0]);
-                const down = (t.front ? (l.toes || 0) : (l.toes || 0) * -(l.rear ?? 0.35)) + curl * (t.front ? (l.fist ?? 34) : (l.fistRear ?? 30));
-                let M = mul(M0, about(ax, down, p0));
+                const p0 = P0(t.j[0]), a0 = t.front && l.shut ? Math.atan2(t.d[0], t.d[2]) - mid : 0, turn = a0 ? about(up, -a0 * l.shut / RAD, p0) : null, ax = unit(cross(up, turn ? way(turn, t.d) : t.d));      // (point: the whole foot turned back in line with the shank, degrees; shut 0 .. 1: the front toes laid beside the middle one; fold: the outer ones lower than the middle one by so many degrees: the web between them falls into a fold)
+                const down = (t.front ? (l.toes || 0) - (l.fold && t.t !== 'd3' ? l.fold : 0) : (l.toes || 0) * -(l.rear ?? 0.35)) + curl * (t.front ? (l.fist ?? 34) : (l.fistRear ?? 30));
+                const ax1 = unit(cross(up, t.d));
+                // (floor: the ground's height under this foot, mm: no toe goes below it; one that would is bent up at its root by just that much)
+                let raise = 0;
+                if (l.floor != null) for (let go = 0; go < 2; go++) {
+                    let m = mul(M0, about(ax, down - raise, p0)), low = 0, arm = 1; if (turn) m = mul(m, turn);
+                    const root = at(m, p0);
+                    for (let i = 1; i <= t.j.length; i++) {
+                        const pi = i < t.j.length ? P0(t.j[i]) : add(P0(t.j[i - 1]), sub(P0(t.j[i - 1]), P0(t.j[Math.max(0, i - 2)])), 0.8);      // (the joints, and the claw's end)
+                        if (i > 1) m = mul(m, about(ax1, curl * (t.front ? 36 : 34) + (l.bend || 0) * (t.front ? 1 : 0.6), P0(t.j[i - 1])));
+                        const w = at(m, pi), d = l.floor * mm + 0.55 * pi[1] - w[1], a_ = Math.hypot(w[0] - root[0], w[2] - root[2], w[1] - root[1]);
+                        if (d > 0 && d / a_ > low / arm) { low = d; arm = a_; }
+                    }
+                    if (low <= 0) break;
+                    raise += Math.asin(Math.min(0.95, low / arm)) / RAD * 1.04;
+                }
+                let M = mul(M0, about(ax, down - raise, p0)); if (turn) M = mul(M, turn);
                 by(t.j[0], M);
-                for (let i = 1; i < t.j.length; i++) { M = mul(M, about(ax, curl * (t.front ? 36 : 34) + (l.bend || 0) * (t.front ? 1 : 0.6) - (t.front ? (l.toes || 0) * (l.lay ?? 0.0) : 0), P0(t.j[i]))); by(t.j[i], M); }
+                for (let i = 1; i < t.j.length; i++) { M = mul(M, about(ax1, curl * (t.front ? 36 : 34) + (l.bend || 0) * (t.front ? 1 : 0.6) - (t.front ? (l.toes || 0) * (l.lay ?? 0.0) : 0), P0(t.j[i]))); by(t.j[i], M); }
             }
         }
         // ---- wings and tail by their law, on the trunk

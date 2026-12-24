@@ -16,6 +16,9 @@
 //
 // The body: the abdomen hangs back and follows late, the hind legs hang plumb, the middle and the fore ones are folded against breast and chin; feelers forward. Nothing is posed by hand in between: every
 // number is a smooth function of the time and of the path.
+import { sheetWings } from './insect_sheet.js';          // wings that carry a net of joints: one bent sheet
+import { sheetBlur } from './insect_blur.js';            //         and what is seen of it at life's speed
+import { attachWay } from './insect_way.js';             //         her way through the air as a programme: hover, dart, round a flower, land, sit, walk, comb, leave
 const THREE = globalThis.THREE;
 const V3 = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4;
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
@@ -97,7 +100,9 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
         return q0.clone().premultiply(bodyInv).multiply(bodyW);
     };
     const wingJ = R.wings[0];
-    const poseWings = (ph, k, open) => {
+    const SH = R.sheet && bones.get(`${R.sheet.back_joints?.[0]}_L`) ? sheetWings({ R, bones, rest, restW, bodyW }) : null;      //
+    const poseWings = (ph, k, open, o) => {
+        if (SH) return SH.pose(ph, k, open, o);
         // open 0: folded as the glb has them; 1: beating. k: how wide the beat is
         for (const side of ['L', 'R']) {
             const M = side === 'L' ? (v) => v : mirror;
@@ -146,22 +151,32 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
         if (a && z && a.distanceTo(z) > 1e-6) dirOf.set(n, z.sub(a).normalize());
     }
     let dash = 0;                                                                // how fast she goes, 0 .. 1: legs stream after record.trail
+    let still = 0, stretch = 0;                                                  // 0 .. 1: legs still hanging after the start (record.loosely), stretched for the flower (record.reach)
+    const own = (k, side, i) => { const v = Math.sin(((k === 'f' ? 1 : k === 'm' ? 2 : 3) * 7.3 + (side === 'L' ? 0 : 3.1) + i * 1.9 + (R.one ?? 0) * 5.7)) * 43758.5; return 2 * (v - Math.floor(v)) - 1; };      // (no two legs, and no two bees, hold quite the same way)
     const poseLegs = (air, sway, swing, tilt = 0) => {                          // tilt: how far her body is tipped up: the hind pair hangs plumb all the same
         if (air <= 0) return;
+        const share = typeof air === 'function' ? air : () => air;
         for (const k of ['f', 'm', 'h']) for (const side of ['L', 'R']) {
+            const loose_ = share(k);
+            if (loose_ <= 0) continue;
+            if (SH) for (const j of ['coxa', 'trochanter']) { const b = bones.get(`${j}_${k}_${side}`); b?.quaternion.slerp(rest.get(b.name).q, loose_); }      // (the hip too comes from where the walk had turned it: left there, the whole leg jumped when the foot let go)
             const M = side === 'L' ? (v) => v : mirror;
             let parentTurn = new Q();                                               // how far the joint above has turned, in the body's directions
             for (const j of ['femur', 'tibia', 'tarsus_1', 'tarsus_2', 'tarsus_3', 'tarsus_4', 'tarsus_5', 'claw']) {
                 const n = `${j}_${k}_${side}`, b = bones.get(n), d0 = dirOf.get(n) || dirOf.get(b?.parent?.name);
                 if (!b || !d0 || !HANG[k][j]) continue;
                 const far = ({ femur: 0.25, tibia: 0.6, tarsus_1: 0.85 }[j] ?? 1.0) * LOOSE[k];
-                const to = M(R.trail?.[k]?.[j] ? v3(HANG[k][j]).lerp(v3(R.trail[k][j]), dash) : v3(HANG[k][j])).add(t1.copy(swing).multiplyScalar(far)).normalize();
+                const dir = R.trail?.[k]?.[j] ? v3(HANG[k][j]).lerp(v3(R.trail[k][j]), dash) : v3(HANG[k][j]);
+                if (still > 0 && R.loosely?.[k]?.[j]) dir.lerp(v3(R.loosely[k][j]), still);
+                if (stretch > 0 && R.reach?.[k]?.[j]) dir.lerp(v3(R.reach[k][j]), stretch);
+                if (SH) dir.x += 0.09 * own(k, side, 0), dir.y += 0.07 * own(k, side, 1), dir.z += 0.09 * own(k, side, 2);
+                const to = M(dir).add(t1.copy(swing).multiplyScalar(far * (1 - 0.7 * stretch))).normalize();
                 to.applyAxisAngle(t0.set(1, 0, 0), sway(k, side) * far + (k === 'h' ? tilt * (j === 'femur' ? 0.3 : 1.25) : 0));
                 const turn = new Q().setFromUnitVectors(d0, to);                      // the whole turn of this joint in the body's directions
                 const pw = restW.get(b.parent.name), rj = rest.get(n);
                 // local = (parentTurn x parent's rest)^-1 x turn x own rest
                 const want = parentTurn.clone().multiply(pw).invert().multiply(turn).multiply(restW.get(n));
-                b.quaternion.slerp(want, air);
+                b.quaternion.slerp(want, loose_);
                 parentTurn = turn;
             }
         }
@@ -169,7 +184,7 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
 
     // ---- the blur: what is seen of the wings at life's speed. Sixteen moments of the real stroke, evenly in TIME, each a thin smoke-brown blade with soft edges: so it is dense where the wing lingers (the two
     // turning points), thin where it rushes, and right from every side (level sheets, the first form of this, shrank to a dark line when seen from beside her: a third feeler)
-    let fans = null, wings = [];
+    let fans = null, veil = null, wings = [];                                    // (veil: the blur of a wing that is a sheet, insect_blur.js)
     group.traverse((o) => { if (o.isMesh && (o.userData.bestiaryWing || /wing/.test(o.material?.name || ''))) wings.push(o); });
     const makeFans = () => {
         const L = R.length, NG = R.veil?.samples ?? 16, NU = 6, E = [[-0.05, 0], [0.10, 1.35], [0.45, 0.85], [0.85, 0.75], [1.06, 0]], pos = [], nor = [], tint = [], idx = [];
@@ -233,7 +248,9 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
     const ctl = {
         rate: 1, get air() { return airAt(now); }, get open() { return openAt(now); }, record: R,
         path(fn, from = now) { line = fn; lineT0 = from; return ctl; },
-        get fans() { return fans; },
+        get fans() { if (SH && !fans) { makeFans(); fans.mesh.visible = false; group.updateMatrixWorld(true); } return fans; },      // (the old blades: a swarm's far bees still wear them, swarm.js)
+        get blur() { return veil; },
+        sheet: SH,
         over(t) { const q = over(t); return { p: q.p.toArray(), yaw: q.yaw }; },      // where she hovers over her place at the time t: a path that ends in it (path(null) then) comes in without a jerk
     };
     const altAt = (t) => { let a = 0; for (const c of cmds) { if (c.t > t) break; a = c.from + (c.alt - c.from) * S((t - c.t - c.wait) / c.dur); } return a; };
@@ -256,7 +273,7 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
         return api;
     };
     api.land = () => { const from = altAt(now); cmds.push({ t: now, from, alt: 0, wait: 0, dur: Math.max(0.5, from / 0.7) }); return api; };
-    const at = (t) => { if (!line || t < lineT0) return over(t); const q = line(t); return { p: v3(q.p), yaw: q.yaw }; };
+    const at = (t) => { if (!line || t < lineT0) return over(t); const q = line(t); return { p: q.p.isVector3 ? q.p : v3(q.p), yaw: q.yaw }; };
     const over = (t) => {
         const a = S(altAt(t) / (0.64 * R.length));                                    // (the sway fades out well above the ground: dying in the last two millimetres it threw her over sideways as she touched down)
         // hovering is never still: slow to-and-fro, a hand's breadth of her own size
@@ -265,7 +282,79 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
             centre.z + a * w * (0.08 * Math.sin(1.5 * t + 2.1))), yaw: a * (0.16 * Math.sin(0.8 * t + 0.4)) };
     };
     const inner = api.update;
-    api.update = (t) => {
+    // ================================================================ A BODY WHOSE WINGS ARE A SHEET
+    const feelers = ['L', 'R'].map((sd) => [0, 1, 2, 3].map((i) => bones.get(`antenna_${i}_${sd}`)).filter(Boolean)), calmed = ['head', 'abdomen_0', 'abdomen_1', 'abdomen_2', 'mandible_L', 'mandible_R'].map((n) => bones.get(n)).filter(Boolean);
+    const invG = new M4(), qG = new Q(), Yv = new V3(0, 1, 0), Zv = new V3(0, 0, 1);
+    const standing = (t) => { inner(t); const p = root.position.clone().add(centre.clone().sub(rootP).applyQuaternion(root.quaternion.clone().multiply(rest.get('root').q.clone().invert()))), f = new V3(0, 0, 1).applyQuaternion(root.quaternion.clone().multiply(rest.get('root').q.clone().invert())); return { p, yaw: Math.atan2(f.x, f.z), root: root.position.clone() }; };
+    const WAY = SH ? attachWay(api, { ctl, record: R, group, middle: centre, standing }) : null;
+    if (WAY) { ctl.programme = (list, o) => { const p = WAY.programme(list, o); line = p.state; lineT0 = -Infinity; cmds.length = 0; return p; }; Object.defineProperty(ctl, 'plan', { get: () => WAY.plan }); }
+    // SETTING DOWN AND LEAVING ON HER OWN FEET: while she is near the flower the walk (insect_life.js) is told where her body is and keeps every foot on its hold; the hind feet touch first and leave last. (a file without
+    // such a life: the feet come down with her)
+    const near = { on: false, m: new M4(), p: new V3(), q: new Q() }, one3 = new V3(1, 1, 1);
+    if (SH && api.life?.acts) api.life.acts.push({ t: -Infinity, t1: Infinity, late(T) { if (!near.on) return; T.m.copy(near.m); T.inv.copy(T.m).invert(); T.q.setFromRotationMatrix(T.m); T.qi.copy(T.q).invert(); if (T.D) T.D.hush = Math.max(T.D.hush, near.calm); } });
+    const HOLD = { f: [1.8, 4.4], m: [3.4, 7.2], h: [4.2, 8.4], ...(R.hold || {}) };      // mm over the height she stands at: under the first the foot is on its hold, over the second it is in the air
+    const lively = (t) => {
+        if (WAY.plan && line === WAY.plan.state) WAY.ready(t);
+        near.on = false;
+        inner(t);
+        now = t;
+        const lined = line && t >= lineT0, q = lined ? line(t) : null, W = !!q?.world;
+        const open = q ? q.open ?? 1 : openAt(t), beat = q ? q.beat ?? 1 : beatAt(t), air = q ? q.air ?? 1 : airAt(t);
+        if (open <= 0 && air <= 0) { for (const n of [wingJ.joints[0], (wingJ.hind || [])[0]]) for (const s of ['L', 'R']) bones.get(`${n}_${s}`)?.scale.setScalar(1); veil?.show(0); for (const w of wings) { w.visible = w.castShadow = true; const u = w.material?.userData?.wingUniforms?.there; if (u) u.value = 1; } return; }
+        // ---- how she lies in the air comes out of the line itself: its speed, its push, its turns
+        const one = W ? group.scale.x : 1, metre = 1000 * R.sheet.mm * one, e = 0.045, A = at(t - e), D = at(t), C = at(t + e);
+        const vel = C.p.clone().sub(A.p).multiplyScalar(1 / (2 * e)), acc = C.p.clone().add(A.p).addScaledVector(D.p, -2).multiplyScalar(1 / (e * e));
+        const yaw = D.yaw ?? (Math.hypot(vel.x, vel.z) > 0.05 ? Math.atan2(vel.x, vel.z) : 0), L = R.length / 0.47, g = W ? 9.81 * metre : R.gravity * L;      // (a programme is flown in life's own measures; a line of the host's may be slower than life: her tilt is shown as if it were not)
+        const f = new V3(Math.sin(yaw), 0, Math.cos(yaw)), r = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), quick = W ? 0.55 * metre : 2.2 * L;
+        const speed = vel.dot(f), push = acc.dot(f), side = acc.dot(r);
+        const high = q ? air : S((altAt(t) - 0.08 * L) / (0.42 * L)), over_ = q?.over ?? 99, feet = W && api.life?.acts && over_ < 99;
+        let pitch = (R.hover + (R.cruise - R.hover) * S(speed / quick)) * RAD - Math.atan2(push, g + Math.max(-0.5 * g, acc.y)) * 0.60 + (q?.tip || 0) * RAD, bank = Math.max(-0.9, Math.min(0.9, Math.atan2(side, g) * 0.85));
+        if (q?.pitch != null) pitch = q.pitch * RAD; if (q?.bank != null) bank = q.bank * RAD;
+        pitch = Math.max(-0.35, Math.min(1.15, pitch));
+        if (!q) { pitch *= high; bank *= high; }
+        const qb = new Q().setFromAxisAngle(Yv, yaw).multiply(q0.setFromAxisAngle(t0.set(1, 0, 0), -pitch)).multiply(q1.setFromAxisAngle(Zv, -bank)).clone(), rr = rest.get('root');
+        if (air > 0) {
+            const p = D.p.clone().sub(centre.clone().sub(rootP).multiplyScalar(one).applyQuaternion(qb));
+            if (W) { group.updateMatrix(); invG.copy(group.matrix).invert(); p.applyMatrix4(invG); qG.copy(group.quaternion).invert(); qb.premultiply(qG); }
+            root.quaternion.slerp(qb.clone().multiply(rr.q), air);
+            root.position.lerp(p, line && q?.air == null ? 1 : air);
+            if (!q) root.position.y += (p.y - root.position.y) * (altAt(t) > 0 ? 1 : 0);
+            if (feet && over_ < HOLD.h[1]) {                                     // (once more, now with her feet on their holds under the body where it is)
+                near.p.copy(root.position); near.q.copy(root.quaternion); near.m.compose(near.p, near.q, one3); near.calm = S(over_ / 2.0); near.on = true; inner(t); near.on = false;
+                root.position.copy(near.p); root.quaternion.copy(near.q);
+            }
+        }
+        // ---- what she did with head, feelers and tail on the ground is let go in the air
+        for (const b of calmed) b.quaternion.slerp(rest.get(b.name).q, high);
+        const lag = Math.atan2(acc.dot(f), g) * 0.40 + 0.07 * Math.sin(2.1 * t) + 0.04 * Math.sin(5.3 * t + 1), late = W ? (at(t).yaw - at(t - 0.035).yaw) : 0;
+        for (const [n, k] of [['abdomen_0', 0.45], ['abdomen_1', 0.35], ['abdomen_2', 0.25]]) bones.get(n)?.quaternion.multiply(q0.setFromAxisAngle(Zv, high * k * (lag + R.droop - 0.10 * stretch))).multiply(q1.setFromAxisAngle(Yv, high * k * Math.max(-0.35, Math.min(0.35, 0.7 * late))));
+        const h = bones.get('head'), first = W ? Math.max(-0.30, Math.min(0.30, at(t + 0.022).yaw - yaw)) : 0;      // (the head turns before the body does)
+        if (h) h.quaternion.multiply(q0.setFromAxisAngle(Yv, -high * first)).multiply(q1.setFromAxisAngle(Zv, high * Math.min(0.17, Math.max(-0.1, pitch * 0.34))));
+        // the feelers: a wide V ahead of her, pressed back a little by the wind of her going, never quite still, each for itself
+        feelers.forEach((J, i) => { const sg = i ? -1 : 1, wind = S(speed / quick), a = 0.05 * Math.sin(3.1 * t + i * 2.2) + 0.03 * Math.sin(7.7 * t + i), b_ = 0.05 * Math.sin(2.3 * t + i * 1.3);
+            J.forEach((b, k) => { b.quaternion.slerp(rest.get(b.name).q, high); const F_ = R.feelers || [[-10, 6], [8, 0], [4, 0], [3, 0]], c = F_[k] || [0, 0]; b.quaternion.multiply(q0.setFromAxisAngle(Zv, high * (c[0] * RAD + (k ? 0.5 : 1) * a + 0.10 * k * wind - (k ? 0.16 : 0.46) * stretch))).multiply(q1.setFromAxisAngle(Yv, high * sg * (c[1] * RAD + (k ? 0 : b_)))); }); });
+        // ---- the legs
+        dash = S(speed / quick); still = q?.hang || 0; stretch = q?.reach || 0;
+        const swing = r.clone().multiplyScalar(-side / g * 0.35).add(new V3(0, 0, -Math.min(0.9, speed / quick) * 0.45 - push / g * 0.35));
+        swing.clampLength(0, 0.6);
+        const held = (k) => (feet ? S((over_ - HOLD[k][0]) / (HOLD[k][1] - HOLD[k][0])) : high);
+        poseLegs(held, (k, s) => 0.06 * Math.sin((k === 'h' ? 5.3 : 6.7) * t + (s === 'L' ? 0 : 2.0) + (k === 'm' ? 1.1 : 0)) + 0.04 * Math.sin(2.1 * t + (s === 'L' ? 1.3 : 0)), swing, pitch);
+        // ---- the wings: the plane they beat in stands square to the push she wants, whatever her body does; wider when she climbs, the outer one wider in a turn
+        const gathers = R.hz * (ctl.exposure ?? ctl.rate / 60), phase = R.hz * ctl.rate * t, ph = phase - Math.floor(phase);
+        const free = q ? air : S(altAt(t) / (0.20 * L)), low = 1 - free, climb = q?.climb || 0;
+        const plane = Math.max(20, Math.min(62, (pitch * (q ? 1 : high ? 1 / Math.max(high, 1e-3) : 0) + Math.atan2(push, g) * 0.75) / RAD + 6)) * free + 40 * low;
+        const k = beat * (0.62 + 0.38 * free), o = { plane, high: 13 * low, mid: -13 * climb, left: 1 + 0.30 * climb + 0.10 * bank, right: 1 + 0.30 * climb - 0.10 * bank };      // (climbing: 30 to 45 per cent wider)
+        SH.pose(ph, k, open, o);
+        const blur = S((gathers - 0.05) / 0.05) * beat * S((open - 0.6) / 0.4);
+        if (blur > 0 && !veil && ctl.gather !== false) { const page = wings.map((w) => w.material?.userData?.wingPage || (w.material?.thicknessMap && { pack: w.material.thicknessMap })).find(Boolean); veil = sheetBlur({ sheet: SH, record: R, body, bodyW, where, page }); }
+        veil?.show(ctl.gather === false ? 0 : blur * (ctl.veil ?? 1.0), ph, gathers, k, { ...o, left: 0.5 * (o.left + o.right) });
+        // (the wing itself goes as its blur comes; its front rib is a tube in the body's skin, so when it is gone it is folded into its own joint)
+        const seen = blur > 0.97 ? 1e-4 : 1;
+        for (const n of [wingJ.joints[0], (wingJ.hind || [])[0]]) for (const s of ['L', 'R']) bones.get(`${n}_${s}`)?.scale.setScalar(seen);
+        for (const w of wings) { const u = w.material?.userData?.wingUniforms?.there; if (u) { u.value = 1 - blur; w.visible = true; } else w.visible = blur < 0.98; w.castShadow = blur < 0.5; }
+        group.updateMatrixWorld(true);
+    };
+    api.update = SH ? lively : (t) => {
         inner(t);
         now = t;
         const open = openAt(t), air = airAt(t);
@@ -310,8 +399,8 @@ export function attachInsectFlight(api, { record, bones, group } = {}) {
         high0 = (R.over || 0) * (1 - high);
         poseWings(phase - Math.floor(phase), beat * (0.42 + 0.58 * (R.over ? high : free)), open);
         if (R.flat) flatten(open);
-        if (blur > 0 && !fans) makeFans();
         const gone = blur * free;
+        if (blur > 0 && !fans) makeFans();
         if (fans) { fans.W.value = gone * (ctl.veil ?? 1.0); fans.mesh.visible = gone > 0; }
         // (the wing of the instant fades as the blur comes, throws no shadow, and is gone when it is there: folded into its own joints, for its front rib is a tube in the body's skin and would stay as a
         // hard line; in a high-speed film, rate small, there is no blur and the wing is whole)

@@ -4,7 +4,7 @@
 //     create({ species: 'red_deer', cyborg: { foreleg: 'R', hindleg: 'both' } })                               a glb of one's own needs no row in species.js: create({ path, cyborg }) asks the file who he is
 //     create({ species: 'human', sex: 'M', cyborg: { arm: 'R', style: { shell: '#5a1512' } } })                grown people only, on either side
 //     create({ species: 'axolotl', cyborg: { parts: [{ limb: 'foreleg', side: 'L', style: 'brushed' }, { limb: 'foreleg', side: 'R', part: 'sprung_paw' }] } })       each side its own part and look
-//     await creature.cyborg({ style: 'red' });   await creature.cyborg({ style: 'ivory_gold', part: 'leg_fore_R' })                                            another look while it runs
+//     await creature.cyborg({ style: 'red' });   await creature.cyborg({ style: 'ivory_gold', part: 1 })                                            another look while it runs; part: its number in creature.cyborgParts, or its chain's name there (foreleg_R; the axolotl's: leg_fore_R)
 //
 // WHAT IT IS: a table (WEARS: whose limb takes which part, one file a side, % = L or R) and a function that writes the rows the mounting asks for ({ kind, chain, path }, see mountCyborgParts in bestiary.js, wearForearm, wearPersonLeg). A row that names its
 // own file (`path`, `asset`, `bytes`) goes through untouched, so everything that worked before works as it did. The first part named for a limb is the one worn when nobody says which.

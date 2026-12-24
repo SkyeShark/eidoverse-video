@@ -88,20 +88,34 @@ export function makeAir(N, { body, seed = 1 }) {
                 return open < 1 ? between(SHUT, w, open) : w;
             };
             const wings = { L: wing(1), R: wing(-1) };
-            // ---- the legs: they push off, are laid back under the tail, swing ahead before the ground
-            const tuck = sm((u - c - 0.08) / 0.32), reach = m.land ? sm((u - (T1 - 0.52)) / 0.36) : 0, touch = m.land ? sm((u - (T1 - 0.13)) / 0.11) : 0, legs = {};
+            // ---- the legs: they push off, trail with shut toes, are laid back under the tail within the first two beats, the second leg a tenth of a second after the first; before the ground they come down late, feet spread, webs open
+            // (a bird whose table has air.back { legs: where the foot lies (mm out, up, ahead of the hips), point: degrees by which the whole foot turns back in line with the shank, toes: and the toes beyond it, shut: 0 .. 1 the toes beside each other, fold: the outer ones lower by so many degrees, curl, femur, splay: the thigh; before the ground raise: degrees the toes stand up, out: the feet turned out } is laid back this way, heel above; without it as before)
+            // The place under the tail rides on the tail: pressed down, it takes the feet along. The way there is drawn in the trunk's own frame: in a steep climb the ground he left lies higher than his tail, a leg that trailed after it would go through the feathers.
+            const own = !!K.back, R = own ? { ...K, ...K.back } : K, touch = m.land ? sm((u - (T1 - 0.13)) / 0.11) : 0, legs = {}, near = m.to && u >= T1 - 0.5;
+            const tdown = (K.tailDown ?? 3) + 7 * slow + 16 * brake + (size > 0.3 ? 2.5 * Math.sin(2 * Math.PI * (phase - 0.2)) : 0), sag = own ? tdown - (K.tailDown ?? 3) : 0, lie = [R.legs[0], R.legs[1] + Math.sin(sag * RAD) * (R.legs[2] + (R.root ?? -0.67 * R.legs[2])), R.legs[2]];
+            const legLong = (body.legs.L.lf + body.legs.L.lt + body.legs.L.ls) / body.mm;
             for (const [s, sd, k] of [['L', 1, 0], ['R', -1, 1]]) {
-                const g0 = u < T1 - 0.5 || !m.to ? S.legs[s].foot : null, G_ = m.to && u >= T1 - 0.5 ? [m.to.x + sd * foot0[0] * Math.cos(m.to.th) + foot0[1] * Math.sin(m.to.th), sole, m.to.z - sd * foot0[0] * Math.sin(m.to.th) + foot0[1] * Math.cos(m.to.th)] : g0;
-                const back = put([sd * K.legs[0], K.legs[1], K.legs[2]]), fwd = put([sd * K.reach[0], K.reach[1], K.reach[2]]), free = back.map((v, j) => mix(v, fwd[j], reach)), off = u < T1 - 0.5 || !m.to ? tuck : 1 - touch, F = G_.map((v, j) => mix(v, free[j], off));
-                const left_ = clamp((hip[1] - (u < c + 0.2 ? G_[1] : 0) - H * 1.02) / 60, 0, 1);
-                legs[s] = { foot: F, yaw: mix(S.legs[s].yaw ?? yaw, yaw, off), toes: mix(u < c + 0.2 ? 58 * sm((u - c * 0.8) / (c * 0.35)) * (1 - tuck) : 0, (K.toes ?? 0) * (1 - reach), tuck) - 16 * reach * (1 - touch), curl: (K.curl ?? 0.62) * off * (1 - reach) + 0.14 * reach * (1 - touch), palm: off * (1 - 0.72 * reach), femur: mix(S.legs[s].femur ?? 0, mix(-30, 14, reach), off), rear: 0.35, lay: 0 };
+                const tuck = own ? sm((u - c - 0.10 - 0.09 * k) / 0.40) : sm((u - c - 0.08) / 0.32), reach = m.land ? (own ? sm((u - (T1 - 0.48 + 0.05 * k)) / 0.33) : sm((u - (T1 - 0.52)) / 0.36)) : 0;
+                const g0 = u < T1 - 0.5 || !m.to ? S.legs[s].foot : null, G_ = near ? [m.to.x + sd * foot0[0] * Math.cos(m.to.th) + foot0[1] * Math.sin(m.to.th), sole, m.to.z - sd * foot0[0] * Math.sin(m.to.th) + foot0[1] * Math.cos(m.to.th)] : g0;
+                const back = put([sd * lie[0], lie[1], lie[2]]), fwd = put([sd * K.reach[0], K.reach[1], K.reach[2]]), free = back.map((v, j) => mix(v, fwd[j], reach)), off = near ? 1 - touch : tuck;
+                let F = G_.map((v, j) => mix(v, free[j], off));
+                if (own && !near) {                                                              // from the leap on in the trunk's own frame: stretched down and back, then swung up to its place under the tail
+                    const a = mix(44 * RAD, Math.atan2(-lie[1], -lie[2]), tuck), l = mix(0.85 * legLong, Math.hypot(lie[1], lie[2]), tuck), q = put([sd * mix(foot0[0], lie[0], tuck), -Math.sin(a) * l, -Math.cos(a) * l]), w = sm((u - c) / 0.14);
+                    F = G_.map((v, j) => mix(v, q[j], w));
+                }
+                const lift = near ? off : sm((u - c + 0.01) / 0.13), push = u < c + 0.2 ? 58 * sm((u - c * 0.8) / (c * 0.35)) : 0;
+                const y0 = own && near ? m.to.th / RAD : S.legs[s].yaw ?? yaw;                       // (the heading of the place he comes down on, not of the one he left)
+                legs[s] = { foot: F, yaw: own ? y0 + turnTo(y0, yaw) * off + sd * (R.out ?? 9) * reach * off : mix(y0, yaw, off), toes: (own ? mix(push, ((R.toes ?? 0) - sag) * (1 - reach), lift) : mix(push * (1 - tuck), (R.toes ?? 0) * (1 - reach), tuck)) - (own ? R.raise ?? 34 : 16) * reach * (1 - touch), curl: (R.curl ?? 0.62) * off * (1 - reach) + 0.14 * reach * (1 - touch), palm: (own ? lift : off) * (1 - 0.72 * reach), femur: mix(S.legs[s].femur ?? 0, mix(R.femur ?? -30, 14, reach), off), rear: 0.35, lay: 0 };
+                if (own) Object.assign(legs[s], { tuck: lift, point: (R.point ?? 0) * lift * mix(0.6, 1, off) * (1 - reach), shut: (R.shut ?? 0.9) * lift * (1 - reach), splay: (R.splay ?? 0) * off * (1 - reach), fold: (R.fold ?? 0) * off * (1 - reach) });
+                if (N.floor != null && (u < c + 0.25 || near)) legs[s].floor = N.floor;
             }
             // ---- the head goes its own even way, level, looking where he goes
             const nose = pitch * 0.45, eye = add(hip, turnBy(turned(yaw, nose, roll * 0.35), [0, K.up + 6 * brake, K.fore])), look = words.look || [0, 0, 0], E = S.head.at.map((v, j) => mix(v, eye[j], air));
             const head = { at: E, yaw: S.head.yaw + turnTo(S.head.yaw, yaw + (look[0] || 0)) * air, pitch: mix(S.head.pitch, clamp(at(A.climb) * 0.25, -12, 8) - 3 + (look[1] || 0) + 2 * brake, air), roll: mix(S.head.roll, roll * 0.22 + (look[2] || 0), air) };
             const fan = mix(mix(K.tail[0], K.tail[1], Math.max(slow, clamp(Math.abs(roll) / 40, 0, 1) * 0.7)), K.tail[2], brake), t_ = N.fanShut ?? 9, t2 = N.fanOpen ?? 60;
             return {
-                ...S, at: S.at.map((v, j) => mix(v, hip[j], up_ > 0 || (u > c * 0.2 && u < m.end - 0.02) ? 1 : 0)), yaw: S.yaw + turnTo(S.yaw, yaw) * air, pitch: mix(S.pitch, pitch, air), roll: mix(S.roll, roll, air), head, legs, wings, sleek: Math.max(S.sleek ?? 0, air), rouse: 0, open: sm((0.95 - wings.L.fold) / 0.42),
+                ...S, at: S.at.map((v, j) => mix(v, hip[j], up_ > 0 ? 1 : u < c ? sm(u / (c * 0.4)) : sm((m.end - u) / 0.12))),          // (he goes over to the flight's own path as he bends, and back at its end: no step)
+                yaw: S.yaw + turnTo(S.yaw, yaw) * air, pitch: mix(S.pitch, pitch, air), roll: mix(S.roll, roll, air), head, legs, wings, sleek: Math.max(S.sleek ?? 0, air), rouse: 0, open: sm((0.95 - wings.L.fold) / 0.42),
                 tail: { fan: mix(S.tail.fan, mix(t_, t2, fan), air), cup: mix(S.tail.cup ?? 0, K.cup ?? 0, air), down: mix(S.tail.down, (K.tailDown ?? 3) + 7 * slow + 16 * brake + (size > 0.3 ? 2.5 * Math.sin(2 * Math.PI * (phase - 0.2)) : 0), air), yaw: mix(S.tail.yaw, 0, air), roll: mix(S.tail.roll ?? 0, -0.25 * roll, air) },
                 info: { ...S.info, feet: [0, 1].map(() => !(up_ > 0.02 || (u > c + 0.02 && u < T1 - 0.05))), fly: air, size, slow, v: S.info.v, hop: hip[1] - H, x: hip[0], z: hip[2], cl },
             };

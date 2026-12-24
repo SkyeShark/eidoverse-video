@@ -64,6 +64,7 @@ const SHEEN_NV_MIN = 1.0e-3;
 // the veil (hero x0.95). BASE_SPEC: the intensity, BASE_IOR: the base's ior, F0 0.0096
 const BASE_SPEC = 0.2;
 const BASE_IOR = 1.56;
+import { deepEye } from './insect_eye.js';
 const THREE = globalThis.THREE;
 const ANISOTROPY = 16;
 const FILM_POLISH = 0.45;
@@ -370,7 +371,7 @@ export function membraneMaterial(src, U) {
 // take the octopus's eye: BEETLE_PLAN §5.5's fix)
 export function beetleMaterial(src, U) {
     const key = src.userData?.bestiary || 'cuticle';
-    if (key === 'compound_eye') return compoundEyeMaterial(src, U);
+    if (key === 'compound_eye') return src.userData.deep ? deepEye(src) : compoundEyeMaterial(src, U);          // (a bee's, clear and deep: insect_eye.js)
     if (key === 'membrane') return membraneMaterial(src, U);
     return cuticleMaterial(src, U);
 }

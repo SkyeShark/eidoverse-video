@@ -1168,7 +1168,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     // (not on fins: a fin is the pile seen side-on, no lock to round). The tilt costs a light along N the mean of
     // cos(atan(k side)) over the width, asinh(k) / k; the diffuse takes k / asinh(k) back (ndComp), so the card's mean holds
     const lockOn = CU.look.lockBend > 0 && !(CU.look.finOnly > 0);
-    const Nd = lockOn ? N.add(S.mul(signedSide.mul(wetV ? mix(CU.lockBend, float(1.25), soak) : CU.lockBend))).normalize() : null;
+    const Nd = lockOn ? N.add(S.mul(signedSide.mul(wetV ? (opts.wetCoat.bend ? opts.wetCoat.bend(CU.lockBend, soak) : mix(CU.lockBend, float(1.25), soak)) : CU.lockBend))).normalize() : null;
     const kB = CU.lockBend.max(1e-3);
     const ndComp = lockOn ? kB.div(kB.add(kB.mul(kB).add(1.0).sqrt()).log()) : null;
 

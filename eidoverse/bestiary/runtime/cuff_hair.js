@@ -8,8 +8,10 @@
 // above may be a list: heights all the way round, in equal steps of the angle round the bone (from the back of the first axis, below): a collar whose rim is a saddle, high in front and low behind, as the pawed foreleg's.
 // A SHORT HAIR OVER A RIM IS A TAUT RIBBON: every card is laid on what is really there when the part is put on, his skin down to the rim and the machine from there: over the smallest arch that spans both, up over the lip and down
 // again behind it. A record made once could not know that a limb may narrow below the roots (a horse's hock: a loop of hair 22 mm in the air), and it would be out of date whenever an animal gets a better body.
-// fringe, optional: { long: metres, locks: how many }: A LONG COAT HANGS OVER THE COLLAR. A short ring on a long coat leaves the lip's black edge open: from a few metres a dark ragged line all round, and the leg looks cut off and
-// stuck on. With a fringe a dense layer of that length closes over the lip all the way round (its shortest tufts are 0.75 of it: long enough to reach past the lip), and pointed locks fall over it, some half as long again.
+// fringe, optional: { long: metres, locks: how many, over: 36 heights in metres, how far past the rim the collar's metal reaches in that direction }: A LONG COAT HANGS OVER THE COLLAR. A short ring alone leaves the lip's black edge open:
+// from a few metres a dark ragged line all round, and the leg looks cut off and stuck on. With it: a lowest layer round the whole limb, no card shorter than its place asks for, underfur between its tufts closed past the last seam,
+// each card spread like a fan (leaning away from one another they leave black slits open); two rows of locks over it; a loose layer over those, its tips off the shell. Every layer lies on the one before it. No hem: hair is longer behind a limb,
+// no two cards are alike, one lock in four hangs far down. Every tuft is round in the light.
 // The strands are drawn in the shader from three numbers a point (no texture of its own): clumps of hairs, each its own length, thinner toward the tip. Cut out, never blended. FROM AFAR a hair is thinner than a pixel, and a row of them broke into
 // flecks of hair and lip that crawled in every step: a long coat is drawn in tufts, a short one closes its gaps, hair by hair, as soon as that begins (hairThere below: the same formula in plain numbers, for tests).
 const THREE = globalThis.THREE;
@@ -19,18 +21,22 @@ const c01 = (v) => Math.min(1, Math.max(0, v));
 // one layer of tufts at a place of a card: is there hair, how far from the tuft's middle (0) to its edge (1), which tuft. Each begins as a point, is widest before its middle and runs out in single tips of its own length, bowed a little
 function tuftAt(x, y, id, seed) {
     const lock = id >= LOCK, q = x / (lock ? 0.8 * TUFT : TUFT) + seed * 0.37 + y * (y + 0.35) * (hash_(id * 1.7 + seed) - 0.5) * 1.1, c = Math.floor(q), from = (lock ? 0.30 : 0.10) * hash_(c * 7.7 + id * 2.3 + seed), own = hash_(c * 12.9898 + id * 4.1 + seed);
-    const len = (lock ? 0.58 + 0.42 * own : 0.84 + 0.16 * own) * (0.84 + 0.16 * hash_(Math.floor(x) * 2.9 + seed)), w = c01((y - from) / (len - from)), half = 0.58 * Math.min(1, 0.10 + w / 0.30) * (1 - Math.pow(w, 1.9)) * (lock ? 0.66 + 0.40 * hash_(c * 3.3 + id * 5.7 + seed) : 1), f = Math.abs(q - c - 0.5);
+    const len = (lock ? 0.58 + 0.42 * own : 0.70 + 0.30 * own) * (0.84 + 0.16 * hash_(Math.floor(x) * 2.9 + seed)), w = c01((y - from) / (len - from)), half = 0.58 * Math.min(1, 0.10 + w / 0.30) * (1 - Math.pow(w, 1.9)) * (lock ? 0.66 + 0.40 * hash_(c * 3.3 + id * 5.7 + seed) : 1), f = Math.abs(q - c - 0.5);
     return { there: f < half && w > 0 && w < 1, edge: Math.min(1, f / Math.max(half, 0.05)), c, seed };
 }
 /** how light a long coat's hair is at a place of a card (1: as his page has it): tufts are round, their sides lie in shade, no two of one tone; single hairs, as long as a pixel can show them */
 export function hairShade(x, y, id, foot = 0) {
-    const a = tuftAt(x, y, id, 1), t = a.there ? a : tuftAt(x, y, id, 2.5), s = c01((1.6 * foot - 0.35) / 0.55), hairs = (hash_(Math.floor(x * 1.6) * 3.7 + id * 11.3) - 0.5) * 0.34 * (1 - s * s * (3 - 2 * s));
+    const a = tuftAt(x, y, id, 1), b = tuftAt(x, y, id, 2.5), t = a.there ? a : b;
+    if (!t.there) return 0.62 * (0.90 + 0.20 * y) * (1 + 0.3 * (hash_(Math.floor(x * 1.6) * 3.7 + id * 11.3) - 0.5));      // (the underfur between the tufts, in their shade)
+    const s = c01((1.6 * foot - 0.35) / 0.55), hairs = (hash_(Math.floor(x * 1.6) * 3.7 + id * 11.3) - 0.5) * 0.34 * (1 - s * s * (3 - 2 * s));
     return (1 - 0.28 * t.edge * t.edge) * (0.95 + 0.22 * hash_(t.c * 1.9 + id * 6.7 + t.seed)) * (0.90 + 0.20 * y) * (1.02 + hairs);
 }
-export function hairThere(x, y, id, broad, foot = 0, fringe = true) {
+/** the underfur of a long coat's lowest layer: closed down to `dense` of the card's length, its edge frayed */
+const furAt = (x, y, id, dense) => id < LOCK && y > 0.06 && y < dense * (1.00 + 0.20 * hash_(Math.floor(x * 1.3) * 5.3 + id * 9.1));
+export function hairThere(x, y, id, broad, foot = 0, fringe = true, dense = 0) {
     // is there hair at this place of a card? x: across it, in strands; y: 0 root .. 1 tip; id: the card's number; broad: a lock's breadth in strands; foot: strands to a pixel; fringe: a long coat (tufts, two layers, the second in the first one's
     // gaps), else a short one (single hairs)
-    if (fringe) return tuftAt(x, y, id, 1).there || tuftAt(x, y, id, 2.5).there;
+    if (fringe) return tuftAt(x, y, id, 1).there || tuftAt(x, y, id, 2.5).there || furAt(x, y, id, dense);
     const i0 = Math.floor(x), out = hash_(i0 * 5.17 + id * 23.71) * 0.34 + 0.04;
     if (y <= out) return false;
     const root = c01((y - out) / 0.16), one = (freq, seed, short) => { const q = x * freq + y * y * (hash_(id * 7.31 + seed) - 0.5) * 2.2, i = Math.floor(q), f = Math.abs(q - i - 0.5), len = short + hash_(i * 12.9898 + id * 78.233 + seed) * (1 - short), w = c01(y / len); return f < (1 - w * w) * 0.56 * root && y < len; };
@@ -105,7 +111,7 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
     const holes = loop.map((x, i) => { const y = loop[(i + 1) % loop.length], to = y.th > x.th ? y.th : y.th + 2 * Math.PI; return away.some((w) => (w > x.th && w < to) || (w + 2 * Math.PI > x.th && w + 2 * Math.PI < to)) ? [L[i], L[i + 1]] : null; }).filter(Boolean);
 
     // ------------------------------------------------------------------------------------------------ what the hair lies on: how far from the bone's line his skin and the machine reach, 72 directions, rows of a two-hundredth of the girth
-    const R = h.rows, F_ = h.fringe, short_ = R[R.length - 1][0], long_ = F_?.long ?? short_, len = F_ ? 1.5 * long_ : 1.14 * short_, NA = 72, step = Math.max(0.0006, all / 210), zr = (x) => p.copy(x.P).sub(c).dot(d), Z = loop.map(zr), z0 = Math.min(...Z) - (F_ ? 1.3 * long_ : 0) - 2 * step, H = Math.ceil((Math.max(...Z) + 1.05 * len - z0) / step) + 1;
+    const R = h.rows, F_ = h.fringe, short_ = R[R.length - 1][0], long_ = F_?.long ?? short_, len = F_ ? 2.1 * long_ : 1.14 * short_, NA = 72, step = Math.max(0.0006, all / 210), zr = (x) => p.copy(x.P).sub(c).dot(d), Z = loop.map(zr), z0 = Math.min(...Z) - (F_ ? 1.3 * long_ : 0) - 2 * step, H = Math.ceil((Math.max(...Z) + 1.05 * len - z0) / step) + 1;
     const skin = new Float32Array(NA * H), shell = new Float32Array(NA * H), cell = F_ ? new Float32Array(3 * NA * H) : null, T = [new V(), new V(), new V()], sec = (x, y) => (Math.atan2(y, x) / (2 * Math.PI) + 0.5) * NA;
     const paint = (into, P, I, last, M, take) => {
         for (let t = 0; t < last; t += 3) {
@@ -138,26 +144,31 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
     // the way of one hair from its root (direction f, distance r0, height z): the arch over the ground, n + 1 places a step apart -> a function of the length along it: [height, distance from the bone's line, the slope there]
     const bed = F_ ? new Float32Array(NA * H) : null;      // (of a long coat every layer lies on the one before it: else the ends of the upper locks dive under the ground layer, which bows outward on its way to the lip, and all of them are cut off along one line)
     const lies = (s, row, r0) => Math.max(ground(s, row, r0), bed ? bed[(((s % NA) + NA) % NA) * H + row] : 0);
-    const ribbon = (f, r0, z, long, lean) => {
-        const n_ = Math.max(4, Math.ceil(long / step)), W = [[0, r0]];
+    const ribbon = (f, r0, z, long, lean, toward = 0) => {      // (toward: the angle to the card's middle: what stands under its breadth, a bolt between its two edges, lifts them as well, or bolts come through the hair as black slits)
+        const n_ = Math.max(4, Math.ceil(long / step)), W = [[0, r0]], under = [];
         for (let j = 1; j <= n_; j++) {
-            const x = Math.min(long, j * step), u_ = (((f + lean * x / r0) / (2 * Math.PI)) + 0.5) * NA - 0.5, s = Math.floor(u_), w = u_ - s, row = Math.min(H - 1, Math.max(0, Math.floor((z + x - z0) / step))), g0 = lies(s, row, r0), g1 = lies(s + 1, row, r0);
-            const y = g0 && g1 ? g0 * (1 - w) + g1 * w : g0 || g1;
+            const x = Math.min(long, j * step), row = Math.min(H - 1, Math.max(0, Math.floor((z + x - z0) / step)));
+            const there_ = (g) => { const u_ = ((g / (2 * Math.PI)) + 0.5) * NA - 0.5, s = Math.floor(u_), w = u_ - s, g0 = lies(s, row, r0), g1 = lies(s + 1, row, r0); return g0 && g1 ? g0 * (1 - w) + g1 * w : g0 || g1; };
+            let y = there_(f + lean * x / r0); if (toward) for (const q of [0.4, 0.8, 1.0]) y = Math.max(y, there_(f + lean * x / r0 + q * toward));
             if (!y) continue;
+            under.push([x, y]);
             while (W.length > 1 && (W[W.length - 1][0] - W[W.length - 2][0]) * (y - W[W.length - 2][1]) >= (W[W.length - 1][1] - W[W.length - 2][1]) * (x - W[W.length - 2][0])) W.pop();
             W.push([x, y]);
         }
         if (W.length === 1) W.push([long, r0]);
-        return (s) => {
+        const way = (s) => {
             let i = 1, l = Math.hypot(W[1][0] - W[0][0], W[1][1] - W[0][1]);
             while (i < W.length - 1 && s > l) { s -= l; i++; l = Math.hypot(W[i][0] - W[i - 1][0], W[i][1] - W[i - 1][1]); }
             const co = (W[i][0] - W[i - 1][0]) / l, si_ = (W[i][1] - W[i - 1][1]) / l;
             return [W[i - 1][0] + s * co, W[i - 1][1] + s * si_, co, si_];
         };
+        let k = 1; way.air = 1 - under.length / n_;                               // (the share of its way without a ground, and how high it passes over what is there)
+        way.gap = under.reduce((m, [x, y]) => { while (k < W.length - 1 && W[k][0] < x) k++; const [a, b] = [W[k - 1], W[k]]; return Math.max(m, a[1] + (b[1] - a[1]) * Math.min(1, (x - a[0]) / Math.max(b[0] - a[0], 1e-9)) - y); }, 0);
+        return way;
     };
 
     // ------------------------------------------------------------------------------------------------ the cards
-    const K = h.cards ?? 44, wide = all / K * 1.75, pos = [], nor = [], uv = [], hair = [], jo = [], we = [], idx = [], strand = h.strand ?? 0.0010, fat = strand / 0.0010, broad = 1.25 * all / Math.max(1, F_?.locks ?? 1);
+    const K = h.cards ?? 44, wide = all / K * 1.75, pos = [], nor = [], uv = [], hair = [], fur = [], jo = [], we = [], idx = [], strand = h.strand ?? 0.0010, fat = strand / 0.0010, broad = 1.25 * all / Math.max(1, F_?.locks ?? 1);
     const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
     const q = new V();
     // A HAIR IS ROOTED IN THE SKIN AND LIES ON THE LIP: at its root it goes with the skin there, further down more and more with the bone the collar is clamped on. All with the skin, the lip would come through it in single dark
@@ -177,22 +188,26 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
     };
     let cards = 0, laid = [];
     const settle = () => { for (const [i, r] of laid) if (r > bed[i]) bed[i] = r; laid = []; };      // (a layer is done: the next one lies on it)
-    const card = (id, s0, wide, long, lean, lift, up = 0) => {
+    const card = (id, s0, wide, long, lean, lift, up = 0, curl = 0, dense = 0, fan = 0) => {      // (curl: metres its tip stands off; dense: how far down its underfur is closed, of its length; fan: how much each edge leans outward: two cards leaning away from one another leave a wedge open between them, a black slit wherever a bolt lay under it)
         if (holes.some(([x, y]) => [0, -all, all].some((o) => s0 + o + 0.5 * wide > x && s0 + o - 0.5 * wide < y))) return;      // (no skin of the limb there: his breast lies on it)
         let ends = [place(s0 - wide / 2), place(s0 + wide / 2)];
         if (up) ends = ends.map((e) => { p.copy(e.P).sub(c); return above_(Math.atan2(p.dot(e2), p.dot(e1)), p.dot(d) - up); });
         if (!ends[0] || !ends[1]) return;
+        if (id >= LOCK && ends.some((e) => { let w = 0; for (let z = 0; z < 4; z++) if (on[si.getComponent(e.w, z)]) w += sw.getComponent(e.w, z); return w < 0.70; })) return;      // (a lock is rooted where his skin goes with the collar: from skin that goes with the upper arm it would come off the leg in every step)
         const first = pos.length / 3;
         cards++;
-        const ways = ends.map((e) => {
+        const dirs = ends.map((e) => { p.copy(e.P).sub(c); return Math.atan2(p.dot(e2), p.dot(e1)); }), apart = dirs[1] - dirs[0], half_ = 0.5 * (apart - 2 * Math.PI * Math.round(apart / (2 * Math.PI)));
+        const ways = ends.map((e, k) => {
             p.copy(e.P).sub(c); const z = p.dot(d), x = p.dot(e1), y = p.dot(e2), r0 = Math.hypot(x, y), f = Math.atan2(y, x);
-            return { e, z, r0, f, on: ribbon(f, r0, z, long, lean), sag: (wide / 2) ** 2 / (2 * r0) };                      // (sag: a flat card between its two edges lies so much deeper than they do)
+            const lean_ = lean + (k ? fan : -fan);
+            return { e, z, r0, f, lean_, on: ribbon(f, r0, z, long, lean_, F_ ? half_ * (k ? -1 : 1) : 0), sag: (wide / 2) ** 2 / (2 * r0) };                      // (sag: a flat card between its two edges lies so much deeper than they do)
         });
-        if (bed) for (const { z, f, r0, on, sag } of ways) for (let u = 3 * step; u < 0.86 * long; u += step) { const [u_, y] = on(u), row = Math.floor((z + u_ - z0) / step), s = Math.floor((((f + lean * u_ / r0) / (2 * Math.PI)) + 0.5) * NA); if (row >= 0 && row < H) for (const o of [-1, 0, 1]) laid.push([(((s + o) % NA) + NA) % NA * H + row, y + 0.75 * (0.0011 * fat + sag + lift)]); }
+        if (id >= LOCK && ways.some(({ on }) => on.air > 0.25 || on.gap > (id >= 2 * LOCK ? 0.0055 : 0.0042) * fat)) { cards--; return; }      // (a lock that would hang in the air, over the hollow of an elbow: none)
+        if (bed) for (const { z, f, r0, on, sag, lean_ } of ways) for (let u = 3 * step; u < 0.86 * long; u += step) { const [u_, y] = on(u), row = Math.floor((z + u_ - z0) / step), s = Math.floor((((f + lean_ * u_ / r0) / (2 * Math.PI)) + 0.5) * NA); if (row >= 0 && row < H) for (const o of [-1, 0, 1]) laid.push([(((s + o) % NA) + NA) % NA * H + row, y + 0.75 * (0.0011 * fat + sag + lift)]); }
         R.forEach(([down_, off], r) => {
             const down = down_ / short_ * long;
-            ways.forEach(({ e, z, r0, f, on, sag }, k) => {
-                const [u_, y, co, sl] = on(down), over = r ? (0.0005 + 0.00025 * r) * fat + sag + lift : off, f_ = f + lean * u_ / r0, cx = Math.cos(f_), cy = Math.sin(f_);      // (co, sl: the way's own direction, down the limb and away from it)
+            ways.forEach(({ e, z, r0, f, lean_, on, sag }, k) => {
+                const [u_, y, co, sl] = on(down), over = r ? (0.0005 + 0.00025 * r) * fat + sag + lift + curl * (r / (R.length - 1)) ** 2.4 : off, f_ = f + lean_ * u_ / r0, cx = Math.cos(f_), cy = Math.sin(f_);      // (co, sl: the way's own direction, down the limb and away from it)
                 q.copy(c).addScaledVector(d, z + u_ - over * sl);
                 const y_ = y + over * co;
                 q.addScaledVector(e1, y_ * cx).addScaledVector(e2, y_ * cy);
@@ -200,18 +215,34 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
                 q.copy(e1).multiplyScalar(co * cx).addScaledVector(e2, co * cy).addScaledVector(d, -sl).lerp(e.N, r ? 0.35 : 1).addScaledVector(d, -0.25 * (r / (R.length - 1))).normalize();
                 nor.push(q.x, q.y, q.z);
                 uv.push(e.u, e.v);
-                hair.push((k ? 1 : 0) * wide / strand, r / (R.length - 1), id);
+                hair.push((k ? 1 : 0) * wide / strand, r / (R.length - 1), id); if (F_) fur.push(dense);
                 const [J, G4] = control(e.w, down - up);                    // (a lock that begins further up lies on his skin first)
                 jo.push(...J); we.push(...G4);
             });
             if (r) { const o = first + 2 * r; idx.push(o - 2, o - 1, o, o - 1, o + 1, o); }
         });
     };
-    for (let i = 0; i < K; i++) card(i, (i + 0.5 * (rnd(i, 1) - 0.5)) * all / K, wide, long_ * (F_ ? 1.0 + 0.28 * rnd(i, 3) : 0.86 + 0.28 * rnd(i, 3)), (rnd(i, 2) - 0.5) * 0.28, ((i % 2) * 0.0007 + 0.0005 * rnd(i, 4)) * fat);      // (every other card a little higher, by the size of his hairs)
+    // THE HEM OF A LONG COAT IS NOT CUT: of one length all round it hangs like a curtain. Hair is longer behind a limb than in front of it, it swings in two slow waves round it, no card is as long as the next, and one lock in four hangs far down
+    const behind = new V(0, 0, -1), hem = (s) => { const e = place(s).P.sub(c), a = 2 * Math.PI * (((s / all) % 1) + 1); return F_ ? 1 + 0.16 * e.addScaledVector(d, -e.dot(d)).normalize().dot(behind) + 0.10 * Math.sin(2 * a + 1.3) + 0.07 * Math.sin(5 * a + 4) : 1; };
+    const over_ = (s) => {                             // (how far it is there from the roots over the soft lip and the ring, its lugs and the dark seam round them (fringe.over): however uneven the hem, no dark line and no slit shows)
+        const e = place(s).P.sub(c), f = Math.floor(((Math.atan2(e.dot(e2), e.dot(e1)) / (2 * Math.PI)) + 0.5) * NA); let far_ = -1e9;
+        for (let o = -2; o <= 2; o++) { const r = rim[(((f + o) % NA) + NA) % NA]; if (r < H) far_ = Math.max(far_, z0 + r * step); }
+        return far_ > -1e8 ? far_ - e.dot(d) + (F_.over ? round(F_.over, e) : 0.020 * fat) : 0;
+    };
+    for (let i = 0; i < K; i++) {
+        const s0 = (i + 0.5 * (rnd(i, 1) - 0.5)) * all / K, need = F_ ? over_(i * all / K) : 0, l = F_ ? Math.max(need / 0.72, long_ * hem(i * all / K) * (1.0 + 0.50 * rnd(i, 3) ** 1.7)) : long_ * (0.86 + 0.28 * rnd(i, 3));
+        card(i, s0, wide, l, (rnd(i, 2) - 0.5) * (F_ ? 0.16 : 0.28), ((i % 2) * 0.0007 + 0.0005 * rnd(i, 4)) * fat, 0, 0, F_ ? Math.min(0.80, need / l) : 0, F_ ? 0.06 : 0);      // (every other card a little higher, by the size of his hairs)
+    }
     // the locks: three rows, one above the other, so that no line shows where the hair over the collar begins
     for (let row = 0; row < 3 && F_; row++) {
         settle();
-        for (let i = row * F_.locks; i < (row + 1) * F_.locks; i++) card(LOCK + i, (i + 0.7 * (rnd(i, 5) - 0.5)) * all / F_.locks + (i % 3) * all / F_.locks / 3, broad, long_ * (0.85 + 0.50 * rnd(i, 6) ** 1.5), (rnd(i, 7) - 0.5) * 0.36, (0.0002 + 0.0009 * rnd(i, 8)) * fat, (row + 0.8 * rnd(i, 10)) * 0.38 * long_);
+        for (let i = row * F_.locks; i < (row + 1) * F_.locks; i++) card(LOCK + i, (i + 0.7 * (rnd(i, 5) - 0.5)) * all / F_.locks + (i % 3) * all / F_.locks / 3, broad, long_ * hem(i * all / F_.locks) * (0.85 + 0.50 * rnd(i, 6) ** 1.5) * (row === 0 && rnd(i, 11) < 0.26 ? 1.45 : 1), (rnd(i, 7) - 0.5) * 0.36, (0.0002 + 0.0009 * rnd(i, 8)) * fat, (row + 0.8 * rnd(i, 10)) * 0.38 * long_);
+    }
+    // AND A LOOSE LAYER OVER THEM: all pressed to the shell the locks look brushed on with plaster. Narrow ones, three to two of the others, each going its own way, their tips off the shell
+    if (F_) {
+        settle();
+        const n_ = Math.round(1.5 * F_.locks);
+        for (let i = 0; i < n_; i++) card(2 * LOCK + i, (i + 0.8 * (rnd(i, 12) - 0.5)) * all / n_, 0.55 * broad, long_ * hem(i * all / n_) * (0.80 + 0.55 * rnd(i, 13)), (rnd(i, 14) - 0.5) * 0.62, (0.0004 + 0.0010 * rnd(i, 15)) * fat, 0.42 * long_ * rnd(i, 16), (0.05 + 0.12 * rnd(i, 17)) * long_);
     }
     if (!cards) return null;
     // (the points stand in the bind's space; the mesh is bound as its host is)
@@ -223,6 +254,7 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
     G.setAttribute('hair', new THREE.Float32BufferAttribute(hair, 3));
     G.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(jo, 4));
     G.setAttribute('skinWeight', new THREE.Float32BufferAttribute(we, 4));
+    if (F_) G.setAttribute('fur', new THREE.Float32BufferAttribute(fur, 1));
     G.setIndex(idx);
 
     // ------------------------------------------------------------------------------------------------ the hairs
@@ -245,14 +277,18 @@ export async function cuffHair(gltf, mesh, seat, limb, part = null) {
         const i0 = k.x.floor(), foot = k.x.fwidth();
         const tuft = (seed) => {
             const x = k.x.div(lock.select(float(0.8 * TUFT), float(TUFT))).add(seed * 0.37).add(k.y.mul(k.y.add(0.35)).mul(hash(k.z.mul(1.7).add(seed)).sub(0.5)).mul(1.1)), c = x.floor(), own = hash(c.mul(12.9898).add(k.z.mul(4.1)).add(seed));
-            const from = hash(c.mul(7.7).add(k.z.mul(2.3)).add(seed)).mul(lock.select(float(0.30), float(0.10))), len = own.mul(lock.select(float(0.42), float(0.16))).add(lock.select(float(0.58), float(0.84))).mul(hash(i0.mul(2.9).add(seed)).mul(0.16).add(0.84));
+            const from = hash(c.mul(7.7).add(k.z.mul(2.3)).add(seed)).mul(lock.select(float(0.30), float(0.10))), len = own.mul(lock.select(float(0.42), float(0.30))).add(lock.select(float(0.58), float(0.70))).mul(hash(i0.mul(2.9).add(seed)).mul(0.16).add(0.84));
             const w = k.y.sub(from).div(len.sub(from)).clamp(0.0, 1.0), half_ = w.div(0.30).add(0.10).min(1.0).mul(w.pow(1.9).oneMinus()).mul(0.58).mul(lock.select(hash(c.mul(3.3).add(k.z.mul(5.7)).add(seed)).mul(0.40).add(0.66), float(1.0))), f = x.sub(c).sub(0.5).abs();
             const edge = f.div(half_.max(0.05)).min(1.0);
-            return { there: f.lessThan(half_).and(w.greaterThan(0.0)).and(w.lessThan(1.0)), tone: edge.mul(edge).mul(0.28).oneMinus().mul(hash(c.mul(1.9).add(k.z.mul(6.7)).add(seed)).mul(0.22).add(0.95)) };
+            return { side: x.sub(c).sub(0.5).div(half_.max(0.05)).clamp(-1.0, 1.0), there: f.lessThan(half_).and(w.greaterThan(0.0)).and(w.lessThan(1.0)), tone: edge.mul(edge).mul(0.28).oneMinus().mul(hash(c.mul(1.9).add(k.z.mul(6.7)).add(seed)).mul(0.22).add(0.95)) };
         };
         const a = tuft(1), b = tuft(2.5);
-        there = a.there.or(b.there);
-        light = a.there.select(a.tone, b.tone).mul(hash(k.x.mul(1.6).floor().mul(3.7).add(k.z.mul(11.3))).sub(0.5).mul(0.34).mul(foot.mul(1.6).smoothstep(0.35, 0.90).oneMinus()).add(1.02));
+        const tufts = a.there.or(b.there), under = lock.not().and(k.y.greaterThan(0.06)).and(k.y.lessThan(attribute('fur', 'float').mul(hash(k.x.mul(1.3).floor().mul(5.3).add(k.z.mul(9.1))).mul(0.20).add(1.00))));      // (furAt: the underfur, closed past the seam of the collar)
+        there = tufts.or(under);
+        // (each tuft is round in the light: its normal turns to the side it lies on, across the hairs as they run on the screen)
+        const { positionView, normalView } = THREE.TSL || THREE, across = positionView.dFdx().mul(k.x.dFdx()).add(positionView.dFdy().mul(k.x.dFdy())).normalize();
+        m.normalNode = normalView.add(across.mul(a.there.select(a.side, b.there.select(b.side, float(0.0)))).mul(0.95)).normalize();
+        light = a.there.select(a.tone, b.there.select(b.tone, float(0.62))).mul(hash(k.x.mul(1.6).floor().mul(3.7).add(k.z.mul(11.3))).sub(0.5).mul(0.34).mul(foot.mul(1.6).smoothstep(0.35, 0.90).oneMinus()).add(1.02));
     } else {                                           // a short one: single hairs, whose gaps close from afar
         const whole = k.y.lessThan(hash(k.x.mul(0.16).floor().mul(9.7).add(k.z.mul(3.1))).mul(0.40).add(0.60));
         there = one(0.55, 1.7, 0.50).or(one(1.0, 5.3, 0.62)).or(whole.and(hash(k.x.floor().mul(1.37).add(k.z.mul(5.9))).lessThan(k.x.fwidth().smoothstep(0.30, 0.95)))).and(k.y.greaterThan(out_));

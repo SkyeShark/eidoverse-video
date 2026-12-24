@@ -139,6 +139,13 @@ export function leaper({ K, J, legs, GA, rec, clock, told, told2, D_, event, cyc
                 // (not farther before her than she will set it down, nor farther behind than it left the ground: the foot is carried along until its place comes within reach. Both ends lie just outside of what she stands with, so nothing jumps when it lands)
                 const f = ((T.x - S.x) * fwd.x + (T.z - S.z) * fwd.z) / mm, g = ((f > 0 ? softTop(f, c[0], c[1]) : -softTop(-f, d_[0], d_[1])) - f) * mm * near; T.addScaledVector(fwd, g); A.addScaledVector(fwd, g);
                 const d = A.clone().sub(S), l = d.length(), o = 1 - (hd ? 0 : 0.12) * Math.pow(Math.sin(Math.PI * Math.pow(F.u, 0.8)), 2); T.addScaledVector(d, air * (softTop(l, q[0] * o * L.len, q[1] * o * L.len) / l - 1)); };        // (o: the elbow goes on opening until the paw comes down, it does not wait in the air with a stretched leg)
+            // A FOOT IN THE AIR PASSES UNDER ITS HIP OR SHOULDER, NEVER THROUGH IT: there the leg has no direction, and the knee would topple from under the belly over the back within one step (in the first
+            // hop after sitting up by 160 mm). Nearer than a folded leg is long the whole foot goes lower; before and behind it may rise again (a kick behind is higher than the hip)
+            const under = (z_, top) => {
+                if (F.down) return 0;
+                const r = (hd ? 0.30 : 0.38) * L.len, z = Math.abs((z_.A.x - top.x) * fwd.x + (z_.A.z - top.z) * fwd.z), most = z < r ? -Math.max(0.17 * r, Math.sqrt(r * r - z * z)) : -0.17 * r + 1.2 * (z - r), o = (z_.A.y - top.y - most) / (4 * mm);
+                return o < -6 ? 0 : Math.min(4 * mm * (o > 6 ? o : Math.log1p(Math.exp(o))) * smoother(F.u / 0.16) * smoother((1 - F.u) / 0.16), Math.max(0, T.y - 1.5 * mm));
+            };
             let W, Z;
             if (hd) {
                 const h = H(), r0 = 34 * C.om * clamp(turn / 40, 0, 1), up = (m) => ankle(turn + m, roll + 0.5 * m);
@@ -156,7 +163,7 @@ export function leaper({ K, J, legs, GA, rec, clock, told, told2, D_, event, cyc
                 const gone = (m) => back(up(m1 + m)), top_ = Math.max(0, cap - m1), near_ = (m) => len_(m1 + m) - L.fold;
                 let room = top_; if (near_(0) <= 0) room = 0; else for (let i = 1; i <= 6; i++) if (near_(top_ * i / 6) < 0) { let a = top_ * (i - 1) / 6, b = top_ * i / 6; for (let it = 0; it < 9; it++) { const m = 0.5 * (a + b); if (near_(m) < 0) b = m; else a = m; } room = a; break; }
                 const m2 = raise(gone, softTop(gone(0), TB[0], TB[1]), room) * ss(0.05, 0.45, C.om);
-                turn += m1 + m2; roll += 0.5 * (m1 + m2); Z = ankle(turn, roll); W = leg(Z);
+                turn += m1 + m2; roll += 0.5 * (m1 + m2); Z = ankle(turn, roll); const low_ = under(Z, h); if (low_ > 0) { T.y -= low_; Z = ankle(turn, roll); } W = leg(Z);
             } else {
                 // the shoulder blade swings with the leg and slides on the ribs
                 const S0 = K.place(K.at.get(L.j.blade)).p.clone(), pick = (a, r) => {
@@ -181,7 +188,7 @@ export function leaper({ K, J, legs, GA, rec, clock, told, told2, D_, event, cyc
                 const stood = (p, z) => { const keep = T.clone(); T.copy(then(p, z)).add(reared); const m = lift_(0, 76); T.copy(keep); return m; };
                 if (from > 0.001 && wash <= 0) m1 += from * above(stood(F.p, clock.body(F.lo)) - m1);
                 if (to > 0.001 && wash <= 0 && F.end != null) m1 += to * above(stood(F.to, clock.body(Math.max(t, F.end))) - m1);
-                turn += m1; roll += 0.5 * m1; Z = pick(turn, roll);
+                turn += m1; roll += 0.5 * m1; Z = pick(turn, roll); const low_ = wash > 0 ? 0 : under(Z, H()); if (low_ > 0) { T.y -= low_; Z = pick(turn, roll); }
                 W = twoPieces(H(), Z.A, L.r1, L.ra, L.n0, Df, L.n0.clone().applyAxisAngle(YAX, -L.side * ((L_.elbowOut ?? 6) + (L_.elbowWash ?? 26) * wash) * R));
             }
             K.set(L.j.up, W.D1); K.set(L.j.low, W.D2); K.set(L.j.ank, Z.Dc); K.set(L.j.can, Z.Dc.clone());

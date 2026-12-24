@@ -27,9 +27,9 @@
 //                at the usual walk (§6.4: 0.6-0.75); the stride 17 mm at life (0.17 authored), the step rate 1-3 Hz (fMin, fMax); the
 //                hind and fore pairs' stance centred at 0.65 of it (b10/h11 + g01, h13_legclear); lift 2.4 mm. The VARIANTS built on it
 //                (work/bestiary/beetle/variants, rigged by B10's r01_rig.py): create({ variant }), each its own glb; ice refracts.
-//                THE DEFAULT IS HIS LIGHT VERSION (work/bestiary/realtime/stag_beetle: the same animal on the same skeleton,
-//                sockets, materials and channels; fewer triangles, two lighter levels by size (body_lod.js), a ninth of the texture
-//                memory); variant 'cinematic' is the glb he was made from, for a camera closer than a game's
+//                THE DEFAULT IS HIS NEW FORM: head, jaws, legs, neck shield, belly and wing cases sculpted anew on a measured plan; the same 104
+//                joints, sockets, materials and channels. 10,594 triangles near, 3,766, 1,788 and 722 by size (body_lod.js), 3 draws. Variant
+//                'cinematic' and the others keep the former form
 //   axolotl      (AX12) AXOLOTL_PLAN §9.3, §10, §11's AX12 row: AX11's glb at x4, lifeScale 0.25; body: the SPEC's numbers the motion
 //                reads; gait: species/axolotl_rig.py's WALK (0.08 TL/s, stride 0.18 TL, duty fore 0.36 and hind 0.51 after Gamel
 //                2024, the lateral sequence's phases, lift 2.2 / 2.6 life mm, sway 4 deg, jitter 0.03) and the runtime's own
@@ -41,7 +41,7 @@ export const SPECIES = {
     octopus: { path: 'work/bestiary/realtime/octopus/out/octopus_light.glb', asset: 'octopus', motion: 'radial',
         body: { armR0: 0.026, armTipR: 0.0011 },
         variants: { cinematic: { path: 'work/bestiary/octopus/octopus.glb', asset: 'octopus_cinematic' } } },
-    stag_beetle: { path: 'work/bestiary/realtime/stag_beetle/out/stag_beetle_light.glb', asset: 'stag_beetle', motion: 'hexapod',
+    stag_beetle: { path: 'work/bestiary/animals_in_progress/models/stag_beetle_WIP.glb', asset: 'stag_beetle', motion: 'hexapod',
         materials: 'beetle', lifeScale: 0.1,
         gait: { duty: 0.65, stride: 0.17, fMin: 1.0, fMax: 3.0, lift: 0.024, center: { f: 0.65, h: 0.65 } },
         variants: {
@@ -106,12 +106,19 @@ export const SPECIES = {
         coat: { path: 'work/bestiary/animals_in_progress/models/red_deer_calf_fur_WIP.glb', asset: 'red_deer_calf_coat', shadows: true } },
     // THE ELEPHANT: one glb with his four levels, his hair cards and his walk (extras.bestiary)
     elephant: { path: 'work/bestiary/animals_in_progress/models/african_elephant_WIP.glb', asset: 'elephant' },
+    // THE DOMESTIC PIG (Sus domesticus), a grown Large White sow: bare skin under sparse bristles (bristled_hide.js), a mouth with a real inside, two walking toes and two dewclaws a foot, a snout that roots. One file, every coat a row of numbers:
+    // create({ species: 'domestic_pig', colours: 'white' | 'black' | 'red' | 'spotted' | 'belted', hide: { mud, mudLine, stain, wet, spots, belt, ... } }), while she walks c.hide.set({ ... });
+    // stances stand, watch, root, sniff, lie, hang; she walks, trots and gallops by the walkers' quadruped.js
+    domestic_pig: { path: 'work/bestiary/animals_in_progress/models/domestic_pig_WIP.glb', asset: 'domestic_pig' },
     // THE ENTELODONT (Daeodon shoshonensis), extinct for 18 million years, 1.8 m at the hump, a skull of 89 cm with every tooth; its skin, bristles, mane, colour, ears and lips nobody knows: they are a guess. Long legs with two hoofs each,
     // jaws that open by forty degrees: create({ species: 'entelodont', colours: 'dusk' | 'ochre' | 'night', eyes: { pupil: 1 } }); stances stand, watch, threat (with c.animal.snarl(1)), root, sniff, lie; it walks, trots and runs, heavy and rolling
     entelodont: { path: 'work/bestiary/animals_in_progress/models/entelodont_WIP.glb', asset: 'entelodont' },
     // THE PLATYPUS: her fur painted into the maps hair by hair, locks as cards over it, and one number that wets her: create({ species: 'platypus', wet: 0 .. 1, ultraviolet: 0 .. 1 })
     platypus: { path: 'work/bestiary/animals_in_progress/models/platypus_WIP.glb', asset: 'platypus',
         coat: { path: 'work/bestiary/animals_in_progress/models/platypus_fur_WIP.glb', asset: 'platypus_coat', shadows: true } },
+    // THE GROUND PANGOLIN: his horn by numbers (create({ species: 'ground_pangolin', dust: 0..2, tone: -1..1, wear: 0..1, wet: 0..1, coat: 0..2, slate: -1..1 })); how he moves stands in his glb (motion.roller): c.speed(0.22) on
+    // his hind legs, c.animal.roll(), c.animal.open(), c.animal.dig(3), c.animal.sniff(1), c.animal.tongue(1), c.animal.look(30, -10)
+    ground_pangolin: { path: 'work/bestiary/animals_in_progress/models/ground_pangolin_WIP.glb', asset: 'ground_pangolin' },
     // THE DESERT TORTOISE: horn and hide by numbers (create({ species: 'desert_tortoise', dust: 0..2, tone: -1..1, wear: 0..1, wet: 0..1 })); how he moves stands in his glb (motion.shelled): c.speed(0.06),
     // c.animal.hide(), c.animal.come(), c.animal.look(30, -10), c.animal.bite()
     desert_tortoise: { path: 'work/bestiary/animals_in_progress/models/desert_tortoise_WIP.glb', asset: 'desert_tortoise' },
@@ -121,6 +128,10 @@ export const SPECIES = {
     alligator_lizard: { path: 'work/bestiary/animals_in_progress/models/alligator_lizard_WIP.glb', asset: 'alligator_lizard' },
     // THE RED-TAILED HAWK: his glb says what he is, his chains, his poses and how he flies (extras.bestiary; api.flight, api.takePose('perch' | 'soar')); he is born sitting, at life size
     red_tailed_hawk: { path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb', asset: 'red_tailed_hawk', motion: 'perched' },
+    // THE GREATER ROADRUNNER, at life size; how he goes stands in his glb (motion.walk): c.speed(3), c.walkTo([2, 1]), c.speed(0): he stops dead, tail and crest up; c.animal.look(40, 5), .crest(1), .sun(6), .beat(4), .bob(2), .call()
+    greater_roadrunner: { path: 'work/bestiary/animals_in_progress/models/greater_roadrunner_WIP.glb', asset: 'greater_roadrunner' },
+    // THE WESTERN GULL, by the same program: walks with a roll, c.animal.call(5) the long call, .oneLeg(6), .hunch(6), .fly({ way: [[1, x, y, z], ..], wind: [0, 0.8, -8], land: true }), .swim(true) rides on the water
+    western_gull: { path: 'work/bestiary/animals_in_progress/models/western_gull_WIP.glb', asset: 'western_gull' },
     // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
     tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
     // THE MEXICAN REDKNEE TARANTULA, a grown female, her bristles as her coat file
@@ -145,6 +156,11 @@ export const SPECIES = {
     firefly: { path: 'work/bestiary/animals_in_progress/models/firefly_WIP.glb', asset: 'firefly' },
     // the water strider (a wingless Aquarius remigis, 14 mm): velvet and hairs in one file, two draws, four levels; it lives on runtime/water_skin.js by runtime/strider_life.js: create({ species: 'water_strider', pond: waterSkin(...) })
     water_strider: { path: 'work/bestiary/animals_in_progress/models/water_strider_WIP.glb', asset: 'water_strider' },
+    // the red harvester ant, worker: shell and bristles in one file, two draws, four levels (runtime/insect_shell.js); how she walks and what she does: her file's own record, runtime/insect_life.js
+    harvester_ant: { path: 'work/bestiary/animals_in_progress/models/harvester_ant_WIP.glb', asset: 'harvester_ant' },
+    // other ants out of the harvester's program by numbers
+    big_headed_soldier: { path: 'work/bestiary/animals_in_progress/models/big_headed_soldier_WIP.glb', asset: 'big_headed_soldier' },
+    leafcutter_ant: { path: 'work/bestiary/animals_in_progress/models/leafcutter_ant_WIP.glb', asset: 'leafcutter_ant' },
     // the earthworm (Lumbricus terrestris, a grown nightcrawler, 145 mm at rest): 150 rings, wet skin light goes through (runtime/ringed_skin.js); one draw, four levels; how he crawls: runtime/crawl.js, c.life.programme([...]); crumbs of soil on him: runtime/crumbs.js
     earthworm: { path: 'work/bestiary/animals_in_progress/models/earthworm_WIP.glb', asset: 'earthworm' },
     // (A1) the human's glb (H4d, the canonical base) for the runtime's non-VRM path (the limbed biped case; B1 builds the VRM path)
@@ -159,17 +175,10 @@ SPECIES.wolf = SPECIES.grey_wolf;
 export const NOT_YET = {
     cat: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb',
     horse: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/horse_WIP.glb',
-    domestic_pig: '',
-    ground_pangolin: '',
-    greater_roadrunner: '',
-    western_gull: '',
     chicken_hen: '',
     chicken_rooster: '',
     chicken_chick: '',
-    harvester_ant: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/harvester_ant_WIP.glb',
-    big_headed_soldier: '',
     carpenter_ant: '',
-    leafcutter_ant: '',
     harvester_queen: '',
     strobilisk: '',
 };

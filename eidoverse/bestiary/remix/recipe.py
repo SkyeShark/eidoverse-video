@@ -623,6 +623,20 @@ SPECIES['tarantula'] = dict(
     notes=['the rings (hip, knee, foot of eight legs, palps, chelicerae, fangs, waist), the chains and the native groups ride the scene extras',
            'a graft that drops triangles drops or rebuilds the primitive\'s bestiary_levels with them (runtime/body_lod.js)',
            'no glasses: eight eyes in 2.7 mm of life (seat_glasses says so); the top hat and the cowboy hat fit, the peaked cap is refused'])
+# the ant (a glassy shell of 7,015 triangles with every bristle, three lighter levels, one page; her colours are painted (runtime/insect_shell.js): no masks pack, so no zone names a channel; the lrefs are the painted
+# page's own lightness: legs, the lighter abdomen, the jaws)
+SPECIES['harvester_ant'] = dict(
+    family='arthropod', status='built', glb='work/bestiary/animals_in_progress/models/harvester_ant_WIP.glb', spec={}, spec_ranges={},
+    skin_class='chitin', layers=[],
+    zones=dict(primary=dict(lref=0.036), accent=dict(lref=0.052), soft=dict(lref=0.037), src='the painted page\'s medians'),
+    extent_m=0.50, life_scale=0.02, budget_tier='small',
+    sockets=['socket_crown', 'socket_eyes'] + [f'socket_{k}_{s}' for k in ('eye', 'mandible', 'antenna') for s in 'LR'] + [f'socket_{k}_{l}_{s}' for k in ('foot', 'claw') for l in 'fmh' for s in 'LR'] +
+            ['socket_mouth', 'socket_chest', 'socket_back', 'socket_abdomen_tip', 'socket_sting', 'socket_jaws'],
+    regions=['head', 'chest', 'waist', 'abdomen', 'leg', 'feeler', 'jaw'], anatomy=['eyes', 'jaws', 'sting'],
+    patch_sets=['shell'], parts={}, seats={},
+    notes=['the rings (hip, knee, foot of six legs, feelers at root and elbow, jaws, neck, waist), the chains and the native groups ride the scene extras',
+           'a graft that drops triangles drops or rebuilds the primitives\' bestiary_levels with them (runtime/body_lod.js)',
+           'what she does (walk on real ground, take, carry, put, comb, sting, greet) is in runtime/insect_life.js, her numbers in the file: extras.motion.walk.life'])
 # the water strider (velvet of 5,708 triangles with every hair, three lighter levels, one page; its colours are painted (runtime/velvet_cuticle.js): no masks pack, so no zone names a channel; the lrefs are the painted
 # page's own lightness: the back's velvet, the silver flank, the legs)
 SPECIES['water_strider'] = dict(
@@ -3615,10 +3629,10 @@ def _self_test(verbose=True):
     check(EL.check_table() == [], 'the element table is self-consistent')
     # ---- the CYBORG slot rule (C0: remix/slots.py; work/bestiary/tests/c00_slots.py prints every gate)
     # (the FAMILY round) the organ half: 20 families, 49 allowed pairs beside the cyborg half's 22 (17 before the C5 mech
-    # tentacle fit limb for limb: every limb chain and a tail); a spider's palp is a limb chain too: 7 pairs more, 1 of them cyborg
+    # tentacle fit limb for limb: every limb chain and a tail); a spider's palp is a limb chain too: 7 pairs more, 1 of them cyborg; the spur of a platypus: 1 family, 1 pair
     cyb_pairs = [p for p in SL.allowed_pairs() if p[0] in SL.CYBORG_FAMILIES]
-    check(SL.check_table() == [] and len(SL.allowed_pairs()) == 78 and len(cyb_pairs) == 23 and
-          len(SL.CYBORG_FAMILIES) == 13 and len(SL.ORGAN_FAMILIES) == 20 and 'leg_graft' in SL.ORGAN_FAMILIES,
+    check(SL.check_table() == [] and len(SL.allowed_pairs()) == 79 and len(cyb_pairs) == 23 and
+          len(SL.CYBORG_FAMILIES) == 13 and len(SL.ORGAN_FAMILIES) == 21 and 'leg_graft' in SL.ORGAN_FAMILIES,
           f'the closed table checks itself: {len(SL.CYBORG_FAMILIES)} cyborg + {len(SL.ORGAN_FAMILIES)} organ families x '
           f'{len(SL.KINDS)} kinds, '
           f'{len(SL.allowed_pairs())} allowed pairs ({len(cyb_pairs)} cyborg), none against Skye\'s never-list')

@@ -140,6 +140,7 @@ SOCKET_KINDS = {
     'paw': (_M, 'under the MCP or MTP (wolf socket_forepaw_*, socket_hindpaw_*): foot replacement'),
     'foot': (_M, "a tibia's distal end (beetle socket_foot_*): tarsus swaps"),
     'claw': (_M, 'a claw base (wolf socket_claw_*, socket_footclaw_*; beetle socket_claw_*)'),
+    'spur': (_MR, "a spur's root on the inside of a hind shank (platypus socket_spur_L/R on spur_*): spur_graft at its ring"),
     'wrist': (_M, 'the carpus (wolf socket_wrist_*)'),
     'ankle': (_M, 'the tarsus (wolf socket_ankle_*)'),
     'tail_base': (_M, 'the tail root (wolf socket_tail_base)'),
@@ -350,6 +351,11 @@ FAMILIES = {
                     firefly_feeler=dict(base='firefly', cls='chitin', chain='antenna_chain')),
         doc="an antenna chain REPLACED from its listed cut (the beetle's past the scape; the lobster's peduncle or "
             "flagellum): ARTICULATION on a hard head. R9's split of CROSSBREED's antenna_graft"),
+    # a spur is no horn: it stands on a shank, so it is a limb's part and never sits on a head
+    'spur_graft': dict(
+        interfaces=('ring',), fits=('spur',), seat=None, variants=('platypus_spur',), requires=(), stage='C14', organ=True, articulated=False, fill='small', dressing='nailbed',
+        donors=dict(platypus_spur=dict(base='platypus', cls='keratin')),
+        doc="a horn spur on the inside of a hind shank above the ankle: the male platypus's, hollow, fifteen millimetres long"),
     'horn_graft': dict(
         interfaces=('ring',), fits=('horn',), seat=None,
         variants=('stag_mandible_major', 'stag_mandible_minor', 'lobster_rostrum'), requires=(),
@@ -375,16 +381,17 @@ FAMILIES = {
             "axolotl's mouth), the stag beetle's mandibles in the human's lips; the "
             "tarantula's chelicera with its folding fang, or the fang alone"),
     'snout_graft': dict(
-        interfaces=('region',), fits=('snout_region',), seat=None, variants=('octopus_beak', 'raptor_beak'),
+        interfaces=('region',), fits=('snout_region',), seat=None, variants=('octopus_beak', 'raptor_beak', 'platypus_bill'),
         requires=('region_ring',), stage='CROSSBREED v1; HAWK §8.3', organ=True, articulated=True, fill='elite',
         dressing='lip',
         donors=dict(octopus_beak=dict(base='octopus', cls='keratin'),
-                    raptor_beak=dict(base='red_tailed_hawk', cls='keratin')),
+                    raptor_beak=dict(base='red_tailed_hawk', cls='keratin'),
+                    platypus_bill=dict(base='platypus', cls='dry_skin')),
         doc="the snout forward of its stop ring swapped for a beak, the lips (the hawk's: its cere) its SOCKET collar: "
             "the octopus's beak at the wolf's stop ring, the hawk's bill"),
     'head_graft': dict(
         interfaces=('region',), fits=('head_region',), seat=None,
-        variants=('canid', 'komodo', 'stag_beetle', 'axolotl', 'raptor', 'harvester_ant', 'water_strider', 'firefly', 'alligator_lizard'), requires=('region_ring',),
+        variants=('canid', 'komodo', 'stag_beetle', 'axolotl', 'raptor', 'harvester_ant', 'water_strider', 'firefly', 'alligator_lizard', 'platypus'), requires=('region_ring',),
         stage='CROSSBREED v1; AXOLOTL §7.2 (AX-X7); HAWK §8.3', organ=True, articulated=True, fill='elite',
         dressing='membrane',
         donors=dict(canid=dict(base='wolf', cls='fur'),
@@ -393,7 +400,8 @@ FAMILIES = {
                     harvester_ant=dict(base='harvester_ant', cls='chitin'),
                     water_strider=dict(base='water_strider', cls='chitin'),
                     firefly=dict(base='firefly', cls='chitin'),
-                    alligator_lizard=dict(base='alligator_lizard', cls='dry_skin')),
+                    alligator_lizard=dict(base='alligator_lizard', cls='dry_skin'),
+                    platypus=dict(base='platypus', cls='fur')),
         doc="the head region swapped at its ring (the human's neck, K48; the axolotl's poll, K64 = the wolf's), the "
             "donor's head WITH its own jaw and talk rig (CROSSBREED §4.5: a canid jaw, the beetle's palps and "
             "mandibles): WELD on soft (the werewolf, with a ruff), a capsule SOCKET with a cervical membrane on hard"),
@@ -409,7 +417,7 @@ FAMILIES = {
     'leg_graft': dict(
         interfaces=('chain',), fits=LIMB_CHAINS, seat=None,
         variants=('stag_beetle_fore', 'komodo_fore', 'komodo_hind', 'stag_beetle_mid', 'stag_beetle_hind', 'axolotl_fore', 'axolotl_hind',
-                  'human_arm', 'human_leg', 'canid_fore', 'canid_hind', 'lobster_cheliped', 'lobster_walking_leg', 'tarantula_leg', 'tarantula_palp', 'tarantula_hawk_fore', 'tarantula_hawk_mid', 'tarantula_hawk_hind', 'harvester_ant_leg', 'water_strider_leg', 'firefly_leg', 'yucca_moth_leg', 'alligator_lizard_fore', 'alligator_lizard_hind', 'jumping_spider_leg'),
+                  'human_arm', 'human_leg', 'canid_fore', 'canid_hind', 'lobster_cheliped', 'lobster_walking_leg', 'tarantula_leg', 'tarantula_palp', 'tarantula_hawk_fore', 'tarantula_hawk_mid', 'tarantula_hawk_hind', 'harvester_ant_leg', 'water_strider_leg', 'firefly_leg', 'yucca_moth_leg', 'alligator_lizard_fore', 'alligator_lizard_hind', 'jumping_spider_leg', 'platypus_fore', 'platypus_hind'),
         requires=('listed_cut', 'ring_record'), stage='M2', organ=True, articulated=True, fill='large',
         dressing='membrane',
         donors=dict(yucca_moth_leg=dict(base='yucca_moth', cls='chitin', chain='leg'),
@@ -434,7 +442,9 @@ FAMILIES = {
                     water_strider_leg=dict(base='water_strider', cls='chitin', chain='leg'),
                     firefly_leg=dict(base='firefly', cls='chitin', chain='leg'),
                     alligator_lizard_fore=dict(base='alligator_lizard', cls='dry_skin', chain='leg_fore'), alligator_lizard_hind=dict(base='alligator_lizard', cls='dry_skin', chain='leg_hind'),
-                    jumping_spider_leg=dict(base='jumping_spider', cls='chitin', chain='leg')),
+                    jumping_spider_leg=dict(base='jumping_spider', cls='chitin', chain='leg'),
+                    platypus_fore=dict(base='platypus', cls='fur', chain='leg_fore'),
+                    platypus_hind=dict(base='platypus', cls='fur', chain='leg_hind')),
         doc="a LEG from the donor's cut of the host cut's class on (M2, live: the stag beetle's right fore leg from its "
             "knee on the octopus's mid cut 8, its toothed tibia, tarsomeres and claws in a SOCKET membrane collar the "
             "octopus skin morphs into, posed by the arthropod step solver). Limb for limb on any limb chain (Skye "
@@ -444,7 +454,7 @@ FAMILIES = {
             "ARTICULATION on hard"),
     'foot_graft': dict(
         interfaces=('chain',), fits=LIMB_CHAINS, seat=None,
-        variants=('stag_beetle_tarsus', 'komodo_hand', 'komodo_foot', 'axolotl_hand', 'axolotl_foot', 'canid_paw', 'raptor_talon', 'tarantula_foot', 'tarantula_hawk_foot', 'alligator_lizard_hand', 'alligator_lizard_foot', 'jumping_spider_foot'),
+        variants=('stag_beetle_tarsus', 'komodo_hand', 'komodo_foot', 'axolotl_hand', 'axolotl_foot', 'canid_paw', 'raptor_talon', 'tarantula_foot', 'tarantula_hawk_foot', 'alligator_lizard_hand', 'alligator_lizard_foot', 'jumping_spider_foot', 'platypus_webbed_hand', 'platypus_webbed_foot'),
         requires=('listed_cut', 'ring_record', 'distal_cut'), stage='CROSSBREED v1; AXOLOTL §7.2; HAWK §8.3',
         organ=True, articulated=True, fill='large', dressing='membrane',
         donors=dict(stag_beetle_tarsus=dict(base='beetle', cls='chitin', chain='leg'),
@@ -457,7 +467,9 @@ FAMILIES = {
                     tarantula_foot=dict(base='tarantula', cls='chitin', chain='leg'),
                     tarantula_hawk_foot=dict(base='tarantula_hawk', cls='chitin', chain='leg'),
                     alligator_lizard_hand=dict(base='alligator_lizard', cls='dry_skin', chain='leg_fore'), alligator_lizard_foot=dict(base='alligator_lizard', cls='dry_skin', chain='leg_hind'),
-                    jumping_spider_foot=dict(base='jumping_spider', cls='chitin', chain='leg')),
+                    jumping_spider_foot=dict(base='jumping_spider', cls='chitin', chain='leg'),
+                    platypus_webbed_hand=dict(base='platypus', cls='dry_skin', chain='leg_fore'),
+                    platypus_webbed_foot=dict(base='platypus', cls='dry_skin', chain='leg_hind')),
         doc="a foot or a hand from a DISTAL cut only (R13): the stag beetle's tarsus, the axolotl's four-fingered hand "
             "and five-toed foot, the wolf's paw, the hawk's talon foot; limb for limb on any limb chain's distal cut "
             "(the octopus's cuts 12 / 14, which R13 kept for Skye's yes: her 'share each others limbs'); WELD on soft "
@@ -477,7 +489,7 @@ FAMILIES = {
             "for is Skye's 11-09 'share each others limbs'); SOCKET on soft bases (a wrist fold), ARTICULATION on hard"),
     'tail_graft': dict(
         interfaces=('chain',), fits=('tail',), seat=None,
-        variants=('axolotl_tail', 'komodo_tail', 'canid_tail', 'raptor_fan', 'lobster_abdomen', 'lobster_fan', 'tarantula_abdomen', 'tarantula_hawk_abdomen', 'tarantula_hawk_sting', 'harvester_ant_abdomen', 'firefly_lantern', 'yucca_moth_abdomen', 'earthworm_tail', 'alligator_lizard_tail', 'alligator_lizard_tail_regrown', 'jumping_spider_abdomen'),
+        variants=('axolotl_tail', 'komodo_tail', 'canid_tail', 'raptor_fan', 'lobster_abdomen', 'lobster_fan', 'tarantula_abdomen', 'tarantula_hawk_abdomen', 'tarantula_hawk_sting', 'harvester_ant_abdomen', 'firefly_lantern', 'yucca_moth_abdomen', 'earthworm_tail', 'alligator_lizard_tail', 'alligator_lizard_tail_regrown', 'jumping_spider_abdomen', 'platypus_paddle'),
         requires=('listed_cut', 'ring_record'), stage='CROSSBREED v1; AXOLOTL §7.2; HAWK §8.3; LOBSTER §7',
         organ=True, articulated=True, fill='large', dressing='membrane',
         donors=dict(yucca_moth_abdomen=dict(base='yucca_moth', cls='chitin', chain='tail'),
@@ -495,15 +507,17 @@ FAMILIES = {
                     earthworm_tail=dict(base='earthworm', cls='wet_skin', chain='tail'),
                     # her tail comes off at any of its rings (runtime/tail_off.js); the regrown one: the same points drawn in, plain grey brown, half as long
                     alligator_lizard_tail=dict(base='alligator_lizard', cls='dry_skin', chain='tail'), alligator_lizard_tail_regrown=dict(base='alligator_lizard', cls='dry_skin', chain='tail'),
-                    jumping_spider_abdomen=dict(base='jumping_spider', cls='chitin', chain='tail')),
+                    jumping_spider_abdomen=dict(base='jumping_spider', cls='chitin', chain='tail'),
+                    platypus_paddle=dict(base='platypus', cls='fur', chain='tail')),
         doc="a tail from a tail chain's listed cut on (a tail for a tail; a tail ADDED at a port is PORT's, "
             "REMIX_LIBRARY §7 rank 5): the axolotl's paddle with its fins (the wolf's tail ring, the lobster's "
             "abdomen root), the wolf's brush, the hawk's fan, the lobster's abdomen (from its root) or fan"),
     'wing_graft': dict(
-        interfaces=('ring',), fits=('wing',), seat=None, variants=('stag_beetle_hindwing', 'raptor_wing', 'tarantula_hawk_wings', 'firefly_hindwing', 'yucca_moth_wings'),
+        interfaces=('ring',), fits=('wing',), seat=None, variants=('stag_beetle_hindwing', 'raptor_wing', 'tarantula_hawk_wings', 'firefly_hindwing', 'yucca_moth_wings', 'honey_bee_wings'),
         requires=(), stage='CROSSBREED v1; HAWK §8.3', organ=True, articulated=True, fill='large',
         dressing='membrane',
-        donors=dict(yucca_moth_wings=dict(base='yucca_moth', cls='chitin'),
+        donors=dict(honey_bee_wings=dict(base='honey_bee', cls='chitin'),
+                    yucca_moth_wings=dict(base='yucca_moth', cls='chitin'),
                     stag_beetle_hindwing=dict(base='beetle', cls='chitin'),
                     raptor_wing=dict(base='red_tailed_hawk', cls='dry_skin', chain='wing_chain'),
                     tarantula_hawk_wings=dict(base='tarantula_hawk', cls='chitin'),
@@ -582,7 +596,7 @@ KIND_REGION = dict(
     # gill='head' is the human patch's line below: one keyword, never two)
     gill_chain='head',
     # the limbs, their distal ends and the tail
-    wing='limb', limb_tip='limb', paw='limb', foot='limb', claw='limb', wrist='limb', ankle='limb', tail_base='limb',
+    wing='limb', limb_tip='limb', paw='limb', foot='limb', claw='limb', spur='limb', wrist='limb', ankle='limb', tail_base='limb',
     tail_tip='limb', tentacle='limb', leg_fore='limb', leg_hind='limb', leg='limb', tail='limb',
     # (the FAMILY round) the hawk's wing chain is a limb (its forelimb); the snout region reads as the head
     wing_chain='limb', snout_region='head',
@@ -599,6 +613,7 @@ PART_CLASS = dict(
     eye_implant='head', sensor_module='head', antenna_probe='head', visor='head', machine_head='head',
     mech_antenna='head',                                   # an antenna is the head's sensor, not a limb
     mech_tentacle='limb', mech_leg='limb', mech_arm='limb', mech_tail='limb', gripper='limb',
+    spur_graft='limb',
     leg_graft='limb',                                      # an organ family's leg: a limb for a limb (CROSSBREED M2)
     # (the FAMILY round) the organ half: the head's organs head parts, the limbs and the tail limb parts, the shells and
     # fins a COVERING (CROSSBREED §1.4's new class), a stump the base's own skin closing a cut ('stump')
@@ -1018,6 +1033,29 @@ BASES = {
         head_region=r'chelicera_[LR]|fang_[LR]|palp_(coxa|trochanter|femur|patella|tibia|tarsus)_[LR]',
         head_margin=0.10,          # the head's half width at x50: 2.1 mm of life
         chain_regions=dict(leg='leg', palp_chain='palp', tail='abdomen')),
+    # THE PLATYPUS (67 joints, life size): nature's own mix: bill, webbed hands, spurred feet, paddle tail, each a part with a ring
+    'platypus': dict(
+        src='its own rig (67 joints)',
+        joints=dict(head=r'head', face=r'head', eye=r'eye_[LR]', snout=r'bill', nose=r'bill', mouth=r'head', jaw=r'jaw', neck=r'neck', chest=r'chest', back=r'spine_[12]|chest', hips=r'pelvis', tail_base=r'tail_1', tail_tip=r'tail_4',
+                    foot=r'fore_[LR]_w3|hind_[LR]_t3', paw=r'fore_[LR]_hand|hind_[LR]_foot', wrist=r'fore_[LR]_hand', ankle=r'hind_[LR]_foot', spur=r'spur_[LR]', growth=r'.+', fx=r'.+'),
+        chains=dict(leg_fore=r'fore_[LR]_(1|2|hand|[dw][1-5])', leg_hind=r'hind_[LR]_(1|2|foot|t[1-5])', tail=r'pelvis|tail_[1-4]'), interfaces=dict(eye='ball'),
+        notes=['the ring `bill` lies under the shield where the furred face ends: bill, jaw, tongue, grinding pads and nostrils go together (snout_graft platypus_bill)', 'the hand brings its web and the ten joints that fold it under the palm: a gait that walks on it folds it (runtime/paddler.js feet)',
+               'her fur is a coat any mammal can wear, dry or wet: runtime/wet_coat.js'],
+        head_region=r'head|neck|bill|jaw|tongue_[0-2]|eye_[LR]|lid_[LR]|nostril_[LR]|cheek_[LR]',
+        head_margin=0.03,          # half the head's breadth behind the bill
+        chain_regions=dict(leg_fore='limb', leg_hind='limb', tail='tail')),
+    # THE HONEY BEE, a worker: she gives her wings; fore and hind wing of a side hold one another and go together, and how they bend and beat goes with them (motion.fly and its `sheet`, runtime/insect_sheet.js)
+    'honey_bee': dict(
+        src='its own rig (111 joints at x50)',
+        joints=dict(head=r'head', face=r'head', eye=r'head', horn=r'head', antenna=r'head', mouth=r'head', chest=r'body', back=r'body', wing=r'wing_[01]_[LR]', tail_base=r'abdomen_0', abdomen_tip=r'abdomen_2', tail_tip=r'abdomen_2',
+                    foot=r'tibia_[fmh]_[LR]', claw=r'claw_[fmh]_[LR]', growth=r'.+', fx=r'.+'),
+        chains=dict(leg=r'(coxa|trochanter|femur|tibia|tarsus_[1-5]|claw)_[fmh]_[LR]', antenna_chain=r'antenna_[0-3]_[LR]'),
+        interfaces=dict(eye='dome'),
+        notes=['her wings go by pairs, each on a net of joints (wing_0 .. wing_0_4, wing_0_b1 .. wing_0_b4, wing_1 .. wing_1_2): worn by another they keep these names and her motion.fly',
+               'her fur is cards of the coat file: a part that takes a limb off takes its cards with it'],
+        head_region=r'head|mandible_[LR]|labrum|tongue_[0-3]|antenna_[0-3]_[LR]',
+        head_margin=0.05,
+        chain_regions=dict(leg='leg', antenna_chain='antenna')),
 }
 
 # ============================================================================================ the organ half per base
@@ -1030,6 +1068,7 @@ BASES = {
 # its GRAFT JOINTS per chain kind (CROSSBREED §4.2: <the chain's stem>_g<kk>[_side], the side last for the validator's
 # side test), which check_manifest takes as the base's own on a grafted chain
 ORGAN_BASES = dict(
+    honey_bee=dict(material_class='chitin', rings='records', cut_class=dict(leg=dict(), antenna_chain=dict()), graft_joints=dict(leg=r'leg_[fmh]_g\d\d_[LR]', antenna_chain=r'antenna_g\d\d_[LR]')),
     octopus=dict(material_class='wet_skin', rings='at_cut',
                  cut_class=dict(tentacle={6: 'proximal', 8: 'mid', 10: 'mid', 12: 'distal', 14: 'distal'}),
                  graft_joints=dict(tentacle=r'arm[0-7]_g\d\d')),
@@ -1108,6 +1147,9 @@ ORGAN_BASES = dict(
     jumping_spider=dict(material_class='chitin', rings='records',
                         cut_class=dict(leg=dict(coxa='proximal', knee='mid', foot='distal'), palp_chain=dict(base='proximal'), tail=dict(root='proximal')),
                         graft_joints=dict(leg=r'leg_[1-4]_g\d\d_[LR]', palp_chain=r'palp_g\d\d_[LR]', tail=r'tail_g\d\d')),
+    platypus=dict(material_class='fur', rings='records',
+                  cut_class=dict(leg_fore=dict(axilla='proximal', forearm='mid', hand='distal'), leg_hind=dict(groin='proximal', shank='mid', foot='distal'), tail=dict(root='proximal')),
+                  graft_joints=dict(leg_fore=r'leg_fore_g\d\d_[LR]', leg_hind=r'leg_hind_g\d\d_[LR]', tail=r'tail_g\d\d')),
 )
 # SKINS: what one animal's skin can be to another: a surface laid over the wearer's own, from his joints and chains, no part and no cut. create({ species, <create>: { opts } }) puts it on at birth, <wear> at any time; takes: the skins it lies on (under fur nobody
 # would see it, on chitin it has nothing to hold on to)

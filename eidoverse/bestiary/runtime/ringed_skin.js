@@ -140,6 +140,27 @@ function stretchOf(mesh) {
     })();
 }
 
+/** the joints of his middle line at rest: which bones they are and how far one stands from the next, in the mesh's own measure (his front ones stand closer): { first, last, split, near, far }. runtime/crumbs.js asks for it too */
+export function middleLine(mesh) {
+    const S = mesh?.skeleton; if (!S) return null; if (mesh.userData.middleLine !== undefined) return mesh.userData.middleLine;
+    const M = new THREE.Matrix4(), P = [], id = []; S.bones.forEach((b, i) => { if (/^body_\d+$/.test(b.name)) { id.push(i); P.push(new THREE.Vector3().setFromMatrixPosition(M.copy(S.boneInverses[i]).invert())); } });
+    if (P.length < 4 || id.some((v, i) => i && v !== id[i - 1] + 1)) return (mesh.userData.middleLine = null);
+    const gap = P.slice(1).map((v, i) => v.distanceTo(P[i])), near = gap[1], far = gap.at(-2), k = gap.findIndex((g) => Math.abs(g - far) < Math.abs(g - near)); return (mesh.userData.middleLine = { first: id[0], last: id.at(-1), split: id[0] + (k < 0 ? gap.length : k), near, far });
+}
+/** A POINT BETWEEN TWO JOINTS LIES ON THE CUBIC THAT LEAVES EACH OF THEM ALONG ITS OWN AXIS. Two rigid frames blended by a soft step swing out between the joints by distance x bend / 8: a stretched worm in a tight coil had corners. What is missing is exactly 2 u^2 (1 - u)^2 L (a1 - a0), a the joints' axes with their
+ *  stretch, u the place between them (the weight is u's own soft step, so u comes back from it) */
+function rounded(mesh) {
+    const Q = middleLine(mesh); if (!Q) return null; const { Fn, vec3, vec4, float } = THREE;
+    return Fn(() => {
+        const sk = THREE.skinning(mesh), i0 = float(sk.skinIndexNode.x).toVar(), i1 = float(sk.skinIndexNode.y).toVar(), w0 = sk.skinWeightNode.x, w1 = sk.skinWeightNode.y, both = w0.add(w1).toVar(), one = (n, v) => sk.boneMatricesNode.element(n).mul(v).xyz, dir = (x, y, z) => sk.bindMatrixNode.mul(vec4(x, y, z, 0.0));
+        const axis = dir(0.0, 0.0, -1.0).toVar(), a = one(sk.skinIndexNode.y, axis).sub(one(sk.skinIndexNode.x, axis)), u = float(0.5).sub(float(1.0).sub(w1.div(both.max(1e-5)).mul(2.0)).clamp(-1.0, 1.0).asin().div(3.0).sin()).toVar(), h = u.mul(u.oneMinus()).toVar();
+        const on = i1.sub(i0).sub(1.0).abs().lessThan(0.25).and(i0.greaterThan(Q.first - 0.5)).and(i1.lessThan(Q.last + 0.5)).select(float(1.0), float(0.0)), L = i0.lessThan(Q.split - 0.5).select(float(Q.near), float(Q.far)), d = a.mul(h.mul(h).mul(2.0).mul(L).mul(both).mul(on)).toVar();
+        // three bends a point AFTER the material has moved it (r184: read in the program it makes): so what is missing in the bent worm is carried back through the joints' blend first
+        const col = (v) => one(sk.skinIndexNode.x, v).mul(w0).add(one(sk.skinIndexNode.y, v).mul(w1)).toVar(), X = col(dir(1.0, 0.0, 0.0)), Y = col(dir(0.0, 1.0, 0.0)), Z = col(dir(0.0, 0.0, 1.0)), yz = Y.cross(Z).toVar(), det = X.dot(yz).toVar();
+        return det.abs().greaterThan(1e-9).select(vec3(yz.dot(d), Z.cross(X).dot(d), X.cross(Y).dot(d)).div(det), vec3(0.0));
+    })();
+}
+
 export function ringedMaterial(src, U, mesh) {
     const { texture, uv, vec2, vec3, vec4, float, attribute, varying, positionLocal, normalLocal, positionViewDirection, mix, normalize } = THREE, opts_ = JSON.parse(U.look);
     if (src.map) src.map.colorSpace = THREE.SRGBColorSpace;
@@ -152,7 +173,8 @@ export function ringedMaterial(src, U, mesh) {
     // the bristles stand out where he grips and are drawn in where he glides (0.24 mm of life, 0.0024 of the file)
     // and his outline swells from ring to ring: a groove's points go in as he shortens (0.09 mm at most)
     const groove = attribute('color', 'vec4').a.oneMinus().mul(tv.mul(0.80).add(0.20)).mul(0.0009 * (opts_.swell ?? 1));
-    m.positionNode = positionLocal.sub(normalLocal.mul(tv.mul(0.95).add(0.05).oneMinus().mul(a.z.greaterThan(0.7).select(0.0024, 0.0)).add(groove)));
+    const round_ = mesh?.isSkinnedMesh && opts_.rounded !== false ? rounded(mesh) : null, lies = positionLocal.sub(normalLocal.mul(tv.mul(0.95).add(0.05).oneMinus().mul(a.z.greaterThan(0.7).select(0.0024, 0.0)).add(groove)));
+    m.positionNode = round_ ? lies.add(round_) : lies;
     const inner = at.w.greaterThan(0.5).select(1.0, 0.0).toVar(), hair = at.z.smoothstep(0.02, 0.2).toVar();
     // ---------------------------------------------------------------- the relief: the page's grooves pulled flat or pressed together, the fine folds over them
     const nt = texture(src.normalMap, st).rgb.mul(2.0).sub(1.0).toVar(), g0 = nt.xy.div(nt.z.max(0.2));
@@ -230,6 +252,7 @@ export function ringedMaterial(src, U, mesh) {
 const _dressed = new WeakMap();
 export function dressRinged(o, U) {
     const src = o.material; if (src?.userData?.bestiary !== 'ringed_skin') return false;
+    middleLine(o);                                                               // (known to every one of them, for what rides on him)
     const at = src.map || src, key = `${U.look}|${o.skeleton?.bones.length ?? 0}`;
     let row = U.own ? null : _dressed.get(at); if (!row) { row = new Map(); if (!U.own) _dressed.set(at, row); }
     let q = row.get(key); if (!q) row.set(key, (q = { m: ringedMaterial(src, U, o), U }));

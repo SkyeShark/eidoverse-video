@@ -135,6 +135,7 @@ export function wingUniforms(opts = {}) {
         // white foil against a bright sky. And a vein's own shine: whole, its two flanks mirror so much that amber reads as white wire
         graze: THREE.uniform(opts.wingGraze ?? 0.27),
         vein: THREE.uniform(opts.wingVeinShine ?? 0.16),
+        glow: THREE.uniform(opts.wingGlow ?? 1.0),                              // 'clear': against the light the skin's thousands of fine hairs shine: a wing before the sun is a sheet of pale gold
         there: THREE.uniform(1.0),                                              // 'clear': how much of the whole wing is there (insect_flight.js: at 230 strokes a second it is a ghost in its own blur)
         shadowOpen: THREE.uniform(opts.wingShadowOpen ?? 0.0),                  // how much light falls through the wing onto what lies behind it, in sevenths (a luna 2/7, a monarch 1/7): so many texels of its shadow stay open; for a filter wider than three texels
     };
@@ -196,11 +197,11 @@ export function clearWing(src, W = wingUniforms()) {
         T.specularF90.assign(cover.mul(W.graze));
     };
     // a pigmented wall lit from behind glows in its own colour
-    m.thicknessColorNode = col.mul(op).mul(cover).mul(0.45);
-    m.thicknessDistortionNode = float(0.2);
+    m.thicknessColorNode = col.mul(op).mul(0.45).add(vec3(0.088, 0.066, 0.034).mul(op.oneMinus()).mul(W.glow)).mul(cover);
+    m.thicknessDistortionNode = float(0.42);                                                   // (by the lean of its pleats: the glow is broken as the skin is)
     m.thicknessAmbientNode = float(0.0);
     m.thicknessAttenuationNode = float(1.0);
-    m.thicknessPowerNode = float(2.0);
+    m.thicknessPowerNode = float(2.6);
     m.thicknessScaleNode = float(1.0);
     if (THREE.mrt && !globalThis.EANPA_NO_MRT) {
         // the G-buffer pass merges this into its own outputs (nothing written: what is behind keeps its normal). A render WITHOUT a G-buffer (a
@@ -219,6 +220,7 @@ export function clearWing(src, W = wingUniforms()) {
         m.maskShadowNode = ign.lessThan(op.mul(W.shadow).add(0.10).mul(cover));
     }
     m.name = (src.name || 'wing') + '_clear';
+    m.userData.wingPage = { pack: src.thicknessMap, map: src.map };              // for the blur of a beating wing (insect_blur.js): its own veins
     return m;
 }
 

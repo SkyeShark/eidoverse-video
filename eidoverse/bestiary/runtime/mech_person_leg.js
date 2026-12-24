@@ -102,6 +102,8 @@ export function mechPersonLeg(mesh, rec) {
 
 // ------------------------------------------------------------------------------------------------ worn by a person
 // const leg = await wearPersonLeg(person, { path: '.../person_leg_F_L.glb' });      leg.level(1); leg.follow.state; leg.remove();
+//     leg.cloth: what became of each garment that reaches into the collar, by its name: 'pleated' (a trouser leg), 'taken off' (a shoe), 'cut' (what only touches it), 'cut plain: ...' (a trouser leg with too few points to
+//     gather, and why)
 //
 // person: anything with { bones: Map name -> Bone, group } whose bones carry the human's own names (calf_L, foot_L, ball_L or their right twins). The leg is one skinned mesh, one material, one draw call; its helper joints
 // are made under the person's own; what follows is reckoned once a frame, just before the renderer asks for the skin, so any driver (a clip, a solver, a hand on a slider) may move the person.
@@ -143,16 +145,20 @@ export async function wearPersonLeg(api, opts = {}) {
     mesh.userData.cyborgPart = 'mech_leg';
     const follow = mechPersonLeg(mesh, rec.follow), base = sk.update;
     sk.update = function () { follow.update(); base.call(this); };
-    const cut = [], under = new Set();                                       // all that hangs from the calf: twists and pads of the living leg included
+    const cut = [], cloth = {}, under = new Set();                                       // all that hangs from the calf: twists and pads of the living leg included
     bones.get(own[0]).traverse((o) => { if (o.isBone) under.add(o.name); });
     if (opts.cut !== false && rec.seat) {
         const lip = lipOf(mesh, own), done = new Map(), all = [];
         group.traverse((o) => { if (o.isSkinnedMesh && o !== mesh && !o.userData.cyborgPart) all.push(o); });
         for (const o of all) {
             const was = o.geometry;
-            if (!done.has(was)) { const n = (/^garment/.test(o.name) && tuckCloth(o, own[0], lip)) || seatSkin(o, rec.seat, under); done.set(was, n ? { n, geometry: o.geometry } : null); }      // (a mesh that is drawn twice keeps one body)
+            if (!done.has(was)) {                                            // (a mesh that is drawn twice keeps one body)
+                let why = null;                                              // (what tuckCloth says of it: 'taken off', or why it could not be gathered)
+                const worn = /^garment/.test(o.name), tucked = worn ? tuckCloth(o, own[0], lip, (x) => { why = x; }) : 0, n = tucked || seatSkin(o, rec.seat, under);
+                done.set(was, n ? { n, geometry: o.geometry, way: !worn ? null : tucked ? why ?? 'pleated' : why ? `cut plain: ${why}` : 'cut' } : null);
+            }
             const r = done.get(was);
-            if (r) { o.geometry = r.geometry; cut.push([o.name, r.n, o, was, r.geometry]); }
+            if (r) { o.geometry = r.geometry; cut.push([o.name, r.n, o, was, r.geometry]); if (r.way) cloth[o.name] = r.way; }
         }
     }
     group.add(mesh);
@@ -160,7 +166,7 @@ export async function wearPersonLeg(api, opts = {}) {
     // opts.style, leg.style(...): another look for it (cyborg_styles.js), read only when one is asked for
     const style = async (s) => (await import('./cyborg_styles.js')).styleCyborg(mesh, s);
     if (opts.style != null) await style(opts.style);
-    return { mesh, follow, levels, cut: cut.map(([n, k]) => [n, k]), record: rec, uniforms: U, style, level(l) { levels?.force(l); },
+    return { mesh, follow, levels, cut: cut.map(([n, k]) => [n, k]), cloth, record: rec, uniforms: U, style, level(l) { levels?.force(l); },
         remove() { mesh.removeFromParent(); for (const h of made) h.removeFromParent(); for (const [, , o, was, now] of cut) if (o.geometry === now) o.geometry = was; } };      // (her own leg is whole again; the leg put on last comes off first)
 }
 
@@ -206,7 +212,7 @@ export function lipOf(part, own, N = 48) {
     const read = (A, f) => { const x = (f / (2 * Math.PI) + 0.5) * N - 0.5, i = Math.floor(x), w = x - i; return A[((i % N) + N) % N] * (1 - w) + A[(((i + 1) % N) + N) % N] * w; };
     return { polar, along: (f) => read(T, f), radius: (f) => read(R, f), place: (h, r, f) => new THREE.Vector3().copy(o).addScaledVector(u, h).addScaledVector(a, r * Math.cos(f)).addScaledVector(b, r * Math.sin(f)) };
 }
-export function tuckCloth(mesh, calfName, lip) {
+export function tuckCloth(mesh, calfName, lip, tell = () => {}) {
     const g = mesh.geometry, P = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, calf = mesh.skeleton.bones.findIndex((b) => b.name === calfName);
     if (!si || !sw || !g.index || calf < 0) return 0;
     const s = calfName.slice(-2), n = P.count, side = mesh.skeleton.bones.map((b) => (b.name.endsWith(s) ? 1 : /_[LR]$/.test(b.name) ? -1 : 0)), far = new Float32Array(n).fill(-1), V = new THREE.Vector3(), back = mesh.bindMatrix.clone().invert();
@@ -233,12 +239,15 @@ export function tuckCloth(mesh, calfName, lip) {
         for (let k = 2; k < poly.length; k++) keep.push(poly[0], poly[k - 1], poly[k]);
     }
     for (const [i, j, f] of list) { V.fromBufferAttribute(P, i).lerp(new THREE.Vector3().fromBufferAttribute(P, j), f).applyMatrix4(mesh.bindMatrix); round.add(Math.floor((lip.polar(V.x, V.y, V.z)[2] / (2 * Math.PI) + 0.5) * 24)); }
+    if (!list.length) tell('taken off');                                          // (all of it lies past the rim: a shoe)
     if (list.length && round.size < 22) return 0;                                 // (it does not close round the calf: no trouser leg)
     for (const q of keep) if (q < n) used[q] = 1;
     const spare = [];
     for (let i = 0; i < n; i++) if (!used[i] && far[i] > UNDER) spare.push(i);
     if (spare.length < list.length) {                                             // THE NUMBER OF POINTS STAYS (others count on it: a body's second mesh, its lighter levels, its shapes). No trouser of the kit has too few; one that ends just past the rim is cut as the skin is, along its own triangles
-        console.warn(`[mech_person_leg] ${mesh.name}: ends ${(1000 * far.reduce((m, x) => Math.max(m, x), 0)).toFixed(0)} mm past the collar's rim and has ${spare.length} points to spare where a clean hem needs ${list.length}: it is cut along its own triangles`);
+        const why = `it ends ${(1000 * far.reduce((m, x) => Math.max(m, x), 0)).toFixed(0)} mm past the collar's rim and has ${spare.length} points to spare where a clean hem needs ${list.length}`;
+        tell(why);
+        console.warn(`[mech_person_leg] ${mesh.name}: ${why}: it is cut along its own triangles`);
         return 0;
     }
     const out = g.clone();

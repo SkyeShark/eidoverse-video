@@ -241,7 +241,7 @@ function onFoot(S, W, L, base) {
 // commands: [t, { look: [yaw, pitch] | sniff: 0..1 | dig: seconds | tongue: 0..1 | touch: 'L' | 'R' | jaw | lids | blink | roll: 0..1 | open, in: seconds }]
 const smoother = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };
 function lifeOf(N, seed) {
-    const C = { yaw: [], pitch: [], sniff: [], jaw: [], lids: [], tongue: [], w: [], still: [] }, digs = [], blinks = [], touches = [], falls = [];
+    const C = { yaw: [], pitch: [], sniff: [], jaw: [], lids: [], tongue: [], w: [], still: [], opening: [] }, digs = [], blinks = [], touches = [], falls = [];
     const put = (k, t, v, T, f) => { C[k].push({ t, v, T, f }); C[k].sort((a, b) => a.t - b.t); };
     const told = (k, t, v0 = 0) => { let v = v0; for (const e of C[k]) { if (e.t >= t) break; const x = (t - e.t) / Math.max(e.T, 1e-3); v = v + (e.v - v) * (e.f ? e.f(clamp(x, 0, 1)) : smoother(x)); } return v; };
     const quick = (x) => { const u = Math.pow(x, 0.72); return u * u * (3 - 2 * u); };                      // off at once, slower at the end: muscles that pull a coat of plates tight
@@ -254,14 +254,17 @@ function lifeOf(N, seed) {
         if (o.roll) {
             // the start: a flinch of a tenth of a second, then the head goes down between the hind legs and the tail comes round; over on his side at the end
             const to = o.roll === true ? 1 : o.roll, T = (o.in ?? 1.05) * (0.45 + 0.55 * to);
-            put('w', t + 0.10, to, T, quick); put('yaw', t, 0, 0.2); put('pitch', t, 0, 0.2); put('sniff', t, 0, 0.15); put('tongue', t, 0, 0.12); put('lids', t + 0.02, 1, 0.09); put('still', t, 1, 0.10);
+            put('opening', t, 0, 0); put('w', t + 0.10, to, T, quick); put('yaw', t, 0, 0.2); put('pitch', t, 0, 0.2); put('sniff', t, 0, 0.15); put('tongue', t, 0, 0.12); put('lids', t + 0.02, 1, 0.09); put('still', t, 1, 0.10);
             if (to > 0.95) falls.push(t + 0.10 + T);
         }
+        if (o.opening != null) put('opening', t, +o.opening, 0);                     // (for measuring the way back over the ground)
         if (o.open) {
-            // he listens first; the tail loosens and the nose comes out; a long look; then slowly all of him
             const T = o.in ?? 7.5;
-            put('w', t, 0.80, 0.24 * T); put('lids', t + 0.10 * T, 0, 0.08 * T); put('sniff', t + 0.24 * T, 0.6, 0.10 * T); put('w', t + 0.42 * T, 0.40, 0.26 * T); put('yaw', t + 0.62 * T, 16, 0.12 * T);
-            put('w', t + 0.68 * T, 0, 0.32 * T); put('yaw', t + 0.80 * T, -12, 0.16 * T); put('sniff', t + 0.96 * T, 0, 0.3 * T); put('yaw', t + 1.06 * T, 0, 0.2 * T); put('still', t + 0.9 * T, 0, 0.3 * T);
+            if (N.opens && told('w', t) > 0.97) {
+                // he listens; the tail loosens, and while it slides off him the whole ball turns over on to its feet, head and legs still inside: one flowing move; a moment later the nose comes out, a long look, and slowly all of him
+                put('opening', t, 1, 0); put('w', t + 0.01 * T, 0.44, 0.47 * T); put('lids', t + 0.44 * T, 0, 0.08 * T); put('w', t + 0.455 * T, 0.22, 0.19 * T); put('sniff', t + 0.56 * T, 0.7, 0.08 * T); put('yaw', t + 0.60 * T, 20, 0.10 * T); put('w', t + 0.72 * T, 0, 0.28 * T);
+            } else { put('w', t, 0.80, 0.24 * T); put('lids', t + 0.10 * T, 0, 0.08 * T); put('sniff', t + 0.24 * T, 0.6, 0.10 * T); put('w', t + 0.42 * T, 0.40, 0.26 * T); put('yaw', t + 0.62 * T, 16, 0.12 * T); put('w', t + 0.68 * T, 0, 0.32 * T); }
+            put('yaw', t + 0.80 * T, -12, 0.16 * T); put('sniff', t + 0.96 * T, 0, 0.3 * T); put('yaw', t + 1.06 * T, 0, 0.2 * T); put('still', t + 0.9 * T, 0, 0.3 * T);
         }
         if (o.jaw != null) put('jaw', t, o.jaw, o.in ?? 0.4);
         if (o.lids != null) put('lids', t, o.lids, o.in ?? 0.4);
@@ -284,17 +287,31 @@ function lifeOf(N, seed) {
     return { tell, told, blinkAt, digAt, touchAt, rock };
 }
 
-// one number w 0 .. 1 rolls him up; each part has its own share of it: head and neck first, then the back, the legs, the tail last; and over on his side
-export function rolled(N, w) {
-    const f = (k) => ss(N.shares[k][0], N.shares[k][1], w), s = { neck: f('neck'), back: f('back'), tail: f('tail'), arm: f('arm'), leg: f('leg'), over: f('over'), soft: f('soft') }, v = (a, k) => a.map((x) => x * k), B = N.ball, up = ss(0.0, 0.17, w) * (1 - ss(0.22, 0.46, w));     // while the head goes under he lifts his front, so that the nose clears the ground (and holds the tail up meanwhile)
+// ways of the limbs while he rolls (N.ball.ways: { arm | leg | arm_R ..: [[w, { swing .. }], ..] }): the stances they pass through between standing and the closed ball, so that head and neck find room between the hind legs;
+// N.ball.waysOpen: the same for the way back, when he opens (N.opens)
+const limbWay = (N, ways = N.ball.ways) => {
+    const out = {};
+    for (const kind of ['arm_L', 'arm_R', 'leg_L', 'leg_R']) {
+        const W = ways?.[kind] ?? ways?.[kind.slice(0, 3)];
+        if (!W) continue;
+        const names = [...new Set([...W.flatMap(([, v]) => Object.keys(v)), ...Object.keys(N.ball[kind])])], none = (n) => (n === 'size' ? 1 : 0), rows = [...W, [1, N.ball[kind]]];
+        const f = through(rows.map(([w]) => w), rows.map(([, v]) => names.map((n) => v[n] ?? none(n))));
+        out[kind] = { from: rows[0][0], at: (w) => { const y = f(w), o = {}; names.forEach((n, i) => { o[n] = y[i]; }); return o; } };
+    }
+    return out;
+};
+// one number w 0 .. 1 rolls him up; each part has its own share of it: head and neck first, then the back, the legs, the tail last; and over on his side. Opening he takes another way back (N.opens: its own shares): the tail first, then he turns
+// over on to his feet, still a ball, and only then neck, head and legs come out
+export function rolled(N, w, opening = 0) {
+    const Z = opening > 0.5 && N.opens ? { ...N.shares, ...N.opens } : N.shares, f = (k) => ss(Z[k][0], Z[k][1], w), s = { neck: f('neck'), back: f('back'), tail: f('tail'), arm: f('arm'), leg: f('leg'), over: f('over'), soft: f('soft') }, v = (a, k) => a.map((x) => x * k), B = N.ball, up = ss(0.0, 0.17, w) * (1 - ss(0.22, 0.46, w));     // while the head goes under he lifts his front, so that the nose clears the ground (and holds the tail up meanwhile)
     return { s, back: v(B.back, s.back), neck: v(B.neck, s.neck), head: { pitch: B.head.pitch * s.neck }, tail: B.tail.map((x, i) => x * s.tail - (i < 3 ? 0.42 * N.tuck * up : 0)), tail_side: B.tail_side.map((x, i) => x * s.tail + (i < 5 ? (N.tailUp ?? 0) / 5 * ss(0.40, 0.60, w) * (1 - ss(0.72, 0.92, w)) : 0)), tail_roll: v(B.tail_roll, s.tail), chest: s.soft, belly: s.soft, roll: N.over * s.over,
         pitch: -N.tuck * up };
 }
 const limbMix = (a, b, w) => { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const n = k === 'size' ? 1 : 0; o[k] = mix(a[k] ?? n, b[k] ?? n, w); } return o; };
 // the whole stance at w, his feet not yet on the ground (for measuring the way of the ball over it)
 export function rolledWhole(N, w) {
-    const r = rolled(N, w), q = { ...r };
-    for (const sd of 'LR') { q[`arm_${sd}`] = limbMix({}, N.ball[`arm_${sd}`], r.s.arm); q[`leg_${sd}`] = limbMix({}, N.ball[`leg_${sd}`], r.s.leg); }
+    const r = rolled(N, w), q = { ...r }, way = limbWay(N);
+    for (const sd of 'LR') for (const kind of ['arm', 'leg']) { const W = way[`${kind}_${sd}`]; q[`${kind}_${sd}`] = W ? limbMix({}, W.at(w), ss(0, W.from, w)) : limbMix({}, N.ball[`${kind}_${sd}`], r.s[kind]); }
     return q;
 }
 
@@ -310,13 +327,14 @@ export function roller(N, path, { seed = 1, mm = 1000, life = [] } = {}) {
     }
     const steps = stepsOf(path, legs, G, mm, seed), H = lifeOf(N, seed), B = N.ball;
     for (const [t, o] of life) H.tell(t, o);
+    const down = limbWay(N), up_ = N.opens && N.ball.waysOpen ? limbWay(N, N.ball.waysOpen) : down;
     const wob = (k, hz) => { const p = [0, 1, 2].map((i) => TAU * hash01(k * 17 + i, seed)), f = [1, 0.618, 1.483].map((q) => q * hz * TAU); return (t) => 0.5 * Math.sin(f[0] * t + p[0]) + 0.32 * Math.sin(f[1] * t + p[1]) + 0.18 * Math.sin(f[2] * t + p[2]); };
     const W = [0.10, 0.13, 0.07, 0.11, 0.21].map((hz, k) => wob(k, hz)), arm = (v, w) => limbMix(v[0], v[1], w);
-    const ground = through(N.ground.w, N.ground.w.map((_, i) => [N.ground.x[i], N.ground.y[i], N.ground.z[i]]));
+    const table = (g) => through(g.w, g.w.map((_, i) => [g.x[i], g.y[i], g.z[i]])), ground = table(N.ground), groundOpen = N.groundOpen ? table(N.groundOpen) : ground;
     function at(t) {
         steps.upTo(t);
-        const s = steps.at(t), w = clamp(H.told('w', t), 0, 1), out = 1 - ss(0, 0.25, w), om = s.om * out, c = s.c, Y = G.sway, wv = (n, a, top) => a * Math.cos(TAU * n * (c - top)), dg = H.digAt(t), dig = dg.g * out * (1 - ss(0.1, 0.6, s.om));
-        const sn = H.told('sniff', t) * out * (1 - 0.75 * dig), br = 0.5 - 0.5 * Math.cos(TAU * N.breath * (1 + 0.5 * om) * t), r = rolled(N, w), g = ground(w), rock = H.rock(t) * ss(0.9, 1, w);
+        const s = steps.at(t), w = clamp(H.told('w', t), 0, 1), op = H.told('opening', t), out = op > 0.5 && N.opens ? 1 - ss(0.10, 0.34, w) : 1 - ss(0, 0.25, w), om = s.om * out, c = s.c, Y = G.sway, wv = (n, a, top) => a * Math.cos(TAU * n * (c - top)), dg = H.digAt(t), dig = dg.g * out * (1 - ss(0.1, 0.6, s.om));
+        const sn = H.told('sniff', t) * out * (1 - 0.75 * dig), br = 0.5 - 0.5 * Math.cos(TAU * N.breath * (1 + 0.5 * om) * t), r = rolled(N, w, op), way = op > 0.5 ? up_ : down, g = (op > 0.5 ? groundOpen : ground)(w), rock = H.rock(t) * ss(0.9, 1, w);
         // ---- the trunk: carried level on the hind legs; it leans over the foot that stands, twice a stride it rises, it turns a little with each step
         const roll = om * wv(1, Y.roll, 0.32), yaw = om * wv(1, Y.yaw, 0.02), pitch = r.pitch + om * (Y.lean + wv(2, Y.pitch, 0.10)) + N.dig.pitch * dig, flinch = H.told('still', t) * (1 - ss(0, 0.2, w)) * out;
         const at_ = [g[0] + om * wv(1, Y.side, 0.32), g[1] + om * (Y.high + wv(2, Y.up, 0.32)) - 5 * flinch + 0.6 * br * out, g[2] + om * wv(2, Y.surge, 0.55)];
@@ -341,13 +359,14 @@ export function roller(N, path, { seed = 1, mm = 1000, life = [] } = {}) {
                 const p = N.dig.hz * dg.x + ph, u = p - Math.floor(p), d = N.dig.ways, n = d.length, i = Math.floor(u * n), f = smoother(u * n - i), z = arm([d[i], d[(i + 1) % n]], f), m = arm([a, z], dig);
                 Object.assign(a, m);
             }
-            q[`arm_${sd}`] = w > 0 ? arm([a, B[`arm_${sd}`]], r.s.arm) : a;
-            q[`leg_${sd}`] = w > 0 ? arm([{}, B[`leg_${sd}`]], r.s.leg) : {};
+            const wa = way[`arm_${sd}`], wl = way[`leg_${sd}`];
+            q[`arm_${sd}`] = w > 0 ? (wa ? arm([a, wa.at(w)], ss(0, wa.from, w)) : arm([a, B[`arm_${sd}`]], r.s.arm)) : a;
+            q[`leg_${sd}`] = w > 0 ? (wl ? arm([{}, wl.at(w)], ss(0, wl.from, w)) : arm([{}, B[`leg_${sd}`]], r.s.leg)) : {};
             q.chest = Math.max(q.chest, 0.7 * fold, 0.75 * dig);
         }
         // the nose may come down to the ground, never into it: what is missing the neck gives back
         let P = rig.pose(q);
-        const own_ = 1 - ss(0, 0.09, w);
+        const own_ = op > 0.5 && N.opens ? 1 - ss(0.12, 0.26, w) : 1 - ss(0, 0.09, w);          // (opening he sniffs while his neck is still half bent: there, too, the ground holds the nose)
         const tips = Array.isArray(N.nose[0]) ? N.nose : [N.nose], hd = ix.get('head'), nk = N.neck.map((n) => ix.get(n));
         if (own_ > 0) for (let i = 0; i < 3; i++) {
             let low = null;

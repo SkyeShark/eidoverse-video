@@ -230,6 +230,10 @@ export function insectMotion(bones, seed, group, sp, opts = {}) {
     function plant(L, S, k) {
         const key = L.i * 1e6 + k, was = L.frozen.get(k) ?? plants.get(key);
         if (was && (was.fixed || (was.v === version && was.len === S.n) || was.v === version && was.full)) return was;
+        if (N.even) {                                                                             // (a leg that was near the end of its swing when she started from rest does not make that step in four thousandths of a second: it stays where it stands)
+            const c0 = up(L, k - 1), c1 = down(L, k); let go = null; for (const q of S.starts) if (q > c0 && q < c1) go = q;
+            if (go != null && (go - c0) / (c1 - c0) > 0.45) { const o = { ...plant(L, S, k - 1), fixed: false, v: version, len: S.n, full: k - L.off < S.C[S.n - 1] - 1e-9 }; plants.set(key, o); return o; }
+        }
         const c = k - L.off + duty * L.center, tm = gait.timeOfCycle(S, c), bm = gait.bodyM(S, tm), g = s3(1.6 * going(S, tm));
         const jx = J(L.i * 57 + k * 11 + 2) * N.uneven.place * mm * g, jz = J(L.i * 57 + k * 11 + 3) * N.uneven.place * 1.25 * mm * g;
         const x = mix(L.Ns.x, L.Nw.x, g) + jx, z = mix(L.Ns.z, L.Nw.z, g) + jz, a = Math.cos(bm.th), b = Math.sin(bm.th);
@@ -396,7 +400,10 @@ export function insectMotion(bones, seed, group, sp, opts = {}) {
         // an ankle carried higher than the knee likes (over a stone): the foot lies flatter instead
         if (!f.stance && A.y > roof) { let lo = -30, hi = slope; for (let i = 0; i < 9; i++) { const m = 0.5 * (lo + hi); if (lay(m).y > roof) hi = m; else lo = m; } const k = s3((A.y - roof) / (0.35 * mm)); slope = mix(slope, lo, k); hang *= 1 - 0.7 * k; A = lay(slope); d = A.distanceTo(F); }
         // too far for thigh and shin: the foot turns its ankle toward the hip, as far as it goes
-        if (d > far) { let lo = slope, hi = slope, dl = d; for (const s of [-14, 14, 28, 42]) { const q = lay(slope + s).distanceTo(F); if (q < dl) { dl = q; hi = slope + s; } }
+        if (N.even) {                                                                             // (`even` in her record: the same without steps. The nearer the leg is to its full length, the more the foot turns its ankle toward the hip:
+            const w = s3((d / L.reach - 0.86) / 0.16);                                            //  the slope that brings it nearest is searched for, so nothing springs while she sets down. The ant's own way stays below)
+            if (w > 0) { const D = (s) => lay(s).distanceTo(F); let a = slope - 16, b = slope + 46; for (let i = 0; i < 18; i++) { const u = b - 0.618034 * (b - a), v = a + 0.618034 * (b - a); if (D(u) < D(v)) b = v; else a = u; } slope = mix(slope, 0.5 * (a + b), w); A = lay(slope); d = A.distanceTo(F); }
+        } else if (d > far) { let lo = slope, hi = slope, dl = d; for (const s of [-14, 14, 28, 42]) { const q = lay(slope + s).distanceTo(F); if (q < dl) { dl = q; hi = slope + s; } }
             if (hi !== slope) { for (let i = 0; i < 12; i++) { const m = 0.5 * (lo + hi); if (lay(m).distanceTo(F) > far) lo = m; else hi = m; } A = lay(hi); d = A.distanceTo(F); slope = hi; } else { A = lay(slope); d = A.distanceTo(F); } }
         // in the air it never folds shut: the foot keeps off the hip (softly, and not where it must meet its hold)
         if (!f.stance) { const least = N.fold * L.reach, x = d - least, off = (0.5 * (x + Math.hypot(x, 0.30 * mm)) - x) * s5(f.s / 0.18) * (1 - s5((f.s - 0.78) / 0.22)); if (off > 1e-4 * mm) { A.addScaledVector(t5.copy(A).sub(F).normalize(), off); d = A.distanceTo(F); } }
@@ -406,7 +413,7 @@ export function insectMotion(bones, seed, group, sp, opts = {}) {
             A.lerp(free.A, w); d = A.distanceTo(F);
         }
         L.err = Math.max(0, d - 0.9985 * L.reach); L.slope = slope; L.far = d / L.reach;
-        const dd = cl(d, Math.abs(L.Lf - L.Lt) * 1.02, 0.9985 * L.reach);
+        const k0 = 0.93 * L.reach, k1 = 0.982 * L.reach, dd = N.even ? Math.max(Math.abs(L.Lf - L.Lt) * 1.02, d < k0 ? d : k0 + (k1 - k0) * Math.tanh((d - k0) / (k1 - k0))) : cl(d, Math.abs(L.Lf - L.Lt) * 1.02, 0.9985 * L.reach);      // (even: a knee comes to its last degrees softly: out of the straight a knee springs)
         const u = t4.copy(A).sub(F).normalize();
         const al = Math.acos(cl((L.Lf ** 2 + dd ** 2 - L.Lt ** 2) / (2 * L.Lf * dd), -1, 1)), si = cl(L.Lf * Math.sin(al) / L.Lt, -1, 1), ga = (dd < Math.sqrt(Math.max(L.Lf ** 2 - L.Lt ** 2, 0)) ? Math.PI - Math.asin(si) : Math.asin(si));
         // the leg's plane: as at rest, turned with the coxa, then by the least turn to where the ankle is

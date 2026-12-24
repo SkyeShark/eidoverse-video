@@ -90,6 +90,7 @@ import { dressSteelPile, steelPileUniforms, wearSheen } from './steel_pile.js';
 import { attachSpiderWaspLife } from './spider_wasp_life.js';
 import { attachInsectFlight } from './insect_flight.js';
 import { attachInsectMouth } from './insect_mouth.js';
+import { attachLoad } from './insect_load.js';                  // what a bee carries home: c.pollen(0..1)
 // many far ones in one draw: Bestiary.swarm({ path, coat, n, level }) (runtime/swarm.js)
 import { makeSwarm } from './swarm.js';
 import { makeTrail } from './insect_trail.js';             // a road of hundreds: Bestiary.trail({ path, line, n, land })
@@ -140,6 +141,8 @@ import { insectMotion } from './insect_life.js';
 // a skin of tiny teeth under water or wet, by its material's extras bestiary 'shark_skin' (runtime/shark_skin.js)
 import { dressShark, sharkUniforms } from './shark_skin.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
+// a coat of stiff plates that cannot cut one another, laid anew each frame over the bent body (runtime/plates.js): a glb whose extras.bestiary has `plates`
+import { plateCoat } from './plates.js';
 import { bodyLevels } from './body_lod.js';
 // a coat of horn scales, each plate with a tone of its own, by a material's extras bestiary 'horn_scales' (runtime/horn_scales.js); and how an animal moves that walks on its hind legs and rolls into a ball
 // (runtime/roller.js): a glb whose motion.case is 'roller'
@@ -2567,6 +2570,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
 // beetle's life and pistons; its header there)
 
 export async function create(opts = {}) {
+    if (opts.remix) return (await import('./remixes.js')).remix(opts, create);          // A CREATURE PUT TOGETHER FROM SEVERAL ANIMALS, by its name: create({ remix: 'dragon' }) (runtime/remixes.js: the door, its recipes, its manual)
     // (B1) THE HUMAN on the VRM path (runtime/human.js: the controller's walk, the face driver, the talk visemes; the body glb by
     // sex, outfit and hand, the hair a coat on its bones); opts.vrm false (or motion 'limbed' / 'none') keeps A1's limbed biped on
     // the plain glb below (the solver's case). Loaded only when asked: a scene without a human never reads human.js
@@ -3111,6 +3115,7 @@ export async function create(opts = {}) {
         }
     }
     // THE BODY'S LIGHTER LEVELS (body_lod.js), when its glb carries them: api.bodyCtl { level, screen, drawn, force(level or null) }; opts.bodyLod { bias, force }, false: always level 0
+    const plated = opts.plates === false ? null : plateCoat(gltf, group, opts.plates || {});          // before the levels, which it shares
     if (opts.bodyLod !== false) api.bodyCtl = await bodyLevels(gltf, group, opts.bodyLod || {});
     if (fur && furKind === 'cat') {      // her eyes go with her coat unless the caller has said otherwise
         api.fur = fur;
@@ -3205,6 +3210,7 @@ export async function create(opts = {}) {
     if (gltf.userData?.bestiary?.motion?.mouth) attachInsectMouth(api, { record: gltf.userData.bestiary.motion.mouth, bones, group });
     // FLIGHT of an insect whose file has its record: c.fly(alt), c.land(), c.flight.path(line). Until a call is made it touches nothing
     if (gltf.userData?.bestiary?.motion?.fly) attachInsectFlight(api, { record: gltf.userData.bestiary.motion.fly, bones, group });
+    if (gltf.userData?.bestiary?.motion?.load) attachLoad(api, { record: gltf.userData.bestiary.motion.load, bones, group });
     // opts.sheen: the tarantula hawk's blue over this creature's own skin (true, or { colour, amount, dark, spread, shift }); c.sheen holds the numbers
     if (opts.sheen) api.sheen = wearSheen(group, opts.sheen);
     if (U.bristled && !hide) api.hide = U.bristled;              // api.hide.set({ pigment, belt, spots, mud, mudLine, wet, ... })
@@ -3218,6 +3224,8 @@ export async function create(opts = {}) {
     if (opts.cyborg && (opts.cyborg.style != null || opts.cyborg.parts?.some?.((p) => p.style != null))) await (await import('./cyborg_styles.js')).styleCreature(api, opts.cyborg);
     // WINGS ON ANY CREATURE (runtime/worn_wings.js mountWings): opts.wings true, or { which, size, colour, schedule, .. }; api.wings.fold(k, s), .beat(on), .hold({..}), .shake()
     if (opts.wings) api.wings = await mountWings(api, opts.wings, { species: sp.species, bytes: fileBytes, parse: (b, key) => parseShared(b, key), dress: (o) => dressPlumage(o, (U.plumage ??= plumageUniforms(opts))) });
+    // THE PLATES are laid last, when every joint stands where this frame wants it; c.plates.jump() before a cut
+    if (plated) { const inner = api.update; plated.levels(api.bodyCtl); api.update = (t) => { inner(t); plated.update(); }; api.plates = plated; }
     if (opts.auto !== false) (globalThis._autoCreatures || (globalThis._autoCreatures = [])).push(api.update);
     api.update(0);
     return api;

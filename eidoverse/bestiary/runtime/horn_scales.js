@@ -26,10 +26,14 @@ export function dressScales(o, U) {
                 // an old coat: the ribs rubbed off, the back polished pale
                 const up = THREE.normalWorldGeometry.y.smoothstep(0.1, 0.9), grey = c.dot(vec3(0.33, 0.45, 0.22));
                 c = mix(c, vec3(grey.mul(1.25).add(0.02)).mul(vec3(1.06, 1.0, 0.92)), U.wear.mul(up.mul(0.6).add(0.15)));
-                // earth lies as a thin veil on what looks up, thicker on some plates, and stays in the grooves
-                const veil = up.mul(0.85).add(0.10).mul(seat.b.mul(0.36).add(0.05)).mul(pk.r.oneMinus().mul(0.9).add(0.75)).mul(U.dust.min(2.0)).mul(U.wet.oneMinus()).clamp(0.0, 0.75);
+                // earth stays in the grooves and where a plate comes out from under the others, on some plates more; only straight out of the burrow (dust over 1) it also lies as a thin veil on what looks up
+                const groove = pk.b.mul(0.55).add(pk.r.oneMinus().mul(0.35)).clamp(0.0, 1.0), veil = groove.mul(seat.b.mul(0.55).add(0.20)).mul(up.mul(0.35).add(0.65)).mul(U.dust.min(1.0)).add(up.mul(0.42).mul(U.dust.sub(1.0).clamp(0.0, 1.0))).mul(U.wet.oneMinus()).clamp(0.0, 0.75);
                 m.colorNode = mix(c, vec3(U.dustColor).mul(0.80), veil);
                 m.roughnessNode = m.roughnessNode.add(0.02).add(seat.b.sub(0.45).mul(0.26)).add(veil.mul(0.40)).clamp(0.08, 1.0);          // the back rubbed dull, flanks and legs with a satin shine
+                // each plate is a leaf of horn that is seen from below as well (the tail's edge, the ball as it opens): there it is plain, darker and duller, its ribs hardly show. Shadows are cast as before, by what looks away from the light
+                const out = THREE.frontFacing.select(float(1.0), float(0.0));
+                m.colorNode = mix(m.colorNode.mul(0.55).add(vec3(0.012, 0.009, 0.007)), m.colorNode, out); m.roughnessNode = mix(float(0.72), m.roughnessNode, out);
+                m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide;
             }
         }
         m.userData = { ...src.userData, bestiaryHorn: true };

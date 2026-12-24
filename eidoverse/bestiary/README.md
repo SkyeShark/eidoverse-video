@@ -31,20 +31,21 @@ own entry point: the existing `Bestiary.create` characters and outfit API below 
 
 ## Animals in progress
 
-[32 realistic animals that load by name](../../work/bestiary/animals_in_progress/README.md), with pictures, their
+[39 realistic animals that load by name](../../work/bestiary/animals_in_progress/README.md), with pictures, their
 costs and what is still wrong with each: grey wolf, coyote, brown bear, desert cottontail, brown rat, llama, desert
-bighorn ram, red deer stag, red deer hind, red deer calf, African elephant bull, entelodont, platypus, desert
-tortoise, Komodo dragon, Arizona alligator lizard, red-tailed hawk, tiger shark, honey bee, Mexican redknee tarantula,
-tarantula hawk, giant desert hairy scorpion, bold jumping spider, water strider, Eastern firefly, monarch butterfly,
-luna moth, yucca moth, earthworm, and lighter versions of the octopus, the axolotl and the stag beetle. They walk,
-swim, fly and rest by themselves, and can wear each other's wings, horns and hides, and machine legs on the left, the
-right or both sides. Everything there is **work in progress** and will still change.
+bighorn ram, red deer stag, red deer hind, red deer calf, African elephant bull, domestic pig, entelodont, platypus,
+ground pangolin, desert tortoise, Komodo dragon, Arizona alligator lizard, red-tailed hawk, greater roadrunner,
+western gull, tiger shark, honey bee, Mexican redknee tarantula, tarantula hawk, giant desert hairy scorpion, bold
+jumping spider, water strider, Eastern firefly, monarch butterfly, luna moth, yucca moth, earthworm, red harvester
+ant, big-headed ant, soldier, leafcutter ant, and lighter versions of the octopus, the axolotl and the stag beetle.
+They walk, swim, fly and rest by themselves, and can wear each other's wings, horns and hides, and machine legs on the
+left, the right or both sides. Everything there is **work in progress** and will still change.
 
 ## What works today
 
 | Kind | What loads | How |
 |---|---|---|
-| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; and 29 [animals in progress](../../work/bestiary/animals_in_progress/README.md) | `Bestiary.create({ species, variant })` |
+| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; and 36 [animals in progress](../../work/bestiary/animals_in_progress/README.md) | `Bestiary.create({ species, variant })` |
 | Cyborg parts on an animal | machine forelegs with paws, legs with hooves, digging legs, eyes, a mechanical tentacle; left, right or both, in several looks | `Bestiary.create({ species: 'grey_wolf', cyborg: { foreleg: 'both', style: 'black_gold' } })` (who wears what: the animals' page above) |
 | Humans | a base woman and a base man (VRM 1.0, 116 joints), four outfits each, robot hands, 15 hair styles | `Bestiary.create({ species: 'human', sex, outfit, hand, hair })` |
 | Accessories | top hat, round glasses, peaked cap, monocle (in the runtime's table); more hats and soft props as files | `creature.wear(await Bestiary.accessory(name[, { path }]))` |
@@ -140,7 +141,8 @@ below are under `work/bestiary/`; sizes in MB as shipped.
 | File | Triangles | Textures | MB | Status |
 |---|---:|---|---:|---|
 | `octopus/octopus.glb` (203 joints, colour-change display packs) | 237,880 | 21 (max 2048) | 28.2 | live |
-| `realtime/stag_beetle/out/stag_beetle_light.glb` (the stag beetle by its plain name: the same animal on the same 104 joints, two lighter levels, 3 draw calls; authored at 10x life size) | 19,898 / 6,554 / 2,447 | 6 (max 2048) | 22.4 | live |
+| `animals_in_progress/models/stag_beetle_WIP.glb` (the stag beetle by its plain name: a new shape on the same 104 joints, three lighter levels, 3 draw calls; authored at 10x life size) | 10,870 / 3,958 / 1,918 / 782 | 7 (max 2048) | 6.6 | live |
+| `realtime/stag_beetle/out/stag_beetle_light.glb` (the former shape's light version, two lighter levels: load it by `path`) | 19,898 / 6,554 / 2,447 | 6 (max 2048) | 22.4 | delivered |
 | `beetle/out_b58/stag_beetle_rig.glb` (its heavier version, `variant: 'cinematic'`) | 49,568 | 12 (max 2048) | 41.8 | live |
 | `beetle/variants/crystal/out/crystal_r3/stag_beetle_crystal_rig.glb` (metallic crystal growths) | 57,079 | 26 (max 2048) | 48.0 | live |
 | `beetle/variants/crystal/out/ice_clear_r3/stag_beetle_crystal_rig.glb` (clear ice growths) | 51,855 | 26 (max 2048) | 47.4 | live |

@@ -50,6 +50,11 @@ export function crumbs({ shapes, material, unit = 0.01, most = 4096 } = {}) {
             for (const q of rows) {
                 const { mesh } = q, B = mesh.skeleton; X.set(0, 0, 0); Y.set(0, 0, 0);
                 for (const [j, w] of q.joints) { M.multiplyMatrices(B.bones[j].matrixWorld, B.boneInverses[j]).multiply(mesh.bindMatrix); X.addScaledVector(V.copy(q.p).applyMatrix4(M), w); const e = M.elements; V.set(e[0] * q.n.x + e[4] * q.n.y + e[8] * q.n.z, e[1] * q.n.x + e[5] * q.n.y + e[9] * q.n.z, e[2] * q.n.x + e[6] * q.n.y + e[10] * q.n.z); Y.addScaledVector(V, w); }
+                // a body whose skin follows a cubic between its joints (runtime/ringed_skin.js middleLine): the crumb goes with it
+                const L = mesh.userData.middleLine; if (L) {
+                    if (q.pair === undefined) { const j = [...q.joints].sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => a[0] - b[0]); q.pair = j.length > 1 && j[1][0] === j[0][0] + 1 && j[0][0] >= L.first && j[1][0] <= L.last ? { i: j[0][0], s: j[0][1] + j[1][1], h: (() => { const u = 0.5 - Math.sin(Math.asin(Math.max(-1, Math.min(1, 1 - 2 * j[1][1] / (j[0][1] + j[1][1])))) / 3); return 2 * (u * (1 - u)) ** 2 * (j[0][0] < L.split ? L.near : L.far); })() } : null; }
+                    if (q.pair) for (const [i, f] of [[q.pair.i + 1, 1], [q.pair.i, -1]]) { M.multiplyMatrices(B.bones[i].matrixWorld, B.boneInverses[i]).multiply(mesh.bindMatrix); const e = M.elements, k = -f * q.pair.h * q.pair.s; X.x += k * e[8]; X.y += k * e[9]; X.z += k * e[10]; }
+                }
                 X.applyMatrix4(A); Y.transformDirection(A); O.set(Math.cos(q.a), q.tilt[0], Math.sin(q.a)); Y.addScaledVector(V.set(-O.z, q.tilt[1], O.x), 0.35).normalize(); Z.crossVectors(O, Y).normalize(); O.crossVectors(Y, Z).normalize();
                 const e = M.elements, [a, b, c] = q.R; X.addScaledVector(Y, b * (1 - 2 * q.sink));
                 e[0] = O.x * a; e[1] = O.y * a; e[2] = O.z * a; e[3] = 0; e[4] = Y.x * b; e[5] = Y.y * b; e[6] = Y.z * b; e[7] = 0; e[8] = Z.x * c; e[9] = Z.y * c; e[10] = Z.z * c; e[11] = 0; e[12] = X.x; e[13] = X.y; e[14] = X.z; e[15] = 1; q.m.setMatrixAt(q.i, M);
