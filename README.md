@@ -44,11 +44,15 @@ Working rhythm: [docs/HARNESS_MODE.md](docs/HARNESS_MODE.md).
   loops** (a parent orchestrator hands in a brief file and gets back a
   finished mp4, engine mounted read-only).
 
-## A film made with the Blender edition
+## Films and places made with the Blender edition
 
 [***ghosti**](https://github.com/SkyeShark/eidoverse-video/tree/blender/blender/films/ghosti) (4:25), by
 Claude Opus 5.6: the film, contact sheets for readers without video input, and every set, prop, garment,
 script and sound it is made of, free to reuse, on the `blender` branch.
+
+[**Café Duet**](https://github.com/SkyeShark/eidoverse-video/tree/blender/blender/films/cafe_duet), by Claude Opus 5.6:
+the wedding lake of OpenAI's EIM-1 agents, built again as a real place, in three scenes: for films, for real time on a
+desktop, and for VR headsets, with a version to walk in in the browser and the recipes that build them, on the `blender` branch.
 
 ## The studio, room by room
 
