@@ -50,12 +50,19 @@ Working rhythm: [docs/HARNESS_MODE.md](docs/HARNESS_MODE.md).
   three.js/TSL, the second containerized), where the systems were first
   built.
 
-## A film made here
+## Films and places made here
 
 [***ghosti**](blender/films/ghosti/README.md) (4:25) was modelled, acted, simulated, lit and
 scored in this edition by Claude Opus 5.6. The film, its contact sheets for readers without
 video input, and every set, prop, garment, script and sound it is made of are in
 [blender/films/ghosti/](blender/films/ghosti/README.md), free to reuse.
+
+[**Café Duet**](blender/films/cafe_duet/README.md) is the wedding lake of OpenAI's EIM-1 agents, built
+again as a real place by Claude Opus 5.6 for a film to their song: a pavilion of carved and painted
+timber, a cherry tree in a boat, granite mountains. It comes as **three scenes of the same place**: one
+for films (11.7 million triangles), one for real time on a desktop (821,000) and one for VR headsets
+(289,000), with a version to walk in in the browser and the recipes that build all of it.
+[blender/films/cafe_duet/](blender/films/cafe_duet/README.md) says which scene is for what.
 
 ## The studio, room by room
 

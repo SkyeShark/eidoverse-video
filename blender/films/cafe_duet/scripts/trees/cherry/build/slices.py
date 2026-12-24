@@ -1,0 +1,5 @@
+"""slices.py <frames folder> out.jpg: how it moves: two rows and one column of pixels through time (time runs down / to the right), and the mean optical flow in pixels against the first frame"""
+import sys, glob, numpy as np, cv2
+F = sorted(glob.glob(sys.argv[1] + '/*.jpg')); I = [cv2.imread(f) for f in F]; h, w = I[0].shape[:2]; a = np.stack(I); R = [np.repeat(a[:, int(h * y)], 3, 0) for y in (.32, .62)]; C = np.repeat(a[:, :, int(w * .18)].transpose(1, 0, 2), 3, 1); C = cv2.resize(C, (w, h)); cv2.imwrite(sys.argv[2], np.vstack([I[0], *R, C])); g = [cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in I]
+for n, (x0, x1, y0, y1) in dict(left_arm=(.05, .22, .58, .75), crown_top=(.40, .60, .10, .30), right_tip=(.70, .80, .42, .55), trunk=(.48, .53, .72, .84), hull=(.40, .60, .87, .92), lantern=(.67, .73, .65, .74)).items():
+    s = np.s_[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]; q = [cv2.phaseCorrelate(g[0][s].astype(np.float32), k[s].astype(np.float32))[0] for k in g[::4]]; q = np.array(q); print('%-10s x %.2f..%.2f px  y %.2f..%.2f px   (1 px = %.1f mm)' % (n, q[:, 0].min(), q[:, 0].max(), q[:, 1].min(), q[:, 1].max(), 9.8 / w * 1000), flush=True)

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# build_land.sh [levels="game vr"]        the mountains and their trees, on the building machine: charts, rock bake, packing
+cd "$(dirname "$0")"; W=$PWD; MD=${MODELS:-$W/../../viewer/models}; export PATH=/opt/node/bin:$PATH OPENBLAS_NUM_THREADS=8; B="/opt/blender/blender -b --factory-startup"
+for l in ${1:-game vr}; do s=$([ $l = vr ] && echo 2048 || echo 4096); mkdir -p work/land_$l; [ -n "${PACKONLY:-}" ] || { python3 land_charts.py ../assets/land/out/near_$l.npz work/land_$l/low.npz atlas=$s && flock ${GPU_LOCK:-/tmp/venue_gpu.lock} timeout 900 $B -P export_land.py -- level=$l low=work/land_$l/low.npz out=work/land_$l size=$s > work/land_$l.log 2>&1; grep -aE "^LAND|^land|Error|Traceback" work/land_$l.log | cut -c1-240; grep -aq "^LAND" work/land_$l.log || { echo "!! the land was not exported ($l): nothing is packed"; exit 1; }; }
+python3 land_pack.py work/land_$l work/textures models="$MD" lod=$([ $l = vr ] && echo 2 || echo 1) imp=$([ $l = vr ] && echo 1024 || echo 2048) && python3 pack.py work/land_$l work/textures "$MD/land_$l.glb" kind=ktx2 max=$s; done; ls -la "$MD" | grep -E "land|imp|forest"

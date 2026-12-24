@@ -1,0 +1,60 @@
+"""rosewood.py <out> [tabletop] [rosewood] [apron]: the wood of the table for two and its stools. Real hardwood with its pores (CC0 scan wood_table_worn, 550 mm) stained and veined to rosewood, laid piece by piece as a joiner lays it.
+tabletop: 960 x 960 mm, the whole top seen from above: a ring of five curved segments round four boards; hand-planed, waxed, used: rings of tea, fine scratches, the edge pale where sleeves lie. rosewood: 1100 x 550 mm, repeats, grain along x.
+apron: 540 x 135 mm, one of the five aprons: a scroll carved in low relief, a bead along the cusped edge (EDGE(t), used by parts/_furniture.py too)."""
+import json, math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+Image.MAX_IMAGE_PIXELS = None; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import ware as W
+from ware import xp, xnd, noise, sm, lin, host, mix
+OUT = sys.argv[1]; _p = {}
+def EDGE(t): t = np.abs(t); return 40 + 9 * np.cos(3 * np.pi * t) * (1 - t) ** .6 + 54 * t ** 3.4 - 9 * np.exp(-t / .035)      # how far the apron hangs down (mm), t = -1 .. 1 from leg to leg
+def scan(kind, X, Y):
+    if kind not in _p: a = np.asarray(Image.open(f'{HERE}/photos/wood_table_worn_{kind}.jpg').convert('RGB' if kind == 'diff' else 'L'), 'f4') / 255.; a = a ** 2.2 if kind == 'diff' else a; m_ = a.mean(-1) if a.ndim == 3 else a; a = a * ((m_.mean() / nd.gaussian_filter(m_, 95, mode='wrap')) ** .85)[..., None] if a.ndim == 3 else a; _p[kind] = xp.asarray(a.astype('f4'))
+    a = _p[kind]; q = xp.stack([Y / 550. * a.shape[0], X / 550. * a.shape[1]]); return xp.stack([xnd.map_coordinates(a[..., k], q, order=1, mode='grid-wrap') for k in range(3)], -1) if a.ndim == 3 else xnd.map_coordinates(a, q, order=1, mode='grid-wrap')
+def wood(X, Y, seed, wrap=None):
+    """colour (n, 3), pore depth 0..1 at places X (along the grain), Y in mm. seed: another tree"""
+    c = scan('diff', X + 137. * seed, Y + 71. * seed); l_ = c.mean(-1); l_ = l_ / l_.mean(); s = seed * 40.; P = lambda sx, sy, z: xp.stack([(X + s * 9) / sx, (Y + s * 7) / sy, xp.full_like(X, z + s)], 1)
+    bend = noise(P(210., 150., 3.), 1., 81, 2) if wrap is None else 0.; f = Y + 7.5 * bend; band = noise(xp.stack([(X + s) / 620., f / 9.5, xp.full_like(X, s)], 1), 1., 82, 4, .62); fine = noise(xp.stack([(X + s) / 160., f / 2.6, xp.full_like(X, s + 5)], 1), 1., 83, 3, .6); vein = sm(.55, 1.9, band + .30 * fine)
+    k = xp.asarray(lin('6b2c1a').astype('f4'))[None] * (1 + .12 * band + .07 * fine)[:, None]; k = mix(k, lin('94502c'), .42 * sm(.3, 2.0, -band + .2 * fine)); k = mix(k, lin('210c08'), .66 * vein) * .74; k = k * (xp.clip(l_, .25, 2.2) ** 1.15)[:, None]; pore = xp.clip((.72 - l_) / .45, 0, 1); return k, pore
+def save(name, H_, W_, col, ro, z, mm, ao=None, metal=None):
+    r = lambda a: host(a).reshape((H_, W_) + tuple(a.shape[1:])); e = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)); z = r(z); gy, gx = np.gradient(z); gx /= mm; gy /= mm; n = np.stack([-gx, gy, np.ones_like(z)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); e(np.clip(r(col), 0, 1) ** (1 / 2.2)).save(f'{OUT}/{name}_colour.png'); e(n * .5 + .5).save(f'{OUT}/{name}_normal.png'); one = np.ones_like(z); e(np.stack([one if ao is None else r(ao), r(ro), one * 0], -1)).save(f'{OUT}/{name}_orm.png'); print(name, W_, H_, round(W.time.time() - W.T0, 1), 's', flush=True)
+def strokes(S, k, seed, n, l_, w=1):
+    """fine scratches as a cloth full of dust leaves them: flat arcs, thin, most of them round the middle"""
+    r = np.random.default_rng(seed); im = Image.new('L', (S, S)); d = ImageDraw.Draw(im)
+    for _ in range(n):
+        x, y = r.uniform(.05, .95, 2) * S; a = math.atan2(y - S / 2, x - S / 2) + math.pi / 2 + r.normal(0, .55); L = r.uniform(*l_) * k; b = r.normal(0, .35); q = [(x + L * t * math.cos(a + b * t), y + L * t * math.sin(a + b * t)) for t in np.linspace(-.5, .5, 14)]; d.line(q, fill=int(r.uniform(60, 255)), width=w)
+    return np.asarray(im, 'f4') / 255.
+def tabletop(S=4096, D=960.):
+    k = S / D; y, x = np.mgrid[0:S, 0:S].astype('f4'); x = xp.asarray((x.ravel() + .5) / k - D / 2); y = xp.asarray(D / 2 - (y.ravel() + .5) / k); r, a = xp.hypot(x, y), xp.arctan2(y, x); RI = 372.; col = xp.zeros((S * S, 3), 'f4'); pore = xp.zeros(S * S, 'f4'); step = xp.zeros(S * S, 'f4'); joint = xp.abs(r - RI) + .0; rg = np.random.default_rng(3)
+    c0, s0 = math.cos(math.radians(7)), math.sin(math.radians(7)); u, v = x * c0 + y * s0, -x * s0 + y * c0; edges = [-400, -178, 8, 191, 400]
+    for i in range(4): q = xp.where((r < RI) & (v >= edges[i]) & (v < edges[i + 1]))[0]; k_, p_ = wood(u[q] * (1 if i % 2 else -1), v[q], 1.7 + 2.3 * i); col[q] = k_ * float(rg.uniform(.86, 1.14)); pore[q] = p_; step[q] = float(rg.normal(0, .05))
+    for e in edges[1:-1]: joint = xp.minimum(joint, xp.where(r < RI, xp.abs(v - e), 99.))
+    for i in range(5):      # the ring: the grain of each segment runs along its chord, the ends meet in slanted joints
+        m = math.tau * (i + .25) / 5 + math.pi / 5; da = (a - m + math.pi) % math.tau - math.pi; q = xp.where((r >= RI) & (xp.abs(da) <= math.pi / 5))[0]; X, Y = -x[q] * math.sin(m) + y[q] * math.cos(m), x[q] * math.cos(m) + y[q] * math.sin(m); k_, p_ = wood(X, Y, 11.3 + 3.1 * i); col[q] = k_ * float(rg.uniform(.80, 1.12)); pore[q] = p_; step[q] = float(rg.normal(0, .06)) + .10; joint = xp.minimum(joint, xp.where(r >= RI, xp.abs(xp.abs(da) - math.pi / 5) * r, 99.))
+    p = xp.stack([x, y, x * 0], 1); big, mid, sml = noise(p, 190., 85, 2), noise(p, 46., 86, 3), noise(p, 9., 87, 3); line = xp.exp(-(joint / .30) ** 2) * (.75 + .35 * mid).clip(.2, 1); lap = sm(395, 458, r) * xp.clip(.45 + .35 * mid + 1.0 * xp.maximum(xp.exp(-((a - math.pi * .99) / .42) ** 2) + xp.exp(-((a + math.pi * .99) / .42) ** 2), xp.exp(-((a - .05) / .42) ** 2)), 0, 1)      # where arms lie: at the two stools
+    scr = xp.asarray(nd.gaussian_filter(strokes(S, k, 5, 520, (14, 120)), .55).ravel()) * 1.6; deep = xp.asarray(nd.gaussian_filter(strokes(S, k, 8, 26, (18, 85), 2), .7).ravel()) * 1.3
+    ring = xp.zeros_like(x)
+    for cx, cy, R_, g, a0 in ((-196., -92., 20.2, .95, .4), (-183., -104., 20.0, .55, 2.2), (214., -66., 22.0, .60, 4.2), (60., -238., 21., .35, 1.0)):
+        q = xp.hypot(x - cx, y - cy); th = xp.arctan2(y - cy, x - cx); ring = xp.maximum(ring, g * (xp.exp(-((q - R_ - .5 * noise(p, 14., 88, 2)) / .85) ** 2) * (.55 + .55 * noise(p, 16., 89, 2) + .35 * xp.cos(th - a0)).clip(0, 1) + .10 * sm(R_, R_ - 3, q)))
+    spots = sm(2.35, 2.75, noise(p, 7.5, 90, 1)) * sm(.2, 1.5, noise(p, 90., 91, 2)); col = col * (1 + .05 * big + .05 * mid)[:, None]; col = mix(col, col * xp.asarray(np.array([1.35, 1.55, 1.7], 'f4')), .55 * lap); col = mix(col, lin('120705'), .85 * line); col = mix(col, lin('0d0504'), .45 * pore); col = mix(col, lin('1a0a06'), .55 * ring); col = mix(col, col * 1.35 + .004, .35 * spots); col = mix(col, lin('8a5a3c'), .30 * scr.clip(0, 1) + .45 * deep.clip(0, 1))
+    z = .085 * big + .030 * mid + .004 * sml + step - .050 * pore - .34 * line - .014 * scr - .05 * deep - 1.4 * xp.clip((r - 455) / 5, 0, 1) ** 2 - .16 * xp.exp(-((r - 366.) / 1.6) ** 2); ro = xp.clip(.205 + .028 * mid + .018 * sml + .16 * pore + .30 * line + .17 * ring + .10 * spots + .16 * scr.clip(0, 1) + .2 * deep.clip(0, 1) - .055 * lap, .10, .9); save('tabletop', S, S, col, ro, z, 1 / k, 1 - .7 * line)
+def rosewood(W_=4096, D=1100.):
+    H_ = W_ // 2; k = W_ / D; y, x = np.mgrid[0:H_, 0:W_].astype('f4'); x = xp.asarray((x.ravel() + .5) / k); y = xp.asarray((y.ravel() + .5) / k); A = math.tau / D      # repeats: the veins are drawn on a torus
+    c = scan('diff', x, y); l_ = c.mean(-1); l_ = l_ / l_.mean(); T3 = lambda sx, sy, z: xp.stack([sx * xp.cos(x * A) + z, sx * xp.sin(x * A), y * 0 + z], 1); w = 9 * xp.sin(2 * math.pi * y / 550 + 1.5 * xp.sin(x * A)) ; per = lambda l__, s_: noise(xp.stack([110 / l__ * xp.cos(math.tau * (y + w * .6) / 550.) * 1.0, 110 / l__ * xp.sin(math.tau * (y + w * .6) / 550.), .9 * xp.sin(x * A) + s_], 1), 1., 92, 4, .62)
+    band = per(16., 0.); fine = per(3., 4.); vein = sm(.55, 1.9, band + .3 * fine); col = xp.asarray(lin('6b2c1a').astype('f4'))[None] * (1 + .12 * band + .07 * fine)[:, None]; col = mix(col, lin('94502c'), .42 * sm(.3, 2., -band)); col = mix(col, lin('210c08'), .66 * vein) * .74; col = col * (xp.clip(l_, .25, 2.2) ** 1.15)[:, None]; pore = xp.clip((.72 - l_) / .45, 0, 1); col = mix(col, lin('0d0504'), .45 * pore); ro = xp.clip(.27 + .03 * band + .16 * pore, .12, .9); save('rosewood', H_, W_, col, ro, .02 * band - .05 * pore, 1 / k)
+def apron(W_=4096, D=540., Hh=135.):
+    H_ = int(W_ * Hh / D); k = W_ / D; im = Image.new('L', (W_, H_)); d = ImageDraw.Draw(im); X0 = D / 2
+    def stroke(P, w):
+        P = W.spline(P, .5); w = 1.42 * np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(w)), w)
+        for (x, y), q in zip(P, w):
+            for s in (-1, 1): X = X0 + s * x; d.ellipse([(X - q / 2) * k, (y - q / 2) * k, (X + q / 2) * k, (y + q / 2) * k], fill=255)
+    def curl(x, y, R_, a0, turns, w): t = np.linspace(0, 1, 26); q = R_ * (1 - .80 * t); a = a0 + turns * math.tau * t; stroke(np.c_[x + q * np.cos(a), y + q * np.sin(a)], w)
+    # a hanging cloud head in the middle, a vine to each side with curls above and below, leaves that fill the corners by the legs
+    curl(9.5, 17., 9., math.pi, -.95, [3.2, 4.4, 3.6, 2.4]); stroke([(0, 8), (5, 6.5), (11, 7.2), (17, 11)], [2.2, 3.4, 3., 1.6]); stroke([(0, 27), (2.2, 22), (1., 17)], [2.4, 4., 1.6]); vine = [(18, 14), (40, 23), (66, 16), (92, 22), (120, 18), (150, 26), (184, 27), (214, 42), (238, 62)]; stroke(vine, [2., 3.6, 3.8, 3.4, 3.6, 3.8, 4., 3.8, 2.4])
+    for x, y, R_, a0, tr, w in ((47, 14.5, 7.5, .5, -1.1, [3.4, 3.2, 2.2]), (76, 25., 7.5, -2.6, 1.1, [3.4, 3.2, 2.2]), (106, 12.5, 7., .6, -1.1, [3.2, 3., 2.]), (134, 29., 8., -2.5, 1.1, [3.6, 3.4, 2.2]), (168, 15., 8.5, .7, -1.15, [3.8, 3.4, 2.2]), (196, 40., 7., -2.4, 1.15, [3.8, 3.4, 2.2]), (226, 30., 11.5, 1.0, -1.2, [4.4, 4., 2.4])): curl(x, y, R_, a0, tr, w)
+    for P, w in (([(58, 18), (62, 9), (72, 7)], [2, 4.4, 1.]), ([(86, 21), (90, 31), (84, 37)], [2, 4.4, 1.]), ([(114, 19), (120, 28), (116, 35)], [2, 4., 1.]), ([(143, 24), (146, 12), (155, 9)], [2, 4.6, 1.]), ([(170, 28), (168, 36), (160, 39)], [2, 4.4, 1.]), ([(206, 38), (204, 26), (210, 16)], [2, 4.8, 1.]), ([(222, 50), (213, 52), (208, 49)], [2, 4., 1.]), ([(240, 58), (250, 50), (253, 38)], [2, 4.6, 1.]), ([(236, 60), (246, 62), (252, 54)], [2, 5., 1.])): stroke(P, w)
+    m = np.asarray(im) > 127; e = nd.distance_transform_edt(m) / k; rel = 2.6 * np.sqrt(np.clip(1 - (1 - np.clip(e / 2.6, 0, 1)) ** 2, 0, 1)); y, x = np.mgrid[0:H_, 0:W_].astype('f4'); x, y = (x + .5) / k, (y + .5) / k; E_ = EDGE(x / D * 2 - 1); g = np.gradient(E_[0]) * k; dl = (E_ - y) / np.sqrt(1 + g[None] ** 2); bead = 1.5 * np.sqrt(np.clip(1 - ((dl - 3.4) / 1.7) ** 2, 0, 1)); bead = np.maximum(bead, 1.2 * np.sqrt(np.clip(1 - ((y - 2.4) / 1.4) ** 2, 0, 1))); z0 = np.maximum(rel, bead) - .5 * (nd.gaussian_filter(m.astype('f4'), 1.2 * k) > .02) * (~m); z0 = nd.gaussian_filter(z0, .22 * k)
+    c_, pore = wood(xp.asarray(x.ravel()), xp.asarray(y.ravel()), 7.7); occ = np.clip(sum(np.clip(nd.gaussian_filter(z0, l_ * k) - z0, 0, 9) * w for l_, w in ((.6, .55), (1.8, .5), (4., .35))), 0, .85); top = np.clip((z0 - nd.gaussian_filter(z0, 1.4 * k)) * 1.3, 0, 1); p = xp.stack([xp.asarray(x.ravel()), xp.asarray(y.ravel()), xp.zeros(x.size, 'f4')], 1); mid = noise(p, 30., 93, 3); oc, tp = xp.asarray(occ.ravel().astype('f4')), xp.asarray(top.ravel().astype('f4')); c_ = mix(c_, lin('0f0604'), xp.clip(oc * 1.1, 0, .9)); c_ = mix(c_, c_ * xp.asarray(np.array([1.6, 1.75, 1.8], 'f4')) + .004, xp.clip(tp * (.8 + .3 * mid), 0, .85)); c_ = mix(c_, lin('0d0504'), .4 * pore); ro = xp.clip(.27 + .35 * oc - .07 * tp + .03 * mid + .12 * pore, .12, .9); save('apron', H_, W_, c_, ro, xp.asarray(z0.ravel().astype('f4')) - .04 * pore, 1 / k, 1 - oc)
+if __name__ == '__main__':
+    for n in sys.argv[2:] or ['tabletop', 'rosewood', 'apron']: globals()[n]()

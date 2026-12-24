@@ -1,0 +1,27 @@
+// trees.js: far trees as octahedral impostors: one sheet of 18 x 18 views a tree, three of them blended with a look at their depth; lit like everything else by sky and lanterns. The sheets come from the trees' own workshop (trees/build/capture.py).
+import * as THREE from 'three';
+import { Discard, Fn, abs, asin, attribute, cameraPosition, clamp, cos, cross, dot, float, floor, length, max, min, mix, normalize, positionWorld, select, sin, smoothstep, sqrt, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { U, air, develop, lump, skyDiffuse } from './look.js';
+const zup = v => vec3(v.x, v.z.negate(), v.y), yup = v => vec3(v.x, v.z, v.y.negate()), DEG = 180 / Math.PI;
+export function forest(kind, J, at, a, b, views = 3) {
+  const g = new THREE.InstancedBufferGeometry(), n = at.length; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('foot', new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(q => q.slice(0, 3))), 3)); g.setAttribute('stand', new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(q => q.slice(3, 7))), 4)); g.instanceCount = n;
+  const m = new THREE.NodeMaterial(); m.name = 'imp_' + kind; m.side = THREE.DoubleSide; m.alphaToCoverage = true; m.fog = false; m.lights = false; const N = J.N, [k, ek, lo] = J.low, n1 = N - 1, foot = attribute('foot', 'vec3'), st = attribute('stand', 'vec4'), S = st.x, c = cos(st.y), s = sin(st.y), Wd = Math.min(J.round * 1.02, 1);
+  const turnIn = v => vec3(v.x.mul(c).add(v.y.mul(s)), v.y.mul(c).sub(v.x.mul(s)), v.z), aside = vec3(c.mul(J.mid[0]).sub(s.mul(J.mid[1])), s.mul(J.mid[0]).add(c.mul(J.mid[1])), 0).mul(S), axis = foot.add(vec3(0, 0, S.mul(J.mid[2]))), M = axis.add(aside), eye = zup(cameraPosition), look = normalize(eye.sub(M));
+  const lh = max(length(look.xy), 1e-4), rt = vec3(look.y.div(lh).negate(), look.x.div(lh), 0), lean = smoothstep(.72, .88, abs(look.z)), upv = normalize(mix(vec3(0, 0, 1), cross(look, rt), lean)), tan = min(abs(look.z).div(lh), 1.7), hi = mix(tan.mul(Wd).add(J.hi * 1.02), 1, lean), low = mix(tan.mul(-Wd).add(J.lo * 1.02), -1, lean), q = attribute('position', 'vec3'), size = S.mul(J.E), vv = q.y.mul(.5).add(.5).mul(hi.sub(low)).add(low);
+  const pos = axis.add(rt.mul(dot(aside, rt).add(q.x.mul(size).mul(Wd)))).add(upv.mul(vv.mul(size))); m.positionNode = yup(pos);
+  // which three views, once a tree
+  const L = normalize(turnIn(look)), el = asin(clamp(L.z, -1, 1)).mul(DEG), r = clamp(el.oneMinus().add(89).div(90 - ek), 0, 1).mul(k).add(clamp(float(ek).sub(el).div(ek - lo), 0, 1).mul(1 - k)), f = r.div(max(abs(L.x).add(abs(L.y)), 1e-6)), gx = clamp(L.x.add(L.y).mul(f).mul(.5).add(.5), 0, 1).mul(n1), gy = clamp(L.x.sub(L.y).mul(f).mul(.5).add(.5), 0, 1).mul(n1), cx = min(floor(gx), N - 2), cy = min(floor(gy), N - 2), fx = gx.sub(cx), fy = gy.sub(cy);
+  const grid = varying(vec4(cx, cy, fx, fy)), P0 = varying(turnIn(pos.sub(M)).div(size)), Rw = varying(turnIn(eye.sub(pos))), turn = varying(vec4(c, s, st.z, st.w)), A = texture(a), B = texture(b);
+  m.fragmentNode = Fn(() => {
+    const base = floor(grid.xy.add(.5)).toVar(), x = grid.z, y = grid.w, right = select(x.greaterThan(y), float(1), float(0)), p4 = v => v.mul(v).mul(v).mul(v), Ray = normalize(Rw).toVar(); const w = [p4(max(x, y).oneMinus()), p4(abs(x.sub(y))), p4(min(x, y))]; const wt = w[0].add(w[1]).add(w[2]).add(1e-5);
+    const G = views === 1 ? [base.add(vec2(floor(x.add(.5)), floor(y.add(.5))))] : [base, base.add(vec2(right, right.oneMinus())), base.add(1)]; let ta = float(0), tc = vec3(0), tn = vec3(0);
+    G.forEach((gr, i) => {
+      const e = gr.mul(2 / n1).sub(1), rr = max(abs(e.x), abs(e.y)), ell = float(90).sub(min(rr.div(k), 1).mul(90 - ek)).sub(max(rr.sub(k).div(1 - k), 0).mul(ek - lo)).div(DEG), z = sin(ell), h = cos(ell), X = e.x.add(e.y), Y = e.x.sub(e.y), qq = h.div(max(sqrt(X.mul(X).add(Y.mul(Y))), 1e-6)), d = vec3(X.mul(qq), Y.mul(qq), z), R = normalize(vec3(Y.negate(), X, 0).add(vec3(1e-6, 0, 0))), Up = cross(d, R), al = dot(Ray, d), Q = P0.add(Ray.mul(dot(P0, d).div(al).negate())), uv0 = vec2(dot(Q, R), dot(Q, Up)), sh = vec2(dot(Ray, R), dot(Ray, Up)).div(al);
+      const tile = u => { const v = gr.add(clamp(u, -.985, .985).mul(.5).add(.5)).div(N); return vec2(v.x, v.y.oneMinus()); }; const h1 = B.sample(tile(uv0)).b.mul(2).sub(1), at_ = uv0.add(sh.mul(h1)).toVar(); const t = tile(at_), ca = A.sample(t), nb = B.sample(t), inside = select(max(abs(at_.x), abs(at_.y)).lessThan(.985), float(1), float(0)), ff = ca.a.mul(inside).mul(views === 1 ? float(1) : w[i].div(wt)); const nr = nb.x.mul(2).sub(1), nu = nb.y.mul(2).sub(1), nd = sqrt(max(float(1).sub(nr.mul(nr)).sub(nu.mul(nu)), 0));
+      ta = ta.add(ff); tc = tc.add(ca.rgb.mul(ff)); tn = tn.add(R.mul(nr).add(Up.mul(nu)).add(d.mul(nd)).mul(ff));
+    });
+    const cov = clamp(ta.sub(.10).div(.70), 0, 1).toVar(); Discard(cov.lessThan(.30)); const n0 = normalize(tn.add(1e-5)), nw = yup(vec3(n0.x.mul(turn.x).sub(n0.y.mul(turn.y)), n0.x.mul(turn.y).add(n0.y.mul(turn.x)), n0.z)), col = tc.div(max(ta, 1e-4)).mul(turn.z.mul(1.2)).mul(vec3(turn.w.mul(.06).add(1), 1, turn.w.mul(-.09).add(1)));
+    return vec4(develop(air(col.mul(skyDiffuse(nw).mul(U.level.w).mul(.85).add(lump(positionWorld, nw))), positionWorld)), cov);
+  })(); m.toneMapped = false;
+  const o = new THREE.Mesh(g, m); o.name = 'forest_' + kind; o.frustumCulled = false; o.layers.enable(1); return o;
+}

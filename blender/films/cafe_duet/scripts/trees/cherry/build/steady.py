@@ -1,0 +1,3 @@
+"""steady.py <frames folder>: how much every picture differs from the mean of its two neighbours (flicker), whole and in the crown; a slow camera gives a low, even row"""
+import sys, glob, numpy as np, cv2
+F = sorted(glob.glob(sys.argv[1] + '/*.jpg')); a = np.stack([cv2.cvtColor(cv2.imread(f), cv2.COLOR_BGR2GRAY).astype(np.float32) for f in F]); d = np.abs(a[1:-1] - (a[:-2] + a[2:]) / 2); h, w = a.shape[1:]; c = d[:, int(.25 * h):int(.68 * h), int(.2 * w):int(.7 * w)]; print('whole', d.mean((1, 2)).round(2).tolist()); print('crown', c.mean((1, 2)).round(2).tolist()); m = d.mean(0); print('worst place', np.unravel_index(cv2.blur(m, (9, 9)).argmax(), m.shape), cv2.blur(m, (9, 9)).max())
