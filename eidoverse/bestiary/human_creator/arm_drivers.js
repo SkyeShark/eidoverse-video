@@ -1,4 +1,5 @@
 import { installArmLimits } from './arm_limits.js';
+import { due, through, Tables } from './human_slices.js';
 const THREE = globalThis.THREE;
 
 export const VRM_OF = {
@@ -310,9 +311,12 @@ export function restoreHand(bones, sd, clipWrist, clipHandWorldQ, spec, S = make
   ha.quaternion.multiplyQuaternions(qLaW, clipHandWorldQ);
 }
 
-export function installArmDrivers(vrm, ctrl, spec, { face = null, armOpenDeg = 0, contacts = null, limits = {}, sex = null } = {}) {
+export function installArmDrivers(...a) { return through(armDriversSteps(...a)); }
+
+export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0, contacts = null, limits = {}, sex = null } = {}) {
   const prev = ctrl.onPreVrmUpdate;
   const lim = limits === false ? null : installArmLimits(vrm, ctrl, limits || {});
+  if (due(2)) yield;
   const plan = compileArmDrivers(spec);
   const io = {};
   const missing = [];
@@ -347,14 +351,19 @@ export function installArmDrivers(vrm, ctrl, spec, { face = null, armOpenDeg = 0
   vrm.scene.userData.armDrivers = { setOpenDeg(deg) { openRad = (+deg || 0) * DEG; lim?.refit(); }, get openDeg() { return openRad / DEG; }, limits: lim };
 
   const sexOf = sex || spec.sex || null;
+  if (due(2)) yield;
   const fingers = installFingerPivots(vrm, sexOf);
   const cup = installPalmCup(vrm, sexOf);
   const blade = installBlade(vrm);
   const slide = installSlide(vrm);
-  const cap = installCap(vrm,sexOf);
+  if (due(3)) yield;
+  const cap = yield* capSteps(vrm,sexOf);
+  if (due(3)) yield;
   const shapes = installShapes(vrm, sexOf);
   balanceElbowRing(vrm,sexOf);
-  const straight = installElbowStraight(vrm);
+  if (due(3)) yield;
+  const straight = yield* elbowStraightSteps(vrm);
+  if (due(2)) yield;
   const thumbPad = installThumbPad(vrm);
 
   const reachSupport = [];
@@ -926,7 +935,8 @@ export function installSlide(vrm) {
 }
 
 export const CAP = { from: 110, to: 160, mm: 40 };
-export function installCap(vrm,sex=null) {
+export function installCap(vrm,sex=null) { return through(capSteps(vrm,sex)); }
+function* capSteps(vrm,sex=null) {
   let skin = null;
   vrm.scene.traverse((o) => { if (!skin && o.isSkinnedMesh && o.name === 'skin_BODY') skin = o; });
   if (!skin || !vrm.humanoid) return null;
@@ -944,7 +954,8 @@ export function installCap(vrm,sex=null) {
     S.push({ sd, sg, qc, qu, node, kh, kp, on: false });
   }
   if (!S.length) return null;
-  const contour=fitDeltoid(vrm,skin,sex);
+  const contour=yield* fitDeltoid(vrm,skin,sex);
+  if (due(1)) yield;
   const crest=shoulderWeights(skin,sex,(value,a,b)=>{
     const t=clamp((value-a)/(b-a),0,1);
     return t*t*(3-2*t);
@@ -1111,23 +1122,31 @@ function fitReachMound(skin, n, mp, mn) {
     mp[k].needsUpdate = mn[k].needsUpdate = true;
   });
 }
+const WELDS = new Tables(4);
 function makeSkinShapes(skin) {
   const g = skin.geometry, pos = g.attributes.position, mn = g.morphAttributes?.normal, mp = g.morphAttributes?.position, ix = g.index?.array;
-  const rec = { update: () => {}, remakers: [], claimed: new Set(), dirty: false, n: 0, nw: 0, wid: null, welded: null };
+  const rec = { update: () => {}, * steps() {}, remakers: [], claimed: new Set(), dirty: false, n: 0, nw: 0, wid: null, welded: null };
   if (!mn || !mn.length || !mp || mp.length !== mn.length || !ix || !(pos.array instanceof Float32Array)
       || !mn.every((a) => a && a.array instanceof Float32Array) || !mp.every((a) => a && a.array instanceof Float32Array)) return rec;
   const n = pos.count, rb = g.attributes._restbase;
   const base = rb && !rb.isInterleavedBufferAttribute && rb.array instanceof Float32Array && rb.count === n ? rb.array : pos.array.slice();
   fitReachMound(skin, n, mp, mn);
-  const D0 = mn.map((m) => m.array.slice());
-  const wid = new Int32Array(n), at = new Map();
-  for (let v = 0; v < n; v++) {
-    const key = `${Math.round(base[3 * v] * 1e6)},${Math.round(base[3 * v + 1] * 1e6)},${Math.round(base[3 * v + 2] * 1e6)}`;
-    let id = at.get(key);
-    if (id === undefined) { id = at.size; at.set(key, id); }
-    wid[v] = id;
+
+  const D0 = [];
+
+  const known = WELDS.get([base, ix]), wid = known ? known.wid : new Int32Array(n);
+  let nw = known?.nw ?? 0;
+  if (!known) {
+    const at = new Map();
+    for (let v = 0; v < n; v++) {
+      const key = `${Math.round(base[3 * v] * 1e6)},${Math.round(base[3 * v + 1] * 1e6)},${Math.round(base[3 * v + 2] * 1e6)}`;
+      let id = at.get(key);
+      if (id === undefined) { id = at.size; at.set(key, id); }
+      wid[v] = id;
+    }
+    nw = at.size;
   }
-  const nw = at.size, NB = new Float64Array(3 * nw), NP = new Float64Array(3 * nw);
+  const NB = known ? known.NB : new Float64Array(3 * nw), NP = new Float64Array(3 * nw);
   const welded = (V, acc) => {
     acc.fill(0);
     for (let t = 0; t < ix.length; t += 3) {
@@ -1141,11 +1160,13 @@ function makeSkinShapes(skin) {
       if (l > 1e-30) { acc[3 * w] /= l; acc[3 * w + 1] /= l; acc[3 * w + 2] /= l; } else { acc[3 * w] = 0; acc[3 * w + 1] = 0; acc[3 * w + 2] = 0; }
     }
   };
-  welded(base, NB);
+  if (!known) { welded(base, NB); WELDS.set([base.slice(), ix.slice()], { wid, nw, NB }); }
   Object.assign(rec, { n, nw, wid, welded });
   const held = [];
   let seen = null, ks = null, on = null, nclaimed = -1;
-  rec.update = () => {
+  rec.update = () => { if (pos.version !== seen || rec.dirty) through(rec.steps()); };
+
+  rec.steps = function* () {
     if (pos.version === seen && !rec.dirty) return;
     seen = pos.version;
     rec.dirty = false;
@@ -1153,13 +1174,17 @@ function makeSkinShapes(skin) {
 
       nclaimed = rec.claimed.size;
       ks = mn.map((_, k) => k).filter((k) => !rec.claimed.has(k));
+      for (const k of ks) D0[k] ??= mn[k].array.slice();
+      if (due(1)) yield;
       on = [];
       for (let v = 0; v < n; v++) {
         for (let j = 0; j < ks.length; j++) { const d = D0[ks[j]]; if (d[3 * v] !== 0 || d[3 * v + 1] !== 0 || d[3 * v + 2] !== 0) { on.push(v); break; } }
       }
     }
+    if (due(1)) yield;
     welded(pos.array, NP);
     for (let j = 0; j < ks.length; j++) {
+      if (due()) yield;
       const A = mn[ks[j]].array, d = D0[ks[j]];
       for (let q = 0; q < on.length; q++) {
         const v = on[q], o = 3 * v, w = 3 * wid[v];
@@ -1174,7 +1199,11 @@ function makeSkinShapes(skin) {
     }
 
     const remade = [];
-    for (let r = 0; r < rec.remakers.length; r++) for (const k of rec.remakers[r](pos.array, NP)) remade.push(k);
+    for (let r = 0; r < rec.remakers.length; r++) {
+      if (due(4)) yield;
+      const out = rec.remakers[r](pos.array, NP);
+      for (const k of typeof out.next === 'function' ? yield* out : out) remade.push(k);
+    }
 
     const fn = (g._listeners?.dispose || []).find((h) => h.name === 'disposeTexture');
     if (fn && THREE?.Texture) {
@@ -1375,7 +1404,7 @@ export function installThumbPad(vrm) {
   };
 }
 
-function fitDeltoid(vrm, skin, sex) {
+function* fitDeltoid(vrm, skin, sex) {
   const female=/^f/i.test(sex||'');
   if (!female && !/^m/i.test(sex||'')) return;
   const g=skin.geometry, mp=g.morphAttributes?.position, mn=g.morphAttributes?.normal;
@@ -1439,6 +1468,7 @@ function fitDeltoid(vrm, skin, sex) {
   const flexFold=female?null:[[[5428],[76],0,0,0,-115,-860,189],[[5429],[77],-4518,1586,1424,4148,-1314,-3708],[[5430],[78],-3456,2841,-247,1809,-321,-1985],[[5431],[79],574,1035,2162,710,-24,-750],[[5432],[80],4893,1337,696,412,35,-419],[[5433],[81],0,0,0,48,-63,-23],[[5436],[84],0,0,0,238,-79,-24],[[5439],[87],-1934,911,1375,1693,-883,-882],[[5440],[88],0,0,0,151,-25,-62],[[5441],[89],0,0,0,-71,-43,53],[[5442],[90],0,0,0,-94,-63,63],[[5446],[94],0,0,0,73,47,-47],[[5449],[97],0,0,0,-43,-66,47],[[5474],[130],1393,913,-830,-3183,-667,-954],[[5475],[131],2406,641,1414,-361,-488,-415],[[5476],[132],109,-3032,5570,1030,1372,-563],[[5477],[133],330,541,1017,1086,1583,-667],[[5478],[134],0,0,0,30,45,-59],[[5507],[163],0,0,0,-1145,-862,-114],[[5508],[164],-3159,-4101,-764,2287,-1382,-1665],[[5509],[165],-5842,-1506,1904,2244,38,-2897],[[5510],[166],-3541,5669,1527,960,509,-1397],[[5511],[167],3246,2230,1551,620,566,-1012],[[5512],[168],0,0,0,281,152,-444],[[5518],[174],0,0,0,-948,-31,-299],[[5519],[175],0,0,0,-783,119,-250],[[5520],[176],-43,3200,-3921,-476,90,213],[[5521],[177],249,-480,-595,118,123,-101],[[5760],[437],0,0,0,-238,19,42],[[5771],[448],0,0,0,-387,180,-29],[[5788],[465],2669,102,2412,621,1075,-894],[[5789],[466],-1631,853,3288,670,913,-752],[[5790],[467],2731,1718,3770,-1907,-1156,1394],[[5791],[468],-2136,4130,1239,-5674,-1792,-150],[[5795],[472],0,0,0,21,32,-17],[[8116],[2801],0,0,0,54,-14,11],[[8117],[2802],724,1997,-1111,1282,-503,-649],[[8118],[2803],310,-412,-1540,1700,-1146,-592],[[8119],[2804],1506,-1795,-2895,-3483,-2347,-271],[[8120],[2805],0,0,0,-4202,-1394,-1765],[[11610],[11242],1538,431,393,-5003,35,-523],[[11611],[11243],1020,670,343,-2563,-567,-820],[[11612],[11244],3261,1975,268,-5453,342,315],[[11613],[11245],1727,643,-647,-6567,-1176,-929],[[11614],[11246],896,73,-817,-2711,-1138,-1067],[[11615],[11247],0,0,0,-1371,-894,-753],[[11616],[11248],0,0,0,-777,-598,-480],[[11617],[11249],973,337,914,-1259,-89,-291],[[11618],[11250],736,-350,-474,-1119,63,-322],[[11619],[11251],1411,1413,50,-43,-350,-129],[[11620],[11252],3782,709,883,-3427,-211,957],[[11621],[11253],1054,278,-1001,1128,851,-373],[[11622],[11254],582,-2362,4057,766,1437,-718],[[11623],[11255],908,-2566,3840,61,183,154],[[11624],[11256],778,186,-336,293,640,-374],[[11625],[11257],-1210,-1162,-2116,1169,1117,-406],[[11626],[11258],397,-615,-921,518,761,-451],[[11627],[11259],359,765,-663,455,959,-279],[[11629],[11261],549,-600,-369,79,137,-253],[[11630],[11262],0,0,0,27,39,-83],[[11632],[11264],0,0,0,63,125,-46],[[11650],[11282],0,0,0,8,0,-19],[[11652],[11284],0,0,0,-13,-6,3],[[11673],[11305],0,0,0,-441,22,-175],[[11674],[11306],0,0,0,-409,-107,-146],[[11675],[11307],190,317,-1263,-816,207,-201],[[11676],[11308],0,0,0,-493,150,-81],[[11677],[11309],-329,335,-60,382,316,40],[[11678],[11310],114,864,-1536,-358,74,266],[[11679],[11311],234,1524,-1143,-630,259,80],[[11680],[11312],0,0,0,37,24,-118],[[11681],[11313],-253,-69,-289,12,24,51],[[11731],[11363],0,0,0,-335,134,54],[[11745],[11377],0,0,0,311,366,-379],[[11746],[11378],191,-406,2999,707,24,-707],[[11747],[11379],512,4706,2337,-8482,668,82],[[11748],[11380],1581,916,-183,-6868,-1453,-2208],[[11930],[11562],0,0,0,-838,-414,-286]];
   if(flexFold) for(const sd of ['L','R']) layout.push([sd,'forwardFold']);
   for(const [sd,part] of layout){
+    if(due(1)) yield;
     const name='deltoid_'+part+'_'+sd,k=mp.length;
     for(const target of [mp,mn]){
       const a=new THREE.BufferAttribute(new Float32Array(n*3),3);
@@ -1451,6 +1481,7 @@ function fitDeltoid(vrm, skin, sex) {
     }
     slots.push(k);
   }
+  if(due(5)) yield;
   const rec=skinShapes(skin);
   if(rec.n!==n) throw Error('Missing 201 shape fields');
   for (const k of slots) rec.claimed.add(k);
@@ -1602,7 +1633,8 @@ function fitDeltoid(vrm, skin, sex) {
     return slots;
   });
   rec.dirty=true;
-  rec.update();
+  if(due(2)) yield;
+  yield* rec.steps();
   const ease=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
   return (G,e,p,outward,across)=>{
 
@@ -1773,7 +1805,8 @@ function balanceElbowRing(vrm,sex) {
   w.needsUpdate=true;
 }
 
-export function installElbowStraight(vrm) {
+export function installElbowStraight(vrm) { return through(elbowStraightSteps(vrm)); }
+function* elbowStraightSteps(vrm) {
   let skin = null;
   vrm.scene.traverse((o) => { if (!skin && o.isSkinnedMesh && o.name === 'skin_BODY') skin = o; });
   const dict = skin && skin.morphTargetDictionary;
@@ -1796,7 +1829,8 @@ export function installElbowStraight(vrm) {
   const rm = elbowRemaker(skin, rec, S);
   if (rm) { rec.remakers.push(rm); rec.dirty = true; } else for (const G of S) G.k = -1;
   const carry = rec.update;
-  carry();
+  if (due(2)) yield;
+  yield* rec.steps();
   const L = ELBOW_STRAIGHT, D = { x: 0, y: 0, z: 0, w: 1 };
   return () => {
     carry();
@@ -1878,13 +1912,15 @@ function elbowRemaker(skin, rec, sides) {
     return (s2 * y0 - s1 * y1) / (s0 * s2 - s1 * s1);
   };
 
-  const cut = (A, V, tris, t) => {
+  const cut = (A, V, tris, t, lo, hi) => {
     const p0 = t <= 1 ? [A.S[0] + t * A.ES[0], A.S[1] + t * A.ES[1], A.S[2] + t * A.ES[2]] : [A.E[0] + (t - 1) * A.WE[0], A.E[1] + (t - 1) * A.WE[1], A.E[2] + (t - 1) * A.WE[2]];
     const R2 = C.reach * C.reach;
     const near = (v) => { const dx = V[3 * v] - p0[0], dy = V[3 * v + 1] - p0[1], dz = V[3 * v + 2] - p0[2]; return dx * dx + dy * dy + dz * dz < R2; };
     const sOf = (v) => (V[3 * v] - p0[0]) * A.a[0] + (V[3 * v + 1] - p0[1]) * A.a[1] + (V[3 * v + 2] - p0[2]) * A.a[2];
-    const pts = new Map(), segs = new Map();
-    for (const f of tris) {
+    const pts = new Map(), segs = new Map(), d0 = p0[0] * A.a[0] + p0[1] * A.a[1] + p0[2] * A.a[2];
+    for (let q = 0; q < tris.length; q++) {
+      if (lo[q] - d0 > 1e-9 || hi[q] - d0 < -1e-9) continue;
+      const f = tris[q];
       const u0 = ix[f], u1 = ix[f + 1], u2 = ix[f + 2];
       if (!near(u0) || !near(u1) || !near(u2)) continue;
       const s = [sOf(u0), sOf(u1), sOf(u2)], us = [u0, u1, u2];
@@ -1940,7 +1976,12 @@ function elbowRemaker(skin, rec, sides) {
     }
     return best;
   };
-  const middles = (A, V, tris) => { const rows = []; for (const t of stations) { const c = cut(A, V, tris, t); if (c) rows.push(c); } return rows; };
+  const middles = function* (A, V, tris) {
+    const rows = [], m = tris.length, lo = new Float64Array(m), hi = new Float64Array(m), along = (v) => V[3 * v] * A.a[0] + V[3 * v + 1] * A.a[1] + V[3 * v + 2] * A.a[2];
+    for (let q = 0; q < m; q++) { const x = along(ix[tris[q]]), y = along(ix[tris[q] + 1]), z = along(ix[tris[q] + 2]); lo[q] = Math.min(x, y, z); hi[q] = Math.max(x, y, z); }
+    for (const t of stations) { if (due()) yield; const c = cut(A, V, tris, t, lo, hi); if (c) rows.push(c); }
+    return rows;
+  };
 
   const lineDir = (P, a) => {
     const m = P.length, c = [0, 0, 0];
@@ -1965,9 +2006,10 @@ function elbowRemaker(skin, rec, sides) {
     return -(sz(vf) - sz(vu));
   };
   const Vm = new Float64Array(3 * n), NM = new Float64Array(3 * rec.nw);
-  return (V, NP) => {
+  return function* (V, NP) {
     const out = [];
     for (const Q of S) {
+      if (due(1)) yield;
       Q.G.k = (Q.k ??= Q.G.k);
       const P = mp[Q.G.k].array, AN = mn[Q.G.k].array;
       P.fill(0); AN.fill(0);
@@ -1993,7 +2035,9 @@ function elbowRemaker(skin, rec, sides) {
         for (let e = 0; e < 3 && ok; e++) { const v = ix[f + e]; ok = rad[v] < C.reach + 0.05 && tv[v] > C.t0 - 0.5 && tv[v] < 2.3; }
         if (ok) tris.push(f);
       }
-      const rows = middles(A, V, tris);
+      if (due(2)) yield;
+      const rows = yield* middles(A, V, tris);
+      if (due(1)) yield;
       if (rows.length < 10) { Q.G.k = -1; continue; }
       const back = bendBack(A, rows);
       Q.G.back = back;
@@ -2007,6 +2051,7 @@ function elbowRemaker(skin, rec, sides) {
       const ca = smooth(rows, C.TA, 'cz'), cb = smooth(rows, C.TB, 'cz');
       const Dz = new Float64Array(n);
       for (let v = 0; v < n; v++) {
+        if (!(v & 1023) && due()) yield;
         const t = tv[v];
         if (!(t > C.TA && t < C.TB && rad[v] < C.near)) continue;
         Dz[v] = win(t) * (ca + (t - C.TA) / (C.TB - C.TA) * (cb - ca) - smooth(rows, t, 'cz'));
@@ -2015,7 +2060,9 @@ function elbowRemaker(skin, rec, sides) {
       for (let v = 0; v < n; v++) { Dx[v] = Dz[v] * ez[0]; Dy[v] = Dz[v] * ez[1]; Dw[v] = Dz[v] * ez[2]; }
 
       for (let v = 0; v < n; v++) { Vm[3 * v] = V[3 * v] + Dx[v]; Vm[3 * v + 1] = V[3 * v + 1] + Dy[v]; Vm[3 * v + 2] = V[3 * v + 2] + Dw[v]; }
-      const rows2 = middles(A, Vm, tris);
+      if (due(2)) yield;
+      const rows2 = yield* middles(A, Vm, tris);
+      if (due(1)) yield;
       if (rows2.length >= 3) {
         const T2 = rows2.map((r) => r.t), h = rows2.map((r) => r.zf - r.cz), f = new Float64Array(rows2.length);
         let any = false;
@@ -2044,7 +2091,9 @@ function elbowRemaker(skin, rec, sides) {
       for (let v = 0; v < n; v++) {
         Vm[3*v] = V[3*v] + Dx[v]; Vm[3*v+1] = V[3*v+1] + Dy[v]; Vm[3*v+2] = V[3*v+2] + Dw[v];
       }
-      const after = middles(A, Vm, tris);
+      if (due(2)) yield;
+      const after = yield* middles(A, Vm, tris);
+      if (due(1)) yield;
       if (after.length >= 3) {
         const t = after.map(r => r.t);
         const offsets = after.map((r) => {
@@ -2083,7 +2132,9 @@ function elbowRemaker(skin, rec, sides) {
         Vm[o] = V[o] + P[o]; Vm[o + 1] = V[o + 1] + P[o + 1]; Vm[o + 2] = V[o + 2] + P[o + 2];
       }
 
+      if (due(1)) yield;
       rec.welded(Vm, NM);
+      if (due(1)) yield;
       for (let v = 0; v < n; v++) {
         const o = 3 * v, w = 3 * wid[v];
         if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0 && NP[w] === NM[w] && NP[w + 1] === NM[w + 1] && NP[w + 2] === NM[w + 2]) continue;

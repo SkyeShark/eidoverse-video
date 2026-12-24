@@ -1,4 +1,5 @@
 import { mixOf, shareOf, towardOther, otherStat, blend } from './human_mix.js';
+import { sharesOf, blendFaces, pullsOf, pullFace } from './human_blend.js';
 const W = 'work/bestiary';
 export const VERSION = 'face-solver-1';
 export const SOLVER_SLOTS = { data: (sex) => `${W}/human_creator/face2/out/face_solver_${sex}.json` };
@@ -416,6 +417,13 @@ export class FaceSolver {
         }
         if (mix && mix.face) for (let k = 0; k < K; k++) c[k] = c[k] + mix.face * over[k];
 
+        const parts = idn.blend ? sharesOf(idn.blend) : null;
+        if (parts) {
+            const D = idn.blend.with.map((d) => ({ c: this.solve({ preset: d.preset, seed: d.seed, ancestry: d.ancestry, sliders: d.sliders, mix: d.mix ?? idn.mix, creature }).c, w: this.weights(d.ancestry, preset.w0), s: 0 }));
+            D.forEach((d, i) => { for (const l of parts) d.s += l[i] / parts.length; });
+            c = blendFaces(this.sex, c, D.map((d) => d.c), parts); w = w.map((x, a) => D.reduce((q, d) => q + d.s * (d.w[a] - x), x));
+        }
+
         const body = idn.body || null;
         let age = idn.age;
         if (age == null && body) age = body.age;
@@ -463,6 +471,9 @@ export class FaceSolver {
         }
         let miss = 0.0, its = 0;
         if (anySet) { const r = this.namedSolve(c, t, skip); c = r.c; miss = r.miss; its = r.iterations; }
+
+        const pulls = idn.pulls ? pullsOf(idn.pulls) : null;
+        if (pulls) c = pullFace(this.sex, c, pulls);
 
         m = this.measuresAt(c);
         const mu = this.mean(w);
@@ -523,7 +534,7 @@ export const sliderList = (sex) => solver(sex).sliders;
 export const direction = (sex, name) => solver(sex).direction(name);
 export const dragLine = (sex, identity, name, lo, hi) => solver(sex).dragLine(identity, name, lo, hi);
 
-const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature', 'mix'];
+const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature', 'mix', 'blend', 'pulls'];
 
 export function coeffs(face, ctx) {
     if (!face || !MINE.some((k) => face[k] != null)) return null;

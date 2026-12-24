@@ -1,3 +1,4 @@
+import { due, through } from './human_slices.js';
 const THREE = globalThis.THREE;
 
 export const KNEE_PADS = {
@@ -25,7 +26,9 @@ const DEG = Math.PI / 180;
 const N = 41;
 const smooth01 = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
-export function installKneePads(vrm, opts = {}) {
+export function installKneePads(vrm, opts = {}) { return through(kneePadSteps(vrm, opts)); }
+
+export function* kneePadSteps(vrm, opts = {}) {
   const hum = vrm?.humanoid;
   if (!hum || !THREE || vrm.scene.userData.kneePads) return vrm?.scene?.userData?.kneePads || null;
   const R = { ...KNEE_PADS, ...(opts.rule || {}) };
@@ -85,8 +88,11 @@ export function installKneePads(vrm, opts = {}) {
   }
 
   const v = new THREE.Vector3();
-  function read() {
-    const sk = mesh.skeleton, geo = mesh.geometry, pos = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+
+  const four = (a) => { const l = !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 4 ? a.array : null; return l ? (i, c) => l[4 * i + c] : (i, c) => a.getComponent(i, c); };
+  const read = () => through(readSteps());
+  function* readSteps() {
+    const sk = mesh.skeleton, geo = mesh.geometry, pos = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, sj = four(si), sv = four(sw);
     pads.version = pos.version; pads.reads++;
 
     if (!pads.deal0) pads.deal0 = dealOf(si, sw);
@@ -101,6 +107,7 @@ export function installKneePads(vrm, opts = {}) {
       const kPad0 = g.lobes.length === 4 ? g.lobes[0].k : -1, kPad1 = g.lobes.length === 4 ? g.lobes[1].k : -1;
       let padded = null;
       for (const seg of ['calf', 'thigh']) {
+        if (due(1)) yield;
         const far = seg === 'thigh' ? H : A;
         const ax = far[0] - K[0], ay = far[1] - K[1], az = far[2] - K[2], L = Math.hypot(ax, ay, az);
         const a = [ax / L, ay / L, az / L];
@@ -157,7 +164,8 @@ export function installKneePads(vrm, opts = {}) {
         : `the skin's weights are not the lobes' (the calf's lobe joints hold ${padded.back.toFixed(2)} of the calf's back, ${padded.front.toFixed(2)} of the shin's front)`;
     }
 
-    pads.refits.skin = refit(mesh, P, pads.deal0);
+    pads.refits.skin = yield* refit(mesh, P, pads.deal0);
+    if (due(1)) yield;
 
     for (const g of legs) {
       const bk = g.book;
@@ -176,16 +184,16 @@ export function installKneePads(vrm, opts = {}) {
       for (const kb of [bk.kt, bk.kc]) {
         const rows = [];
         for (let i = 0; i < n; i++) {
-          for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === kb && sw.getComponent(i, c) > 0) { rows.push(i); break; }
+          for (let c = 0; c < 4; c++) if (sj(i, c) === kb && sv(i, c) > 0) { rows.push(i); break; }
         }
         const m = rows.length, S = { n: m, y: new Float64Array(m), z: new Float64Array(m), sh: Array.from({ length: 6 }, () => new Float64Array(m)),
           A: new Float64Array(m), Py: new Float64Array(m), Pz: new Float64Array(m) };
         rows.forEach((i, r) => {
           S.y[r] = 1000 * (P[3 * i + 1] - K[1]); S.z[r] = 1000 * (P[3 * i + 2] - K[2]);
           let tot = 0;
-          for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); tot += w; }
+          for (let c = 0; c < 4; c++) { const w = sv(i, c); tot += w; }
           for (let c = 0; c < 4; c++) {
-            const j = si.getComponent(i, c), w = sw.getComponent(i, c);
+            const j = sj(i, c), w = sv(i, c);
             if (w > 0 && kind[j] >= 0) S.sh[kind[j]][r] += w / (tot || 1);
           }
         });
@@ -198,6 +206,8 @@ export function installKneePads(vrm, opts = {}) {
   }
 
   function dealOf(si, sw) {
+
+    if ([si, sw].every((a) => !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 4)) return { si: Int32Array.from(si.array), sw: Float32Array.from(sw.array) };
     const n = si.count, J = new Int32Array(4 * n), W = new Float32Array(4 * n);
     for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { J[4 * i + c] = si.getComponent(i, c); W[4 * i + c] = sw.getComponent(i, c); }
     return { si: J, sw: W };
@@ -205,10 +215,11 @@ export function installKneePads(vrm, opts = {}) {
 
   const LEG_JOINTS = new Set(['thigh', 'thigh_twist_01', 'thigh_twist_02', 'calf', 'calf_twist_01', 'calf_twist_02', 'helper_knee',
     'helper_lobe_calf0', 'helper_lobe_calf1', 'helper_lobe_thigh0', 'helper_lobe_thigh1', 'foot', 'ball', 'helper_crease_t', 'helper_crease_c']);
-  function refit(m, P = null, deal0 = null) {
+  function* refit(m, P = null, deal0 = null) {
     const F = R.book && R.book.fit, eps = R.book ? R.book.eps : 0, out = [];
     const sk = m.skeleton, geo = m.geometry, pos = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
     if (!F || !sk || !pos || !si || !sw) return out;
+    const sj = four(si), sv = four(sw);
     const n = pos.count;
     if (!P) {
       P = new Float32Array(3 * n);
@@ -218,6 +229,7 @@ export function installKneePads(vrm, opts = {}) {
     const H = new Float64Array(n), BK = new Float64Array(n), LG = new Uint8Array(n), q = new Float64Array(n);
     let wrote = false;
     for (const g of legs) {
+      if (due(2)) yield;
       const bk = g.book;
       if (!bk || !g.helper) continue;
       const kk = sk.bones.indexOf(g.helper.node), kt = sk.bones.indexOf(bk.t), kc = sk.bones.indexOf(bk.c);
@@ -245,7 +257,7 @@ export function installKneePads(vrm, opts = {}) {
         const dx = P[3 * i] - K[0], dy = P[3 * i + 1] - K[1], dz = P[3 * i + 2] - K[2];
         H[i] = -1000 * (dx * wx + dy * wy + dz * wz); BK[i] = dx * bx + dy * by + dz * bz; LG[i] = 0; q[i] = 0;
         let tot = 0, lw = 0;
-        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); tot += w; if (leg[si.getComponent(i, c)]) lw += w; }
+        for (let c = 0; c < 4; c++) { const w = sv(i, c); tot += w; if (leg[sj(i, c)]) lw += w; }
         if (!(tot > 0) || lw / tot < 0.5) continue;
         LG[i] = 1;
         const across = dx * ax + dy * ay + dz * az;
@@ -260,10 +272,10 @@ export function installKneePads(vrm, opts = {}) {
       for (let i = 0; i < n; i++) {
         if (!(BK[i] > 0)) continue;
         let tot = 0, has = false;
-        for (let c = 0; c < 4; c++) { const j = si.getComponent(i, c); tot += sw.getComponent(i, c); if (j === kk || j === kt || j === kc) has = true; }
+        for (let c = 0; c < 4; c++) { const j = sj(i, c); tot += sv(i, c); if (j === kk || j === kt || j === kc) has = true; }
         if (!has) continue;
         const s = [0, 0, 0, 0, 0, 0];
-        for (let c = 0; c < 4; c++) { const j = si.getComponent(i, c), w = sw.getComponent(i, c), kd = kind[j]; if (w > 0 && kd >= 0) s[kd === 3 ? 2 : kd] += w / (tot || 1); }
+        for (let c = 0; c < 4; c++) { const j = sj(i, c), w = sv(i, c), kd = kind[j]; if (w > 0 && kd >= 0) s[kd === 3 ? 2 : kd] += w / (tot || 1); }
         if (s[2] < 1e-3) continue;
         const y = 1000 * (P[3 * i + 1] - K[1]), z = 1000 * (P[3 * i + 2] - K[2]), T = s[0] + s[1], C = s[4] + s[5];
         const py = T * y + s[2] * (y * cbe - z * sbe) + C * (y * cb - z * sb);
@@ -321,11 +333,11 @@ export function installKneePads(vrm, opts = {}) {
 
             let sr = -1, sbk = -1, free = false;
             for (let c = 0; c < 4; c++) {
-              const j = si.getComponent(i, c);
+              const j = sj(i, c);
               if (j === kk && sr < 0) sr = c;
               if ((j === kt || j === kc) && sbk < 0) sbk = c;
             }
-            for (let c = 0; c < 4; c++) if (c !== sr && !(sw.getComponent(i, c) > 0)) free = true;
+            for (let c = 0; c < 4; c++) if (c !== sr && !(sv(i, c) > 0)) free = true;
             if (!LG[i] || sr < 0 || !(sbk >= 0 || (free && q[i] > F.least))) continue;
             const lift = fade * up * SH[r][2] * psr * Math.hypot(1000 * dy, 1000 * dz);
             if (lift > rimLift) rimLift = lift;
@@ -338,20 +350,20 @@ export function installKneePads(vrm, opts = {}) {
         if (!LG[i]) continue;
         let sr = -1, sbk = -1, wk = 0;
         for (let c = 0; c < 4; c++) {
-          const j = si.getComponent(i, c);
+          const j = sj(i, c);
           if (j === kk && sr < 0) sr = c;
           if ((j === kt || j === kc) && sbk < 0) sbk = c;
-          if (j === kk || j === kt || j === kc) wk += sw.getComponent(i, c);
+          if (j === kk || j === kt || j === kc) wk += sv(i, c);
         }
         if (sr < 0 || !(wk > 0)) continue;
         let f = sbk;
         if (f < 0) {
           if (!(q[i] > F.least)) continue;
-          for (let c = 0; c < 4; c++) if (c !== sr && !(sw.getComponent(i, c) > 0)) { f = c; break; }
+          for (let c = 0; c < 4; c++) if (c !== sr && !(sv(i, c) > 0)) { f = c; break; }
           if (f < 0) { room++; continue; }
         }
         const tgt = H[i] > 0 ? kt : kc, wb = q[i] * wk;
-        if (si.getComponent(i, f) === tgt && Math.abs(sw.getComponent(i, f) - wb) <= 1e-6) continue;
+        if (sj(i, f) === tgt && Math.abs(sv(i, f) - wb) <= 1e-6) continue;
         si.setComponent(i, f, tgt); sw.setComponent(i, f, wb); sw.setComponent(i, sr, wk - wb);
         nw++; wrote = true;
       }
@@ -442,6 +454,7 @@ export function installKneePads(vrm, opts = {}) {
     }
   }
 
+  pads.steps = function* () { if (mesh.geometry.attributes.position.version !== pads.version) yield* readSteps(); };
   pads.update = () => {
     if (mesh.geometry.attributes.position.version !== pads.version) read();
     for (const c of cloth) {
@@ -449,7 +462,7 @@ export function installKneePads(vrm, opts = {}) {
       if (ver !== c.version) {
         c.version = ver;
         if (!c.deal0) c.deal0 = dealOf(c.m.geometry.attributes.skinIndex, c.m.geometry.attributes.skinWeight);
-        pads.refits.cloth[c.m.name] = refit(c.m, null, c.deal0);
+        pads.refits.cloth[c.m.name] = through(refit(c.m, null, c.deal0));
       }
     }
     for (const g of legs) {
@@ -503,7 +516,7 @@ export function installKneePads(vrm, opts = {}) {
     book: g.book ? { ok: g.book.ok, e: +g.book.e.toFixed(3), psiT: +g.book.psiT.toFixed(2), psiC: +g.book.psiC.toFixed(2), plane: +g.book.plane.toFixed(2),
       n: g.book.sides ? g.book.sides.map((S) => S.n) : null,
       refit: (pads.refits.skin || []).find((r) => r.side === g.sd) || null } : null }));
-  read();
+  yield* readSteps();
   const upd = hum.update.bind(hum);
   hum.update = (...a) => { pads.update(); return upd(...a); };
   vrm.scene.userData.kneePads = pads;

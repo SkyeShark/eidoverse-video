@@ -2,6 +2,7 @@ const THREE = globalThis.THREE;
 
 import { hairTypeLook, hairColourLook, HAIR_COLOURS, HAIR_PIGMENTS, COAT_LOOK, loadCoat } from './coat.js';
 import { fileBytes } from './gltf_cache.js';
+import { due, through, whole, Tables, fixed } from './human_slices.js';
 
 const W = 'work/bestiary';
 export const BROW_SLOTS = {
@@ -223,13 +224,14 @@ function facingOf(P, F, nt, eyes) {
     return facing;
 }
 
-function rasterHeights(front, facing, F, nt) {
+function* rasterHeights(front, facing, F, nt) {
     const zb = UL.zBox, zs = UL.zStep;
     const zw = Math.round((zb.x[1] - zb.x[0]) / zs) + 1, zh = Math.round((zb.y[1] - zb.y[0]) / zs) + 1;
     const Z = SIDES.map(() => new Float32Array(zw * zh).fill(-1e9));
     for (let si = 0; si < 2; si++) {
         const q = front[si], zf = Z[si];
         for (let t = 0; t < nt; t++) {
+            if (!(t & 2047) && due()) yield;
             if (!facing[si][t]) continue;
             const a = F[3 * t], b = F[3 * t + 1], c = F[3 * t + 2];
             const ax = q[3 * a], ay = q[3 * a + 1], az = q[3 * a + 2], bx = q[3 * b], by = q[3 * b + 1], bz = q[3 * b + 2];
@@ -251,6 +253,7 @@ function rasterHeights(front, facing, F, nt) {
         }
 
         for (let pass = 0; pass < 200; pass++) {
+            if (due()) yield;
             let left = 0;
             const nxt = zf.slice();
             for (let iy = 0; iy < zh; iy++) {
@@ -271,15 +274,16 @@ function rasterHeights(front, facing, F, nt) {
     }
     return { Z, zw, zh };
 }
-function headFields(sex, headGeo, eyes, pack, near = null) {
+function* headFields(sex, headGeo, eyes, pack, near = null) {
     const key = `${sex}:${headGeo.attributes.position.count}:${eyes.L.o.join(',')}`;
     if (FIELDS.has(key)) return FIELDS.get(key);
     const t0 = performance.now();
     const P = attrArray(headGeo, 'position'), UV = attrArray(headGeo, 'uv'), F = headGeo.index.array;
     const nv = P.length / 3, nt = F.length / 3;
+    if (due(2)) yield;
     const front = frontOf(P, nv, eyes), facing = facingOf(P, F, nt, eyes);
 
-    const { Z, zw, zh } = rasterHeights(front, facing, F, nt);
+    const { Z, zw, zh } = yield* rasterHeights(front, facing, F, nt);
 
     const boxV = [];
     for (let i = 0; i < nv; i++) {
@@ -293,6 +297,7 @@ function headFields(sex, headGeo, eyes, pack, near = null) {
     const take = [];
     let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
     for (let t = 0; t < nt; t++) {
+        if (!(t & 1023) && due()) yield;
         const a = F[3 * t], b = F[3 * t + 1], c = F[3 * t + 2];
 
         const cxL = (front[0][3 * a] + front[0][3 * b] + front[0][3 * c]) / 3, cxR = (front[1][3 * a] + front[1][3 * b] + front[1][3 * c]) / 3;
@@ -314,6 +319,7 @@ function headFields(sex, headGeo, eyes, pack, near = null) {
     const tw = rx1 - rx0, th = ry1 - ry0;
     const mapXY = new Float32Array(2 * tw * th), mapS = new Uint8Array(tw * th);
     for (let k = 0; k < take.length; k += 2) {
+        if (due()) yield;
         const t = take[k], si = take[k + 1], q = front[si];
         const a = F[3 * t], b = F[3 * t + 1], c = F[3 * t + 2];
         const au = UV[2 * a] * PW, av = UV[2 * a + 1] * PH, bu = UV[2 * b] * PW, bv = UV[2 * b + 1] * PH, cu = UV[2 * c] * PW, cv = UV[2 * c + 1] * PH;
@@ -340,6 +346,7 @@ function headFields(sex, headGeo, eyes, pack, near = null) {
         zone = new Float32Array(tw * th).fill(1);
         const zg = [zj.L, zj.R], zx0 = browZone().x0, zy0 = browZone().y0, zst = browZone().step;
         for (let j = 0; j < tw * th; j++) {
+            if (!(j & 4095) && due()) yield;
             const si = mapS[j];
             if (!si) continue;
             const gx = clampN((mapXY[2 * j] - zx0) / zst, 0, zj.w - 1.001), gy = clampN((mapXY[2 * j + 1] - zy0) / zst, 0, zj.h - 1.001);
@@ -354,6 +361,19 @@ function headFields(sex, headGeo, eyes, pack, near = null) {
     console.log(`[human brows] the head's fields for ${sex} (once a head: two height fields ${zw} x ${zh}, the underlay's map ${tw} x ${th} texels `
         + `over ${out.triangles} triangles${zone ? ', the painted zone' : ''}): ${(performance.now() - t0).toFixed(0)} ms`);
     return out;
+}
+
+const BEGUN = new WeakSet();
+function* paintOf(fld, gw, gh) {
+    const n = fld.tw * fld.th, zone = fld.zone, bare = zone ? new Uint8Array(n) : null, reach = [];
+    for (let j = 0; j < n; j++) {
+        if (!(j & 4095) && due()) yield;
+        if (bare) bare[j] = Math.round(255 * (1 - (1 - zone[j]) * (1 - Math.min(1, 3 * 0))));
+        if (!fld.mapS[j]) continue;
+        const gx = (fld.mapXY[2 * j] - UL.box.x[0]) / UL.step, gy = (fld.mapXY[2 * j + 1] - UL.box.y[0]) / UL.step;
+        if (gx >= 0 && gy >= 0 && gx <= gw - 1.001 && gy <= gh - 1.001) reach.push(j);
+    }
+    return { reach: Int32Array.from(reach), bare };
 }
 let ZONE = null;
 function browZone() {
@@ -400,11 +420,11 @@ function offSkin(fld, si, s, y) {
 function coatGeo(ctl) { return ctl?.meshes?.[0]?.geometry || null; }
 function furCentre(geo) { return geo.attributes._furcenter || geo.attributes.furCenter || null; }
 
-async function cardTable(fh, ctl, tab) {
+function* cardTable(fh, ctl, tab) {
     const geo = coatGeo(ctl);
     const an = fh.man.anchors;
     if (!geo || !an || !tab) return null;
-    const cv = await fh.cg.parser.getDependency('accessor', an.card_vertices);
+    const cv = yield fh.cg.parser.getDependency('accessor', an.card_vertices);
     const n = cv.count;
     if (tab.r.length !== n) return null;
     const first = new Int32Array(n), count = new Int32Array(n), i0 = new Int32Array(n), ni = new Int32Array(n);
@@ -553,18 +573,22 @@ function besideRoad(R, x, y, out, tmp) {
     return out;
 }
 
-export async function bindFaceHair(ctx) {
+const FRONTS = new Tables(16), FANS = new Tables(4), PAINT = new Tables(4);
+
+export const bindFaceHair = (ctx) => whole(faceHairSteps(ctx));
+
+export function* faceHairSteps(ctx) {
     const st = { ctx, brows: { shape: null, thickness: 1, density: 1, tail: 0, spacing: 0, height: 0, arch: 1, asymmetry: 0, colour: 'natural' },
         lashes: { length: 1, density: 1, curl: 0, colour: 'natural', upper: {}, lower: {} }, B: null, L: null, said: [] };
     const seed = (ctx.seed | 0) || (ctx.sex === 'M' ? 5 : 3);
 
-    async function tables(only = null) {
+    function* tables(only = null) {
         const { faceHair: fh, faceCoats: fc } = ctx;
         const b2 = (!only || only === 'brows') && fh.brows?.man?.brow2, l2 = (!only || only === 'lashes') && fh.lashes?.man?.lash2;
         if (!only || only === 'brows') st.B = null;
         if (!only || only === 'lashes') st.L = null;
         if (b2 && fc.brows) {
-            const T = await cardTable(fh.brows, fc.brows, b2.cards);
+            const T = yield* cardTable(fh.brows, fc.brows, b2.cards);
             if (T) {
                 T.side = Int8Array.from(b2.cards.side); T.hairs = Int16Array.from(b2.cards.hairs);
                 T.fine = Uint8Array.from(b2.cards.fine || b2.cards.side.map(() => 0));
@@ -585,7 +609,7 @@ export async function bindFaceHair(ctx) {
             } else st.said.push('brows: the coat\'s card table does not match its cards: no options on it');
         }
         if (l2 && fc.lashes) {
-            const T = await cardTable(fh.lashes, fc.lashes, l2.cards);
+            const T = yield* cardTable(fh.lashes, fc.lashes, l2.cards);
             if (T) { T.lid = Int8Array.from(l2.cards.lid); T.u = Float32Array.from(l2.cards.u); T.rMax = l2.r_max || 1; st.L = T; } else st.said.push('lashes: the coat\'s card table does not match its cards: no options on it');
         }
     }
@@ -593,6 +617,9 @@ export async function bindFaceHair(ctx) {
         if (T.front) return T.front;
         const fld = ctx.underlay?.fields;
         if (!fld) return null;
+
+        const key = [fld, ctx.sex, !!T.innerFan, ...[T.pos0, T.first, T.count, T.side].map(fixed), JSON.stringify(T.eyes)], known = FRONTS.get(key);
+        if (known) return T.front = { ...known, base: known, wx: known.x.slice(), wy: known.y.slice() };
         const x = new Float32Array(T.nv), y = new Float32Array(T.nv), hn = new Float32Array(T.nv), sd = new Uint8Array(T.nv);
         for (let k = 0; k < T.n; k++) {
             const si = T.side[k], e = T.eyes[si];
@@ -605,7 +632,7 @@ export async function bindFaceHair(ctx) {
                 sd[i] = si;
             }
         }
-        T.front = { x, y, hn, sd, wx: x.slice(), wy: y.slice() };
+        T.front = { x, y, hn, sd };
 
         const sink = T.front.sink = new Float32Array(T.nv);
         for(let k=0;k<T.n;k++){
@@ -626,7 +653,8 @@ export async function bindFaceHair(ctx) {
                 sink[l+1]+=lift*(hn[l+1]-center-roll);
             }
         }
-        return T.front;
+        const base = FRONTS.set(key, T.front);
+        return T.front = { ...base, base, wx: x.slice(), wy: y.slice() };
     }
 
     let natural=!!ctx.defaultBrow;
@@ -679,7 +707,7 @@ export async function bindFaceHair(ctx) {
     }
 
     function templeFlow(T,F){
-        if(F.templeFlow)return F.templeFlow;
+        if(F.base.templeFlow)return F.base.templeFlow;
         const tail=[],angles=[[],[]],shift=new Float32Array(T.nv*2);
         for(let k=0;k<T.n;k++){
             const side=T.side[k],ax=T.axis[side],f=T.first[k],last=f+T.count[k]-2;
@@ -719,7 +747,7 @@ export async function bindFaceHair(ctx) {
                 shift[2*i+1]=shift[2*i+3]=lift*t;
             }
         }
-        return F.templeFlow=shift;
+        return F.base.templeFlow=shift;
     }
     function combTemple(T,F,P){
         const shifts=templeFlow(T,F), rows=F.templeRows=new Map();
@@ -761,28 +789,42 @@ export async function bindFaceHair(ctx) {
         }
     }
 
-    function layAlong(T, F, os, fld) {
-        const x = new Float32Array(T.nv), y = new Float32Array(T.nv), z = new Float32Array(T.nv), P0 = T.pos0, a = [0, 0], m = new Array(6), q = [0, 0];
+    function* rowsAlong(T, F, fld) {
+        if (F.base.rows) return F.base.rows;
+        const n = T.nv / 2, L = { x: new Float64Array(n), y: new Float64Array(n), s: new Float64Array(n), d: new Float64Array(n), slope: new Float64Array(n) }, a = [0, 0], m = new Array(6);
+        L.from = T.axis.map((ax, si) => road(ax.xs.map((v, i) => ontoSkin(fld, si, v, ax.ax[i])), ax.ax));
+        for (let k = 0; k < T.n; k++) {
+            if (!(k & 15) && due()) yield;
+            const si = T.side[k];
+            for (let i = T.first[k], end = i + T.count[k]; i < end; i += 2) {
+                const ox = (F.x[i] + F.x[i + 1]) / 2, oy = (F.y[i] + F.y[i + 1]) / 2, q = i >> 1;
+                besideRoad(L.from[si], ontoSkin(fld, si, ox, oy), oy, a, m);
+                L.x[q] = ox; L.y[q] = oy; L.s[q] = a[0]; L.d[q] = a[1]; L.slope[q] = zSlope(fld, si, ox, oy);
+            }
+        }
+        return F.base.rows = L;
+    }
+    function* layAlong(T, F, os, fld) {
+        const x = new Float32Array(T.nv), y = new Float32Array(T.nv), z = new Float32Array(T.nv), P0 = T.pos0, m = new Array(6), q = [0, 0], L = yield* rowsAlong(T, F, fld), from = L.from;
         const wide = T.wide = new Float32Array(T.nv / 2), lift = T.lift = new Float32Array(T.nv);
-        const from = T.road || (T.road = T.axis.map((ax, si) => road(ax.xs.map((v, i) => ontoSkin(fld, si, v, ax.ax[i])), ax.ax)));
         const to = T.axis.map((ax, si) => {
             const line = T.fall?.[si] || ax.ax, n = ax.xs.length, b = axisOf({ ...ax, ax: line }), nx = [], ny = [];
 
             for (let i = 0; i < n; i++) { warpPoint(b, os[si], ax.xs[i], line[i], q); nx.push(from[si].xs[i] + q[0] - ax.xs[i]); ny.push(q[1]); }
             return road(nx, ny);
         });
-        const C = [], O = [], G = [], across = [0, 0, 0];
+        const C = [], G = [], across = [0, 0, 0];
         for (let k = 0; k < T.n; k++) {
+            if (!(k & 15) && due()) yield;
             const f = T.first[k], rows = T.count[k] / 2, si = T.side[k], e = T.eyes[si], R = from[si], N = to[si], t = os[si].thickness, long = R.s[R.n - 1];
             let s0 = 0, s1 = 0, d0 = 0, comb = 0, turn = 0;
             for (let r = 0; r < rows; r++) {
-                const i = f + 2 * r, ox = (F.x[i] + F.x[i + 1]) / 2, oy = (F.y[i] + F.y[i + 1]) / 2;
-                besideRoad(R, ontoSkin(fld, si, ox, oy), oy, a, m);
-                if (!r) { s0 = a[0]; d0 = a[1]; comb = sstep(0.66, 0.92, s0 / long); onRoad(R, s0, m); const j = m[4], c = clampN(m[5], 0, 1); s1 = N.s[j] + (N.s[j + 1] - N.s[j]) * c + (m[5] - c) * (R.s[j + 1] - R.s[j]); }
-                onRoad(N, s1 + a[0] - s0, m);
+                const o = (f >> 1) + r, as = L.s[o], ad = L.d[o];
+                if (!r) { s0 = as; d0 = ad; comb = sstep(0.66, 0.92, s0 / long); onRoad(R, s0, m); const j = m[4], c = clampN(m[5], 0, 1); s1 = N.s[j] + (N.s[j + 1] - N.s[j]) * c + (m[5] - c) * (R.s[j + 1] - R.s[j]); }
+                onRoad(N, s1 + as - s0, m);
 
-                const g = r / Math.max(1, rows - 1), d = t * (d0 * (1 - 0.52 * comb) + (a[1] - d0) * (1 - 0.75 * comb)) * (1 - 0.35 * comb * g), v = m[1] + m[2] * d, h = offSkin(fld, si, m[0] - m[3] * d, v);
-                C[r] = [h, v, zAt(fld, si, h, v)]; O[r] = [ox, oy, zAt(fld, si, ox, oy)]; G[r] = [m[2], m[3]];
+                const g = r / Math.max(1, rows - 1), d = t * (d0 * (1 - 0.52 * comb) + (ad - d0) * (1 - 0.75 * comb)) * (1 - 0.35 * comb * g), v = m[1] + m[2] * d, h = offSkin(fld, si, m[0] - m[3] * d, v);
+                C[r] = [h, v, zAt(fld, si, h, v)]; G[r] = [m[2], m[3]];
             }
             for (let r = 0; r < rows; r++) {
                 const i = f + 2 * r, p = Math.max(0, r - 1), n = Math.min(rows - 1, r + 1), c = C[r], g = r / Math.max(1, rows - 1);
@@ -791,12 +833,12 @@ export async function bindFaceHair(ctx) {
                 across[0] = ny * dz - nz * dy; across[1] = nz * dx - nx * dz; across[2] = nx * dy - ny * dx;
                 const wl = Math.hypot(across[0], across[1], across[2]) || 1, way = Math.sign(dx || 1) * Math.sqrt(Math.max(0, 1 - dy * dy)), along = clampN(way * G[r][0] + dy * G[r][1], -1, 1);
                 if (!r) {
-                    const u = Math.min(rows - 1, 1), vx = O[u][0] - O[0][0], vy = O[u][1] - O[0][1];
+                    const u = (f >> 1) + Math.min(rows - 1, 1), vx = L.x[u] - L.x[f >> 1], vy = L.y[u] - L.y[f >> 1];
                     turn = vx * (F.y[i] - F.y[i + 1]) - vy * (F.x[i] - F.x[i + 1]) < 0 ? -1 : 1;
                 }
                 const half = 0.5 * Math.hypot(P0[3 * i] - P0[3 * i + 3], P0[3 * i + 1] - P0[3 * i + 4], P0[3 * i + 2] - P0[3 * i + 5]) * Math.sqrt(1 - along * along * (1 - t * t)), w = 1e3 * half * turn / wl;
 
-                const h0 = (F.hn[i] + F.hn[i + 1]) / 2, steep = sstep(1.5, 2.6, zSlope(fld, si, O[r][0], O[r][1])), h1 = clampN(h0, 0.03 + 0.60 * g, 0.25 + (s0 < 0.2 * long ? 2.6 : 1.75) * g), hm = h1 + (0.12 + 1.15 * g - h1) * steep;
+                const h0 = (F.hn[i] + F.hn[i + 1]) / 2, steep = sstep(1.5, 2.6, L.slope[i >> 1]), h1 = clampN(h0, 0.03 + 0.60 * g, 0.25 + (s0 < 0.2 * long ? 2.6 : 1.75) * g), hm = h1 + (0.12 + 1.15 * g - h1) * steep;
                 wide[i >> 1] = half;
                 for (const [j, b] of [[i, 1], [i + 1, -1]]) {
                     const h = lift[j] = hm + (hm === h0 ? clampN(F.hn[j] - hm, -0.12, 0.12) : 0);
@@ -807,13 +849,14 @@ export async function bindFaceHair(ctx) {
         return { x, y, z };
     }
     let seatStamp = null;
-    function applyBrowShape() {
+    function* applyBrowShape() {
         const T=st.B, o=st.brows;
         if (!T) return null;
         restoreBrowWeights(T);
         const os=options(o);
         const moved=natural||!!T.fall||os.some(q=>q.thickness!==1||q.tail!==0||q.spacing!==0||q.height!==0||q.arch!==1);
         const drawn=wear(T,os);
+        if (due(1)) yield;
         let rest = T.pos0, carried = false;
         const F = moved || T.front ? browFront(T) : null;
         if(F)F.templeRows=null;
@@ -824,8 +867,8 @@ export async function bindFaceHair(ctx) {
             let lowerBand=null, medial=null;
             if(natural && o.shape==='soft_arch' && o.thickness===1 && o.arch===1
                 && !o.height && !o.spacing && !o.tail && !o.asymmetry){
-                if(!F.lowerBand){
-                    F.lowerBand=new Float32Array(T.nv);
+                if(!F.base.lowerBand){
+                    const band=F.base.lowerBand=new Float32Array(T.nv);
                     for(let k=0;k<T.n;k++){
                         if(T.count[k]!==4)continue;
                         const f=T.first[k],ax=T.axis[T.side[k]],span=ax.xt-ax.xh;
@@ -834,39 +877,40 @@ export async function bindFaceHair(ctx) {
                         const fall=y-.5*(F.y[f+2]+F.y[f+3]);
                         const low=sstep(.44,.72,depth/Math.max(.5,interp(ax.xs,ax.half,x)));
                         const gain=low*sstep(.89,.91,(x-ax.xh)/span)*(1-sstep(43.5,46.,span));
-                        F.lowerBand.fill(.94*gain*sstep(1.5,2.18,fall),f,f+4);
+                        band.fill(.94*gain*sstep(1.5,2.18,fall),f,f+4);
                     }
                 }
-                lowerBand=F.lowerBand;
+                lowerBand=F.base.lowerBand;
 
                 if(T.innerFan && ctx.sex==='M'){
-                    if(!F.medial){
-                        F.medial=new Float32Array(T.nv);
+                    if(!F.base.medial){
+                        F.base.medial=new Float32Array(T.nv);
                         for(const k of [0,48,315,488]){
                             const f=T.first[k],ax=T.axis[T.side[k]];
                             const x=.5*(F.x[f]+F.x[f+1]);
                             if(x>=ax.xh)continue;
                             const long=T.count[k]===8;
                             const shift=(long?1.94:1.14)*(1-sstep(-.56,.09,x-ax.xh)*.43);
-                            F.medial.fill(shift,f,f+T.count[k]);
+                            F.base.medial.fill(shift,f,f+T.count[k]);
                         }
                     }
-                    medial=F.medial;
+                    medial=F.base.medial;
                 } else if(T.innerFan){
 
-                    if(!F.medial){
-                        F.medial=new Float32Array(T.nv);
+                    if(!F.base.medial){
+                        F.base.medial=new Float32Array(T.nv);
                         for(const [k,mm] of [[345,1.56],[902,1.30],[135,.82],[534,.49]]){
                             const f=T.first[k];
                             if(T.side[k]!==0 || .5*(F.x[f]+F.x[f+1])>=T.axis[0].xh)continue;
-                            F.medial.fill(mm,f,f+T.count[k]);
+                            F.base.medial.fill(mm,f,f+T.count[k]);
                         }
                     }
-                    medial=F.medial;
+                    medial=F.base.medial;
                 }
             }
-            const p = [0, 0], laid = natural ? null : layAlong(T, F, os, fld);
+            const p = [0, 0], laid = natural ? null : yield* layAlong(T, F, os, fld);
             for (let i = 0; i < T.nv; i++) {
+                if (!(i & 255) && due()) yield;
                 const si = F.sd[i], e = T.eyes[si];
                 if (laid) { p[0] = laid.x[i]; p[1] = laid.y[i]; } else warpPoint(T.axis[si], os[si], F.x[i], F.y[i], p);
                 if(natural){
@@ -916,11 +960,12 @@ export async function bindFaceHair(ctx) {
             carried = writeRest(T, rest, ctx.api?.());
         }
         T.moved = moved;
-        drawUnderlay();
+        if (due(1)) yield;
+        yield* drawUnderlay();
         return { ...drawn, moved, carried };
     }
 
-    function drawUnderlay() {
+    function* drawUnderlay() {
         const T = st.B, ul = ctx.underlay;
         if (!T || !ul?.fields || !ul.map?.image?.data) return;
         const F = browFront(T), fld = ul.fields, bx = UL.box, s = UL.step;
@@ -928,16 +973,19 @@ export async function bindFaceHair(ctx) {
         const tau = [new Float32Array(gw * gh), new Float32Array(gw * gh)];
         const NS = 45, lanes = [-.24, 0, .24];
         const trace = tau.map(g=>new Float32Array(g.length));
+
+        const box = [[gw, gh, -1, -1], [gw, gh, -1, -1]];
+        const cx = [], cy = [], hx = [], hy = [], arc = [0];
         for (let k = 0; k < T.n; k++) {
             if (!T.alive[k]) continue;
-            const si = T.side[k], g = tau[si], f = T.first[k], rows = T.count[k] / 2;
+            if (!(k & 15) && due()) yield;
+            const si = T.side[k], g = tau[si], u = trace[si], b4 = box[si], f = T.first[k], rows = T.count[k] / 2;
 
-            const cx = [], cy = [], hx = [], hy = [], arc = [0];
             for (let r = 0; r < rows; r++) {
                 const a = f + 2 * r, b = a + 1;
-                cx.push((F.wx[a] + F.wx[b]) / 2); cy.push((F.wy[a] + F.wy[b]) / 2);
-                hx.push((F.wx[a] - F.wx[b]) / 2); hy.push((F.wy[a] - F.wy[b]) / 2);
-                if (r) arc.push(arc[r - 1] + Math.hypot(cx[r] - cx[r - 1], cy[r] - cy[r - 1]));
+                cx[r] = (F.wx[a] + F.wx[b]) / 2; cy[r] = (F.wy[a] + F.wy[b]) / 2;
+                hx[r] = (F.wx[a] - F.wx[b]) / 2; hy[r] = (F.wy[a] - F.wy[b]) / 2;
+                if (r) arc[r] = arc[r - 1] + Math.hypot(cx[r] - cx[r - 1], cy[r] - cy[r - 1]);
             }
             const len = arc[rows - 1];
             const wgt = T.hairs[k] * UL.hairMm[T.fine[k] ? 1 : 0] * (UL.along[1] - UL.along[0]) * len / (NS * lanes.length * s * s);
@@ -956,13 +1004,17 @@ export async function bindFaceHair(ctx) {
                 const fx=(px-bx.x[0])/s,fy=(py-bx.y[0])/s;
                 const x0=Math.floor(fx),y0=Math.floor(fy);
                 if(x0>=0 && y0>=0 && x0<gw-1 && y0<gh-1){
-                    const xx=fx-x0,yy=fy-y0,g=trace[si],p=y0*gw+x0;
-                    g[p]+=brush*(1-xx)*(1-yy);g[p+1]+=brush*xx*(1-yy);
-                    g[p+gw]+=brush*(1-xx)*yy;g[p+gw+1]+=brush*xx*yy;
+                    const xx=fx-x0,yy=fy-y0,p=y0*gw+x0;
+                    u[p]+=brush*(1-xx)*(1-yy);u[p+1]+=brush*xx*(1-yy);
+                    u[p+gw]+=brush*(1-xx)*yy;u[p+gw+1]+=brush*xx*yy;
+                    if(x0<b4[0])b4[0]=x0;if(y0<b4[1])b4[1]=y0;if(x0+1>b4[2])b4[2]=x0+1;if(y0+1>b4[3])b4[3]=y0+1;
                 }
-                for (const la of lanes) {
-                    const ix = Math.round((px + 2 * la * qx - bx.x[0]) / s), iy = Math.round((py + 2 * la * qy - bx.y[0]) / s);
-                    if (ix >= 0 && iy >= 0 && ix < gw && iy < gh) g[iy * gw + ix] += wgt * flat;
+                for (let l = 0; l < 3; l++) {
+                    const ix = Math.round((px + 2 * lanes[l] * qx - bx.x[0]) / s), iy = Math.round((py + 2 * lanes[l] * qy - bx.y[0]) / s);
+                    if (ix >= 0 && iy >= 0 && ix < gw && iy < gh) {
+                        g[iy * gw + ix] += wgt * flat;
+                        if(ix<b4[0])b4[0]=ix;if(iy<b4[1])b4[1]=iy;if(ix>b4[2])b4[2]=ix;if(iy>b4[3])b4[3]=iy;
+                    }
                 }
             }
         }
@@ -971,18 +1023,23 @@ export async function bindFaceHair(ctx) {
         let ks = 0;
         for (let i = -R; i <= R; i++) { ker[i + R] = Math.exp(-0.5 * (i / sg) ** 2); ks += ker[i + R]; }
         for (let i = 0; i < ker.length; i++) ker[i] /= ks;
-        const tmp = new Float32Array(gw * gh);
-        for (const g of tau) {
-            for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-                let a = 0;
-                for (let i = -R; i <= R; i++) { const xx = x + i; if (xx >= 0 && xx < gw) a += g[y * gw + xx] * ker[i + R]; }
-                tmp[y * gw + x] = a;
+        for (const [si, g] of tau.entries()) {
+            const [bx0, by0, bx1, by1] = box[si]; if (bx1 < 0) continue;
+            const x0 = Math.max(0, bx0 - R), y0 = Math.max(0, by0 - R), x1 = Math.min(gw - 1, bx1 + R), y1 = Math.min(gh - 1, by1 + R), n = x1 - x0 + 1, tmp = new Float32Array(gw * gh), sum = new Float64Array(n);
+
+            for (let y = by0; y <= by1; y++) {
+                if (due()) yield;
+                sum.fill(0);
+                for (let i = -R; i <= R; i++) { const b = ker[i + R], from = Math.max(x0, bx0 - i), to = Math.min(x1, bx1 - i), r = y * gw + i; for (let x = from; x <= to; x++) sum[x - x0] += g[r + x] * b; }
+                for (let q = 0, o = y * gw + x0; q < n; q++) tmp[o + q] = sum[q];
             }
-            for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-                let a = 0;
-                for (let i = -R; i <= R; i++) { const yy = y + i; if (yy >= 0 && yy < gh) a += tmp[yy * gw + x] * ker[i + R]; }
-                g[y * gw + x] = a;
+            for (let y = y0; y <= y1; y++) {
+                if (due()) yield;
+                sum.fill(0);
+                for (let yy = Math.max(by0, y - R), e = Math.min(by1, y + R); yy <= e; yy++) { const b = ker[yy - y + R], r = yy * gw + x0; for (let q = 0; q < n; q++) sum[q] += tmp[r + q] * b; }
+                for (let q = 0, o = y * gw + x0; q < n; q++) g[o + q] = sum[q];
             }
+            box[si] = [x0, y0, x1, y1];
         }
 
         const data = ul.map.image.data, gain = ul.gain ?? 1.0, zone = fld.zone;
@@ -990,23 +1047,23 @@ export async function bindFaceHair(ctx) {
         const portrait=portraitShare();
         const silver=portrait && T.innerFan ? sstep(48,76,ctx.age?.()??30) : 0;
         let sum = 0;
-        for (let j = 0; j < fld.tw * fld.th; j++) {
-            const si = fld.mapS[j];
-            let w = 0, backing = 0;
-            if (si) {
-                const gx = (fld.mapXY[2 * j] - bx.x[0]) / s, gy = (fld.mapXY[2 * j + 1] - bx.y[0]) / s;
-                if (gx >= 0 && gy >= 0 && gx <= gw - 1.001 && gy <= gh - 1.001) {
-                    const ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy, g = tau[si - 1], k = iy * gw + ix;
-                    const t = (g[k] * (1 - tx) + g[k + 1] * tx) * (1 - ty) + (g[k + gw] * (1 - tx) + g[k + gw + 1] * tx) * ty;
-                    const u=trace[si-1];
-                    const fine=(u[k]*(1-tx)+u[k+1]*tx)*(1-ty)+(u[k+gw]*(1-tx)+u[k+gw+1]*tx)*ty;
 
-                    w=1-Math.exp(-gain*(1.42*t+.51*fine));
-                    backing=portrait>0
-                        ? 1-Math.exp(-gain*((1.42-1.04*portrait-.20*silver)*t+(.51-.15*portrait)*fine))
-                        : w;
-                }
-            }
+        const { reach, bare } = fld.paint || (fld.paint = yield* paintOf(fld, gw, gh));
+        if (!BEGUN.has(ul)) { for (let j = 0, n = fld.tw * fld.th; j < n; j++) { data[4 * j] = 0; data[4 * j + 1] = bare ? bare[j] : 255; } BEGUN.add(ul); if (due(1)) yield; }
+        for (let q = 0; q < reach.length; q++) {
+            if (!(q & 1023) && due()) yield;
+            const j = reach[q], si = fld.mapS[j] - 1, b4 = box[si];
+            const gx = (fld.mapXY[2 * j] - bx.x[0]) / s, gy = (fld.mapXY[2 * j + 1] - bx.y[0]) / s, ix = Math.floor(gx), iy = Math.floor(gy);
+            if (ix + 1 < b4[0] || ix > b4[2] || iy + 1 < b4[1] || iy > b4[3]) { data[4 * j] = 0; data[4 * j + 1] = bare ? bare[j] : 255; continue; }
+            const tx = gx - ix, ty = gy - iy, g = tau[si], k = iy * gw + ix;
+            const t = (g[k] * (1 - tx) + g[k + 1] * tx) * (1 - ty) + (g[k + gw] * (1 - tx) + g[k + gw + 1] * tx) * ty;
+            const u=trace[si];
+            const fine=(u[k]*(1-tx)+u[k+1]*tx)*(1-ty)+(u[k+gw]*(1-tx)+u[k+gw+1]*tx)*ty;
+
+            const w=1-Math.exp(-gain*(1.42*t+.51*fine));
+            const backing=portrait>0
+                ? 1-Math.exp(-gain*((1.42-1.04*portrait-.20*silver)*t+(.51-.15*portrait)*fine))
+                : w;
             data[4 * j] = Math.round(255 * backing);
             data[4 * j + 1] = zone ? Math.round(255 * (1 - (1 - zone[j]) * (1 - Math.min(1, 3 * w)))) : 255;
             sum += backing;
@@ -1015,7 +1072,7 @@ export async function bindFaceHair(ctx) {
         st.underlaySum = sum;
     }
 
-    function applyLashShape() {
+    function* applyLashShape() {
         const T = st.L, o = st.lashes;
         if (!T) return null;
 
@@ -1029,7 +1086,9 @@ export async function bindFaceHair(ctx) {
         const P0 = T.pos0, c = [], hv = [];
 
         if (!T.lowerFan && ctx.faceHair.lashes.man.lash2.upperShadow) {
-            const yaw=new Float32Array(T.n),fan=T.lowerFan=new Float32Array(T.n);
+            const key=[T.pos0,T.first,T.count,T.lid,T.u].map(fixed),known=FANS.get(key);
+            if(known)T.lowerFan=known; else {
+            const yaw=new Float32Array(T.n),fan=new Float32Array(T.n);
             for(let k=0;k<T.n;k++){
                 const a=T.first[k]*3,b=a+3*(T.count[k]-2);
                 const diff=d=>P0[b+d]+P0[b+d+3]-P0[a+d]-P0[a+d+3];
@@ -1046,9 +1105,13 @@ export async function bindFaceHair(ctx) {
                     mass+=w;
                 }
                 fan[k]=sum/Math.max(1,mass);
+                if (due()) yield;
+            }
+            T.lowerFan=FANS.set(key,fan);
             }
         }
         for (let k = 0; k < T.n; k++) {
+            if (!(k & 15) && due()) yield;
             const q = lid(k);
             if ((T.lid[k]&1) && ctx.faceHair.lashes.man.lash2.shadowUV) {
                 const t=Math.min(1,Math.max(0,(T.u[k]-.12)/.57));
@@ -1111,10 +1174,12 @@ export async function bindFaceHair(ctx) {
             }
         }
         const drawn = writeIndex(T, ctx.faceCoats.lashes, alive);
-        ctx.underlay?.lashRoots?.(alive);
+        if (due(1)) yield;
+        yield* ctx.underlay?.lashSteps?.(alive) ?? [];
         let carried = false;
         if (moved || T.moved) carried = writeRest(T, moved ? rest : T.pos0, ctx.api?.());
         T.moved = moved;
+        if (due(1)) yield;
         T.geo.userData.lashLever?.();
         return { ...drawn, moved, carried };
     }
@@ -1123,7 +1188,7 @@ export async function bindFaceHair(ctx) {
         const { faceHair: fh, faceCoats: fc } = ctx;
         if(natural && st.B && st.B.ageWeight!=null && st.B.ageWeight!==ageWeight()){
             wear(st.B,options(st.brows));
-            drawUnderlay();
+            through(drawUnderlay());
         }
         const hairPigment = ctx.natural();
         const out = {};
@@ -1166,7 +1231,7 @@ export async function bindFaceHair(ctx) {
         i.array.set(T.skin0.i); w.array.set(T.skin0.w);
         i.needsUpdate=w.needsUpdate=true;
     }
-    function fitBrowWeights(T,head,rec){
+    function* fitBrowWeights(T,head,rec){
         const {skinWeight:w,skinIndex:i}=T.geo.attributes;
         const {skinWeight:hw,skinIndex:hi}=head.geo.attributes;
         const bh=head.mesh.skeleton?.bones,bc=rec.mesh.skeleton?.bones;
@@ -1329,6 +1394,7 @@ export async function bindFaceHair(ctx) {
             q.addScaledVector(tri.getNormal(plane),mm*.001).toArray(p,3*r);
         }
         for(let k=0;k<T.n;k++){
+            if(!(k&3) && due())yield;
             const start=T.first[k], ax=T.axis[T.side[k]];
             const u=((T.front.x[start]+T.front.x[start+1])*.5-ax.xh)/(ax.xt-ax.xh);
 
@@ -1405,7 +1471,8 @@ export async function bindFaceHair(ctx) {
         }
         i.needsUpdate=w.needsUpdate=true;
     }
-    function reseat() {
+    const reseat = () => through(reseatSteps());
+    function* reseatSteps() {
         const T = st.B, idst = ctx.api?.()?._identity, fld0 = ctx.underlay?.fields;
         if (!T || !idst || !fld0?.box?.length || typeof idst.recOf !== 'function') {
             seatStamp = null;
@@ -1429,7 +1496,8 @@ export async function bindFaceHair(ctx) {
         for (const v of fld0.box) { sh[0] += HP[3 * v] - HP0[3 * v]; sh[1] += HP[3 * v + 1] - HP0[3 * v + 1]; sh[2] += HP[3 * v + 2] - HP0[3 * v + 2]; }
         for (let c = 0; c < 3; c++) sh[c] /= fld0.box.length;
         const eyes = { L: T.eyes[0], R: T.eyes[1] };
-        const fld = rasterHeights(frontOf(HP, nv, eyes, sh), facingOf(HP, IX, nt, eyes), IX, nt);
+        if (due(2)) yield;
+        const fld = yield* rasterHeights(frontOf(HP, nv, eyes, sh), facingOf(HP, IX, nt, eyes), IX, nt);
 
         const P = T.geo.attributes.position.array, h = UL.zStep;
 
@@ -1441,6 +1509,7 @@ export async function bindFaceHair(ctx) {
         }
         const moves = new Float32Array(T.nv), slopes = new Float32Array(T.nv);
         for (let i = 0; i < T.nv; i++) {
+            if (!(i & 255) && due()) yield;
             const si = F.sd[i], e = T.eyes[si];
             const dx = (P[3 * i] - sh[0] - e.o[0]) * 1e3, dy = (P[3 * i + 1] - sh[1] - e.o[1]) * 1e3, dz = (P[3 * i + 2] - sh[2] - e.o[2]) * 1e3;
             let x = dx * e.x[0] + dy * e.x[1] + dz * e.x[2], y = dx * e.y[0] + dy * e.y[1] + dz * e.y[2], z = dx * e.g[0] + dy * e.g[1] + dz * e.g[2];
@@ -1488,6 +1557,7 @@ export async function bindFaceHair(ctx) {
         }
 
         else for (let k = 0; k < T.n; k++) {
+            if (!(k & 15) && due()) yield;
             const f = T.first[k], rows = T.count[k] / 2, e = T.eyes[T.side[k]], si = T.side[k], C = [], W = [];
             let was = 0, is = 0, turn = 0;
             if (!T.wide) break;
@@ -1510,7 +1580,8 @@ export async function bindFaceHair(ctx) {
                 for (let j = 0; j < 3; j++) { P[i + j] = C[r][j] + h2 * out[r][j]; P[i + 3 + j] = C[r][j] - h2 * out[r][j]; }
             }
         }
-        if(natural)fitBrowWeights(T,head,rec);
+        if (due(1)) yield;
+        if(natural)yield* fitBrowWeights(T,head,rec);
         const srt = Float32Array.from(moves).sort(), worst = srt[T.nv - 1] * 1e-3;
         let big = 0, bigSlope = 0;
         for (let i = 0; i < T.nv; i++) if (moves[i] > 2) { big++; bigSlope += slopes[i]; }
@@ -1525,20 +1596,22 @@ export async function bindFaceHair(ctx) {
         seatStamp = { T, idst, tick, rec, head, pos, version: pos.version };
         return st.reseated;
     }
-    const carry = async (res) => {
+    const carry = function* (res) {
 
         const api = ctx.api?.();
-        if (res?.carried && api?._identity && api.setIdentity) await api.setIdentity({});
+
+        if (res?.carried && api?._identity && api.setIdentity) { if (api.setIdentity.steps) yield* api.setIdentity.steps({}); else yield api.setIdentity({}); }
     };
-    await tables();
+    yield* tables();
     const ctl = {
         state: st,
         get brows() { return { ...st.brows }; },
         get lashes() { return { ...st.lashes, upper: { ...st.lashes.upper }, lower: { ...st.lashes.lower } }; },
         colour: applyColour,
-        reseat,
+        reseat, reseatSteps,
 
-        async setBrows(o) {
+        setBrows: (o) => whole(ctl.setBrowsSteps(o)),
+        * setBrowsSteps(o) {
             const q = browOptions(o);
             if (q === false) return null;
             firstWear=false;
@@ -1547,7 +1620,7 @@ export async function bindFaceHair(ctx) {
 
             if(q.shape)natural=!!o.own;
             plainPrint=natural;
-            if (q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape)) swapped = await swapBrows(q.shape, api);
+            if (q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape)) swapped = yield swapBrows(q.shape, api);
             for (const k of Object.keys(BROW_RANGE)) if (q[k] != null) st.brows[k] = q[k];
             if (q.colour !== undefined) st.brows.colour = q.colour;
             if (o && typeof o === 'object' && o.underlay) {
@@ -1559,21 +1632,22 @@ export async function bindFaceHair(ctx) {
                 if (ul && o.underlay.pow != null) ul.pow = Number(o.underlay.pow);
                 if (ctx.underlay && o.underlay.gain != null) ctx.underlay.gain = Number(o.underlay.gain);
             }
-            const res = applyBrowShape();
+            const res = yield* applyBrowShape();
             const col = applyColour();
-            await carry(res);
+            yield* carry(res);
             return { shape: st.brows.shape, ...(swapped ? { swapped } : {}), ...(res || {}), colour: col.brows, ms: +(performance.now() - t0).toFixed(1) };
         },
-        async setLashes(o) {
+        setLashes: (o) => whole(ctl.setLashesSteps(o)),
+        * setLashesSteps(o) {
             const q = lashOptions(o);
             if (q === false) return null;
             const t0 = performance.now();
             for (const k of Object.keys(LASH_RANGE)) if (q[k] != null) st.lashes[k] = q[k];
             for (const lid of ['upper', 'lower']) if (q[lid]) st.lashes[lid] = { ...st.lashes[lid], ...q[lid] };
             if (q.colour !== undefined) st.lashes.colour = q.colour;
-            const res = applyLashShape();
+            const res = yield* applyLashShape();
             const col = applyColour();
-            await carry(res);
+            yield* carry(res);
             return { ...(res || {}), colour: col.lashes, ms: +(performance.now() - t0).toFixed(1) };
         },
     };
@@ -1593,21 +1667,22 @@ export async function bindFaceHair(ctx) {
         dropCoat(old, oldCg);
         ctx.faceCoats.brows = nw;
         if (idst) idst.coats = null;
-        await tables('brows');
+        await whole(tables('brows'));
         if (had) await api.setIdentity(cur);
         return shape;
     }
     return ctl;
 }
 
-export function underlayFor(vscene, sex, browsMan) {
+export const underlayFor = (vscene, sex, browsMan) => through(underlaySteps(vscene, sex, browsMan));
+export function* underlaySteps(vscene, sex, browsMan) {
     const b2 = browsMan?.brow2, ul = browsMan?.underlay;
     if (!b2 || !ul || !Array.isArray(ul.rect) || !Array.isArray(ul.size)) return null;
     let head = null;
     vscene.traverse((o) => { if (o.isMesh && o.name === 'skin_HEAD') head = o; });
     if (!head?.geometry?.index || !head.geometry.attributes.uv) return null;
     const pack = b2.pack_size || [Math.round(ul.size[0] / ul.rect[2]), Math.round(ul.size[1] / ul.rect[3])];
-    const fields = headFields(sex, head.geometry, b2.eyes, pack, ul.rect);
+    const fields = yield* headFields(sex, head.geometry, b2.eyes, pack, ul.rect);
 
     const px = new Uint8Array(4 * fields.tw * fields.th);
     for (let j = 1; j < px.length; j += 4) px[j] = px[j+2] = 255;
@@ -1619,11 +1694,12 @@ export function underlayFor(vscene, sex, browsMan) {
     return { map, rect: fields.rect, fields, gain: b2.underlay_gain ?? 1.0, zone: !!fields.zone };
 }
 
-export async function bindLashRoots(vscene, ul, fh) {
+export const bindLashRoots = (vscene, ul, fh) => whole(lashRootSteps(vscene, ul, fh));
+export function* lashRootSteps(vscene, ul, fh) {
     const a = fh.man.anchors, c = fh.man.lash2.cards;
     const uv = vscene.getObjectByName(a.mesh)?.geometry?.attributes?.uv;
     if (!uv || !c) return;
-    const [ids, weights] = await Promise.all([a.verts, a.bary].map(i => fh.cg.parser.getDependency('accessor', i)));
+    const [ids, weights] = yield Promise.all([a.verts, a.bary].map(i => fh.cg.parser.getDependency('accessor', i)));
     if (ids.count !== c.r.length || weights.count !== ids.count) throw Error('lash anchor count');
     const roots = c.r.map((_, k) => {
         const visible=fh.man.lash2.shadowUV?.[k];
@@ -1651,17 +1727,24 @@ export async function bindLashRoots(vscene, ul, fh) {
     ul.lashRect = [x0, y0, dx, dy];
     const { width: W, height: H, data } = ul.map.image;
 
-    const tucked = new Float32Array(W*H);
     const arcU = [.12,.30,.48,.62,.765,.876,.925];
 
     const dryMM = fh.man.lash2.sex==='F' ? [3.4,2.4,2.15,1.8,2.85,2.4,2.7]
                                          : [4,2.7,1.8,1.8,2,2.55,2.85];
-    const tau = new Float32Array(W*H);
-    ul.lashRoots = alive => {
-        tau.fill(0);
-        tucked.fill(0);
+    let painted = false;
+
+    const what = [W, H, x0, y0, dx, dy, fh.man.lash2.sex, roots.map((r) => r.length).join(''), fixed(Float64Array.from(roots.flat())), fixed(Float64Array.from(c.lid)), fixed(Float64Array.from(c.u))];
+    ul.lashRoots = alive => through(ul.lashSteps(alive));
+    ul.lashSettle = () => { if (!painted) ul.lashRoots(null); };
+    ul.lashPocket = true;
+    ul.lashSteps = function* (alive) {
+        const there = Uint8Array.from(roots, (_, k) => (alive ? !alive[k] : c.r[k] > 1) ? 0 : 1), key = [there, ...what];
+        let planes = PAINT.get(key);
+        if (!planes) {
+        const tau = new Float32Array(W*H), tucked = new Float32Array(W*H);
         for (let k = 0; k < roots.length; k++) {
-            if (alive ? !alive[k] : c.r[k] > 1) continue;
+            if (due()) yield;
+            if (!there[k]) continue;
             const upper = !(c.lid[k] & 1);
             const x = W * (roots[k][0]-x0) / dx - .5, y = H * (roots[k][1]-y0) / dy - .5;
             if (upper && roots[k].length===6) {
@@ -1728,10 +1811,19 @@ export async function bindLashRoots(vscene, ul, fh) {
                     tau[j*W+i] += strength*(Math.exp(-.5*d2)+(upper?0:1.9*Math.exp(-3.7*d2)));
                 }
         }
-        for (let i=0; i<tau.length; ++i) data[4*i+2] = Math.round(255 * (1-Math.exp(-tau[i])));
-        for (let i=0; i<tucked.length; ++i) data[4*i+3] = Math.round(255 * (1-Math.exp(-tucked[i])));
-        ul.lashPocket = true;
+
+        const B = new Uint8Array(W*H), A = new Uint8Array(W*H);
+        for (let i=0; i<tau.length; ++i) {
+            if (!(i&16383) && due()) yield;
+            const t=tau[i], u=tucked[i];
+            if (t!==0) B[i] = Math.round(255 * (1-Math.exp(-t)));
+            if (u!==0) A[i] = Math.round(255 * (1-Math.exp(-u)));
+        }
+        planes = PAINT.set(key, { A, B });
+        }
+        if (due(1)) yield;
+        for (let i=0, { A, B } = planes; i<A.length; ++i) { data[4*i+2] = B[i]; data[4*i+3] = A[i]; }
+        painted = true;
         ul.map.needsUpdate = true;
     };
-    ul.lashRoots(null);
 }

@@ -1,3 +1,4 @@
+import { due, through } from './human_slices.js';
 const KEEP = 0.15, WIDE = [13, 29], READ = { from: 15, to: 47, middle: 25, sd: 8 }, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function solve(A, b, n) {
@@ -11,7 +12,9 @@ function solve(A, b, n) {
     return true;
 }
 
-export function middleOf(B) {
+export const middleOf = (B) => through(middleSteps(B));
+
+export function* middleSteps(B) {
     const n = B.length / 3; let top = -1e9, front = -1e9; for (let i = 0; i < n; i++) if (B[3 * i + 1] > top) top = B[3 * i + 1];
     for (let i = 0; i < n; i++) if (Math.abs(B[3 * i]) < 12 && Math.abs(B[3 * i + 1] - top + 60) < 12) front = Math.max(front, B[3 * i + 2]);
 
@@ -25,6 +28,7 @@ export function middleOf(B) {
     const P = [], G = [], first = [0], J = [], W = [], K = 6, A = new Float64Array(K * K), b = new Float64Array(K), c = new Float64Array(K), pick = new Int32Array(m), Q = new Float64Array(m);
     const start = (v) => { let a = 0, z = m; while (a < z) { const h = (a + z) >> 1; if (S0[h] < v) a = h + 1; else z = h; } return a; };
     for (let i = 0; i < n; i++) {
+        if (due()) yield;
         const x = B[3 * i], a = Math.abs(x); if (a > WIDE[1] || !on(i)) continue;
         const si = s(i), give = (1 - KEEP) * (1 - S(WIDE[0], WIDE[1], a)) * S(lo, lo + 12, si) * (1 - S(hi - 16, hi, si)); if (give < 0.002) continue;
         A.fill(0); let L = 0;

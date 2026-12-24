@@ -47,6 +47,17 @@ with the age and the skin. The same seed is the same person, and anything given 
 The living person changes in place: `await h.setAge(60)`, `await h.setIdentity({ body: { bmi: 28 }, face: { seed: 9 } })`,
 `h.palette({ hair: 'blonde', eyes: 'blue', makeup: 'evening' })`.
 
+In a scene that is already running, `slices` makes somebody a few milliseconds at a time, between two pictures:
+
+```js
+const stop = new AbortController();
+const h = await createHumanCandidate({ sex: 'M', age: 50, slices: { ms: 6, breathe: () => nextFrame(), signal: stop.signal } });
+```
+
+`breathe` is any function that gives a promise of the next free moment; `slices: true` takes the platform's own. The person is the
+same to the last digit. `stop.abort()` ends the making and leaves nothing behind. `h.setIdentity(id, { slices })` does the same
+for a change.
+
 `h.dispose()` sends them away again and frees everything that was theirs alone; skin maps and hair pages stay for
 the next person.
 
@@ -92,10 +103,22 @@ About one in twelve of `randomPerson`'s strangers has features of both; `randomP
   `nose_protrusion`, `bridge_height`), mouth (`mouth_width`, `upper_vermilion`, `lower_vermilion`, `lip_projection`,
   `corner_drop`, `philtrum`) and ears (`ear_length`, `ear_breadth`, `ear_protrusion`, `lobe_length`, `ear_height`,
   `ear_tilt`).
+- `blend: { with: [{ seed: 12 }], nose: 1, eyes: 0.5 }` gives them somebody else's features, each by a share from 0 to 1:
+  `forehead`, `brows`, `eyes`, `nose`, `cheeks`, `mouth`, `jaw`, `ears`, `skull`, or `all`. A donor is a face like any
+  other (`seed`, `ancestry`, `sliders`); with several, `nose: [0, 1]` takes the second one's. The result is one whole face:
+  lids, teeth and joints fit it, and the person's own age, body and sliders are laid over it.
+- `pulls: { nose_tip: [0, 3, 5], jaw_angle: [6, 0, 0] }` shapes a face by hand: named points of the skin, each moved so many
+  millimetres, out from the middle, up and forward, both sides alike. The skin around follows and the rest stays. The points:
+  `nose_tip`, `nose_bridge`, `nose_root`, `nostril`, `philtrum`, `lip_upper`, `lip_lower`, `lip_corner`, `chin`,
+  `chin_under`, `jaw`, `jaw_angle`, `cheekbone`, `cheek`, `eye_inner`, `eye_outer`, `under_eye`, `brow_inner`,
+  `brow_middle`, `brow_outer`, `forehead`, `temple`, `ear_top`, `ear_lobe`, `crown`, `back_of_head`.
 - `sockets: -1 .. 1.5` from hollow to open; young faces are open by themselves. `lid: { single, corner }`, each 0 to 1:
   a lid without a crease, a fold over the inner corner.
 - `eyes: 'green'` or a colour of your own; `eyes: { left: 'blue', right: 'brown' }` for two different ones.
 - `pupil: 5` in millimetres (2 to 8); without it they get smaller with age. They are never quite still.
+- `face: { teeth: { gap: 1.5, crooked: 0.4, canines: 0.5, length: 0.3, wear: 0.2, seed: 8 } }` gives them a row of teeth of
+  their own: a gap in the middle (up to 3 mm), an uneven row, pointed canines, longer or shorter front teeth (-1 to 1),
+  ground edges. `randomPerson` draws one for everybody.
 - `teeth: 'A1'` (a dentist's shade, `A1` to `D4`, or `bleached`) or a number of years; without it they yellow with age.
 
 ## Expressions

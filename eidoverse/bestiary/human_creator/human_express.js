@@ -1,3 +1,4 @@
+import { due, clear, stamp, rowsOf, roomFor } from './human_slices.js';
 const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, bump = (t) => (t < 1 ? (1 - t * t) ** 2 : 0), mix = (a, b, t) => a + (b - a) * t;
 export const EXPRESS_NAMES = ['mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthStretchLeft', 'mouthStretchRight', 'mouthPucker', 'jawOpen', 'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight', 'browDownLeft', 'browDownRight'];
 const LIPS = ['lip_corner_L', 'lip_corner_R', 'lip_upper_L', 'lip_upper_R', 'lip_upper_C', 'lip_lower_L', 'lip_lower_R', 'lip_lower_C'], BROWS = ['brow_inner_L', 'brow_inner_R', 'brow_mid_L', 'brow_mid_R', 'brow_outer_L', 'brow_outer_R'];
@@ -10,8 +11,9 @@ function marksOf(st) {
     return m;
 }
 
+const put = (r, a, b, c, d) => { r[0] = a; r[1] = b; r[2] = c; r[3] = d; };
 const FIELD = {
-    smile(m, k, X, y) {
+    smile(m, k, X, y, r) {
         const z = m.size, u = (X - k.c[0]) / z, v = (y - k.c[1]) / z, q = Math.min(1, Math.max(0, X / k.c[0])), wing = k.n[0] + 4.2 * z, nose = 1 - S(wing + 2 * z, wing + 16 * z, X), side = bump(Math.max(0, u) / 38);
 
         const vo = v >= 0 ? mix(1 - S(4, 50, v), (1 - 0.63 * S(0, 30, v)) * (1 - S(28, 46, v)), nose) : 1 - S(3, 30, -v), vu = v >= 0 ? mix(1 - S(4, 50, v), 1 - S(0, 28, v), nose) : 1 - S(3, 28, -v);
@@ -19,36 +21,36 @@ const FIELD = {
         const fy = Math.min(1, Math.max(0, (k.n[1] - y) / Math.max(1, k.n[1] - k.c[1] + 8 * z))), d = (X - mix(wing + 3 * z, k.c[0] + 12 * z, fy)) / z, fold = S(-3, 10, d) * (1 - S(-6, 10, (y - k.n[1]) / z)), keep = 1 - 0.22 * fold;
         const o = u <= 0 ? q ** 1.3 : side, up = X < 0 ? 0.14 * Math.max(0, 1 + X / k.c[0]) : u <= 0 ? 0.14 + 0.86 * q ** 1.8 : side, b = X < 0 ? 0 : u <= 0 ? 0.1 + 0.9 * q * q : side;
         const apple = 1.9 * bump(Math.hypot((u - 13) / 22, (v - 27) / 19)) + 0.7 * bump(Math.hypot((u - 16) / 10, (v - 5) / 15));
-        return [4.75 * o * vo * keep, 5.4 * up * vu * keep, -2.3 * b * bump(Math.hypot(Math.max(0, u) / 20, v / (v > 0 ? 17 : 24))), apple];
+        put(r, 4.75 * o * vo * keep, 5.4 * up * vu * keep, -2.3 * b * bump(Math.hypot(Math.max(0, u) / 20, v / (v > 0 ? 17 : 24))), apple);
     },
-    frown(m, k, X, y) {
+    frown(m, k, X, y, r) {
         const z = m.size, u = (X - k.c[0]) / z, v = (y - k.c[1]) / z, q = Math.min(1, Math.max(0, X / k.c[0])), side = bump(Math.max(0, u) / 30), f = v >= 0 ? 1 - S(0, 30, v) : 1 - S(6, 36, -v), g = X < 0 ? 0 : u <= 0 ? q ** 1.8 : side;
-        return [0.7 * g * f, -5.0 * g * f, -0.5 * g * f, 0.8 * bump(Math.hypot((u - 3) / 9, (v + 13) / 9))];
+        put(r, 0.7 * g * f, -5.0 * g * f, -0.5 * g * f, 0.8 * bump(Math.hypot((u - 3) / 9, (v + 13) / 9)));
     },
-    stretch(m, k, X, y) {
+    stretch(m, k, X, y, r) {
         const z = m.size, u = (X - k.c[0]) / z, v = (y - k.c[1]) / z, q = Math.min(1, Math.max(0, X / k.c[0])), f = v >= 0 ? 1 - S(0, 34, v) : 1 - S(4, 40, -v);
-        return [6.0 * (u <= 0 ? q ** 1.2 : bump(u / 42)) * f, -1.8 * (X < 0 ? 0 : u <= 0 ? q ** 1.5 : bump(u / 36)) * f, -1.2 * (u <= 0 ? q * q : bump(u / 36)) * f, 0];
+        put(r, 6.0 * (u <= 0 ? q ** 1.2 : bump(u / 42)) * f, -1.8 * (X < 0 ? 0 : u <= 0 ? q ** 1.5 : bump(u / 36)) * f, -1.2 * (u <= 0 ? q * q : bump(u / 36)) * f, 0);
     },
-    pucker(m, k, X, y) {
+    pucker(m, k, X, y, r) {
         const z = m.size, A = Math.abs(X), u = (A - k.c[0]) / z, v = (y - k.c[1]) / z, q = Math.min(1, A / k.c[0]), side = Math.sign(X), far = Math.max(0, u);
         const vi = v >= 0 ? (1 - 0.92 * S(3, 30, v)) * (1 - S(28, 42, v)) : 1 - S(8, 34, -v), vf = v >= 0 ? (1 - 0.9 * S(5, 30, v)) * (1 - S(28, 42, v)) : 1 - S(8, 30, -v);
         const up = v >= 0 ? 3.0 * S(0, 4, v) * (1 - 0.75 * S(8, 30, v)) * (1 - S(28, 42, v)) : -0.6 * S(0, 4, -v) * (1 - S(8, 26, -v));
-        return [-7.5 * side * (u <= 0 ? q : bump(far / 42)) * vi, up * bump(far / 24), (u <= 0 ? 7.5 + 2.5 * q * q : 10 * bump(far / 32)) * vf, 0];
+        put(r, -7.5 * side * (u <= 0 ? q : bump(far / 42)) * vi, up * bump(far / 24), (u <= 0 ? 7.5 + 2.5 * q * q : 10 * bump(far / 32)) * vf, 0);
     },
 
-    drop(m, k, X, y) {
+    drop(m, k, X, y, r) {
         const z = m.size, A = Math.abs(X), u = (A - k.c[0]) / z, v = (y - k.c[1]) / z, side = S(-2, 21, u) * (1 - S(24, 54, u)), f = v >= 0 ? 1 - S(4, 50, v) : 1 - S(0, 30, -v);
-        return [0, -4.6 * side * f, 0, -1.3 * bump(Math.hypot((u - 22) / 30, (v - 8) / 32))];
+        put(r, 0, -4.6 * side * f, 0, -1.3 * bump(Math.hypot((u - 22) / 30, (v - 8) / 32)));
     },
 
     line(k, X) { return X <= k.bi[0] ? k.bi[1] : X <= k.bm[0] ? mix(k.bi[1], k.bm[1], (X - k.bi[0]) / (k.bm[0] - k.bi[0])) : X <= k.bo[0] ? mix(k.bm[1], k.bo[1], (X - k.bm[0]) / (k.bo[0] - k.bm[0])) : k.bo[1] - 0.6 * (X - k.bo[0]); },
-    share(m, k, X, y, reach) { const h = (y - FIELD.line(k, X)) / m.size, gap = Math.max(5, (FIELD.line(k, X) - k.e[1]) / m.size - 5.3) + 6 * (1 - S(8, 18, X / m.size)); return h >= 0 ? 1 - S(3, reach, h) : 1 - S(0, gap, -h); },
-    innerUp(m, k, X, y) { const a = Math.abs(X) / m.size; return [0, 5.5 * (1 - S(14, 36, a)) * (0.82 + 0.18 * S(0, 10, a)) * FIELD.share(m, k, Math.abs(X), y, 58), 0, 0]; },
-    outerUp(m, k, X, y) { const a = X / m.size, t = k.bo[0] / m.size; return X <= 0 ? [0, 0, 0, 0] : [0, (6.2 - 2.7 * S(k.bm[0] / m.size, t + 2, a)) * S(14, 36, a) * (1 - S(t - 2, t + 16, a)) * FIELD.share(m, k, X, y, 58), 0, 0]; },
-    down(m, k, X, y) {
+    share(m, k, X, y, reach) { const l = FIELD.line(k, X), h = (y - l) / m.size, gap = Math.max(5, (l - k.e[1]) / m.size - 5.3) + 6 * (1 - S(8, 18, X / m.size)); return h >= 0 ? 1 - S(3, reach, h) : 1 - S(0, gap, -h); },
+    innerUp(m, k, X, y, r) { const a = Math.abs(X) / m.size; put(r, 0, 5.5 * (1 - S(14, 36, a)) * (0.82 + 0.18 * S(0, 10, a)) * FIELD.share(m, k, Math.abs(X), y, 58), 0, 0); },
+    outerUp(m, k, X, y, r) { const a = X / m.size, t = k.bo[0] / m.size; if (X <= 0) put(r, 0, 0, 0, 0); else put(r, 0, (6.2 - 2.7 * S(k.bm[0] / m.size, t + 2, a)) * S(14, 36, a) * (1 - S(t - 2, t + 16, a)) * FIELD.share(m, k, X, y, 58), 0, 0); },
+    down(m, k, X, y, r) {
         const a = X / m.size, t = k.bo[0] / m.size, b = k.bm[0] / m.size, q = FIELD.share(m, k, Math.max(0, X), y, 44);
         const d = a < 0 ? 1.2 * Math.max(0, 1 + a / 9) : a < 12 ? 1.2 + 1.6 * S(0, 12, a) : a < b ? 2.8 + 1.8 * S(12, b, a) : a < t ? 4.6 - 2.4 * S(b, t, a) : 2.2 * (1 - S(t, t + 16, a));
-        return [a <= 0 ? 0 : -2.9 * S(0, 9, a) * (1 - S(16, 44, a)) * q, -d * q, 0.5 * q * S(0, 6, a) * (1 - S(40, 56, a)), 1.1 * bump(Math.hypot(a - 12.5, 0.9 * (y - FIELD.line(k, X)) / m.size) / 11)];
+        put(r, a <= 0 ? 0 : -2.9 * S(0, 9, a) * (1 - S(16, 44, a)) * q, -d * q, 0.5 * q * S(0, 6, a) * (1 - S(40, 56, a)), 1.1 * bump(Math.hypot(a - 12.5, 0.9 * (y - FIELD.line(k, X)) / m.size) / 11));
     },
 };
 
@@ -69,65 +71,103 @@ function frontOf(P, N, n, m) {
 
 function mover(st, m, front, name) {
     const key = name.replace(/(Left|Right)$/, ''), [kind, slides] = KIND[key], s = /Right$/.test(name) ? -1 : 1, k = s > 0 ? m.L : m.R, z = m.size, f = FIELD[kind];
-    return (x, y, out) => { const [a, b, c, e] = f(m, k, s * x, y), dx = s * a * z, dy = b * z; let dz = c * z; if (slides && (dx || dy)) { const h = front(x + dx, y + dy) - front(x, y); if (h === h) dz += h; } out[0] = dx; out[1] = dy; out[2] = dz; out[3] = e * z; return out; };
+    return (x, y, out, here = front(x, y)) => { f(m, k, s * x, y, out); const dx = s * out[0] * z, dy = out[1] * z, e = out[3]; let dz = out[2] * z; if (slides && (dx || dy)) { const h = front(x + dx, y + dy) - here; if (h === h) dz += h; } out[0] = dx; out[1] = dy; out[2] = dz; out[3] = e * z; return out; };
 }
 
-export function fitExpressions(st, rec, { surfaceNormals, turnInto, wid, nw } = {}) {
+const BLOCK = 32, FITTED = new WeakMap();
+
+export function* fitExpressions(st, rec, { turnInto, touchedBy, normalsAt, net = null, lies = null, again = false } = {}) {
     const g = rec.geo, dict = rec.mesh.morphTargetDictionary, n = rec.n, head = st.recOf('skin_HEAD'), table = st.ctx.human?.face?.controls; if (dict[EXPRESS_NAMES[0]] == null || !table) return;
-    const m = marksOf(st), P = g.attributes.position, N = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = rec.mesh.skeleton.bones, base = new Float64Array(3 * n), nor = new Float64Array(3 * n), isHead = rec === head;
-    for (let v = 0; v < n; v++) { base[3 * v] = 1e3 * P.getX(v); base[3 * v + 1] = 1e3 * P.getY(v); base[3 * v + 2] = 1e3 * P.getZ(v); nor[3 * v] = N.getX(v); nor[3 * v + 1] = N.getY(v); nor[3 * v + 2] = N.getZ(v); }
-    const front = isHead ? (st.expressFront = frontOf(base, nor, n, m)) : st.expressFront; if (!front) return;
-    const acc = wid ? new Float64Array(3 * nw) : null, F = g.index?.array, n0 = wid ? surfaceNormals(base, F, wid, nw, new Float64Array(3 * n), acc) : null, n1 = wid ? new Float64Array(3 * n) : null, full = new Float64Array(3 * n), d = [0, 0, 0, 0], t = [0, 0, 0], back = m.L.c[2] - 66 * m.size;
-    for (const name of EXPRESS_NAMES) {
-        const go = mover(st, m, front, name), own = new Map(), dp = g.morphAttributes.position[dict[name]].array, dn = g.morphAttributes.normal[dict[name]].array; dp.fill(0); dn.fill(0); full.set(base);
+    const m = marksOf(st), P = rowsOf(g.attributes.position), N = rowsOf(g.attributes.normal), I = rowsOf(g.attributes.skinIndex), W = rowsOf(g.attributes.skinWeight), bones = rec.mesh.skeleton.bones, isHead = rec === head, was = FITTED.get(rec), blocks = Math.ceil(n / BLOCK);
+    const by = { still: [stamp(P), stamp(N), stamp(Float64Array.from(st.J)), n], rows: new Float64Array(2 * blocks), on: new Uint16Array(n), many: new Int32Array(EXPRESS_NAMES.length), front: null };
+    for (let b = 0; b < blocks; b++) { const p = 4 * b * BLOCK, q = Math.min(4 * n, p + 4 * BLOCK); by.rows[2 * b] = stamp(I, p, q); by.rows[2 * b + 1] = stamp(W, p, q); }
+    const base = new Float64Array(3 * n), nor = Float64Array.from(N), back = m.L.c[2] - 66 * m.size;
+    for (let v = 0; v < 3 * n; v++) base[v] = 1e3 * P[v];
+    const same = again && was && was.still.every((x, i) => x === by.still[i]) && (isHead || was.front === st.expressFront);
+    const front = isHead ? (same ? st.expressFront : (st.expressFront = frontOf(base, nor, n, m))) : st.expressFront; if (!front) return;
+    by.front = front; if (again) FITTED.delete(rec); else FITTED.set(rec, by);
+
+    const all = [], some = [], here = new Float64Array(n);
+    for (let v = 0; v < n; v++) if (!(base[3 * v + 2] < back)) { all.push(v); if (!same) here[v] = front(base[3 * v], base[3 * v + 1]); else if (was.rows[2 * (v / BLOCK | 0)] !== by.rows[2 * (v / BLOCK | 0)] || was.rows[2 * (v / BLOCK | 0) + 1] !== by.rows[2 * (v / BLOCK | 0) + 1]) { some.push(v); here[v] = front(base[3 * v], base[3 * v + 1]); } }
+    const d = [0, 0, 0, 0], t = [0, 0, 0], ox = new Float64Array(bones.length), oy = new Float64Array(bones.length), oz = new Float64Array(bones.length), own = new Uint8Array(bones.length), full = net ? base.slice() : null, mark = net ? new Uint8Array(net.nw) : null;
+    let n0 = null, bare = null; const rest = () => { if (!n0) ({ n0, bare } = lies()); };
+    for (const [c, name] of EXPRESS_NAMES.entries()) {
+        if (due(1)) yield;
+        const go = mover(st, m, front, name), dp = g.morphAttributes.position[dict[name]].array, dn = g.morphAttributes.normal[dict[name]].array;
 
         const line = (j, p) => { const o = /^lip_upper/.test(j) ? j.replace('upper', 'lower') : /^lip_lower/.test(j) ? j.replace('lower', 'upper') : null; if (!o) return p; const q = m.J(o); return [0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])]; };
-        const keys = []; for (const j of OWN(name)) { const p = line(j, m.J(j)); go(p[0], p[1], d); const e = [d[0], d[1], d[2]]; own.set(bones.findIndex((b) => b.name === j), e); if (Math.hypot(...e) > 0.02) keys.push([j, 'trans', e]); }
+        const keys = []; own.fill(0); for (const j of OWN(name)) { const p = line(j, m.J(j)); go(p[0], p[1], d); const e = [d[0], d[1], d[2]], b = bones.findIndex((x) => x.name === j); if (b >= 0) { own[b] = 1; ox[b] = e[0]; oy[b] = e[1]; oz[b] = e[2]; } if (Math.hypot(...e) > 0.02) keys.push([j, 'trans', e]); }
         if (isHead) table[name] = [...(table[name] || []).filter((k) => !(k[1] === 'trans' && OWN(name).includes(k[0]))), ...keys];
-        let any = false;
-        for (let v = 0; v < n; v++) {
-            const k = 3 * v; if (base[k + 2] < back) continue;
-            let a = 0, b = 0, c = 0, all = 0;
-            for (let i = 0; i < 4; i++) { const w = sw.getComponent(v, i); all += w; const q = own.get(si.getComponent(v, i)); if (q && w) { a += w * q[0]; b += w * q[1]; c += w * q[2]; } }
 
-            go(base[k], base[k + 1], d); if (!(Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) + d[3] + Math.abs(a) + Math.abs(b) + Math.abs(c) > 1e-3)) continue;
+        const one = (v, put) => {
+            const k = 3 * v;
+            let a = 0, b = 0, c = 0, all = 0;
+            for (let i = 4 * v; i < 4 * v + 4; i++) { const w = W[i], q = I[i]; all += w; if (own[q] && w) { a += w * ox[q]; b += w * oy[q]; c += w * oz[q]; } }
+
+            go(base[k], base[k + 1], d, here[v]); if (!(Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) + d[3] + Math.abs(a) + Math.abs(b) + Math.abs(c) > 1e-3)) return false;
 
             const e = d[3] * S(0.1, 0.5, nor[k + 2]), x = d[0] + e * nor[k], y = d[1] + e * nor[k + 1], z = d[2] + e * nor[k + 2];
             if (all > 0) { a /= all; b /= all; c /= all; }
-            full[k] += x; full[k + 1] += y; full[k + 2] += z; dp[k] = 1e-3 * (x - a); dp[k + 1] = 1e-3 * (y - b); dp[k + 2] = 1e-3 * (z - c); any = true;
+            if (put) { full[k] += x; full[k + 1] += y; full[k + 2] += z; }
+            dp[k] = 1e-3 * (x - a); dp[k + 1] = 1e-3 * (y - b); dp[k + 2] = 1e-3 * (z - c);
+            return true;
+        };
+
+        const far = (v) => { const k = 3 * v; go(base[k], base[k + 1], d, here[v]); const e = d[3] * S(0.1, 0.5, nor[k + 2]); return !!(d[0] + e * nor[k] || d[1] + e * nor[k + 1] || d[2] + e * nor[k + 2]); };
+        const turn = (w, n0, n1) => {
+            const o = 3 * w, still = n0[o] * n1[o] + n0[o + 1] * n1[o + 1] + n0[o + 2] * n1[o + 2] > 0.999995;
+            for (let q = net.vAt[w]; q < net.vAt[w + 1]; q++) {
+                const k = 3 * net.vOf[q]; if (still) { dn[k] = dn[k + 1] = dn[k + 2] = 0; continue; }
+                const a = nor[k], b = nor[k + 1], c = nor[k + 2], l = Math.hypot(a, b, c) || 1; turnInto(t, 0, n0[o], n0[o + 1], n0[o + 2], n1[o], n1[o + 1], n1[o + 2], a / l, b / l, c / l);
+                dn[k] = t[0] - a / l; dn[k + 1] = t[1] - b / l; dn[k + 2] = t[2] - c / l;
+            }
+        };
+        if (same && was.many[c]) {
+
+            const met = [];
+            for (const v of some) {
+                const k = 3 * v, now = one(v, false); if (now === !!(was.on[v] >> c & 1)) continue;
+                was.on[v] ^= 1 << c; was.many[c] += now ? 1 : -1; if (!now) dp[k] = dp[k + 1] = dp[k + 2] = 0;
+                if (far(v)) met.push(v);
+            }
+            if (was.many[c]) {
+                if (!met.length || !net) continue;
+                const places = touchedBy(net, met, mark), near = new Set();
+                for (const w of places) for (let q = net.at[w]; q < net.at[w + 1]; q++) for (let j = 0; j < 3; j++) near.add(net.F[net.tri[q] + j]);
+                for (const v of near) if (was.on[v] >> c & 1) { here[v] = front(base[3 * v], base[3 * v + 1]); one(v, true); }
+                const n0 = normalsAt(net, base, places, roomFor('A', 3 * net.nw)), n1 = normalsAt(net, full, places, roomFor('B', 3 * net.nw));
+                for (const v of near) for (let k = 3 * v; k < 3 * v + 3; k++) full[k] = base[k];
+                for (const w of places) turn(w, n0, n1);
+                continue;
+            }
         }
-        if (!any || !wid) continue;
-        surfaceNormals(full, F, wid, nw, n1, acc);
-        for (let v = 0; v < n; v++) {
-            const k = 3 * v; if (n0[k] * n1[k] + n0[k + 1] * n1[k + 1] + n0[k + 2] * n1[k + 2] > 0.999995) continue;
-            const a = nor[k], b = nor[k + 1], c = nor[k + 2], l = Math.hypot(a, b, c) || 1; turnInto(t, 0, n0[k], n0[k + 1], n0[k + 2], n1[k], n1[k + 1], n1[k + 2], a / l, b / l, c / l);
-            dn[k] = t[0] - a / l; dn[k + 1] = t[1] - b / l; dn[k + 2] = t[2] - c / l;
-        }
+        if (same) for (const v of all) here[v] = front(base[3 * v], base[3 * v + 1]);
+        clear(dp); clear(dn);
+        const moved = [];
+        for (const v of all) if (one(v, !!net)) { moved.push(v); by.on[v] |= 1 << c; }
+        by.many[c] = moved.length;
+        if (!moved.length || !net) continue;
+        rest();
+        const places = touchedBy(net, bare.length ? [...moved, ...bare] : moved, mark), n1 = normalsAt(net, full, places, roomFor('B', 3 * net.nw));
+        for (const v of moved) for (let k = 3 * v; k < 3 * v + 3; k++) full[k] = base[k];
+        for (const w of places) turn(w, n0, n1);
     }
 }
 
-export function carryHairs(st, meshes, textures) {
+export function* carryHairs(st, meshes, textures) {
     const head = st.recOf('skin_HEAD'), table = st.ctx.human?.face?.controls, mesh = meshes?.[0], THREE = globalThis.THREE, names = EXPRESS_NAMES.filter((n) => n.startsWith('brow')), dict = head?.mesh.morphTargetDictionary; if (!mesh || !table || dict?.[names[0]] == null) return null;
-    const hg = head.geo, HP = hg.attributes.position, hi = hg.attributes.skinIndex, hw = hg.attributes.skinWeight, hb = head.mesh.skeleton.bones, F = (hg.userData?.whole || hg.index).array, g = mesh.geometry, P = g.attributes.position, n = P.count, C = 6, G = new Map(), key = (x, y, z) => (x + 64) * 65536 + (y + 1024) * 128 + z + 64;
-    let y0 = 1e9, y1 = -1e9, z0 = 1e9; for (let v = 0; v < n; v++) { const y = 1e3 * P.getY(v), z = 1e3 * P.getZ(v); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); }
-    const at = (v) => [1e3 * HP.getX(v), 1e3 * HP.getY(v), 1e3 * HP.getZ(v)];
-    for (let t = 0; t < F.length; t += 3) { const a = at(F[t]); if (a[1] < y0 - 8 || a[1] > y1 + 8 || a[2] < z0 - 8) continue; const b = at(F[t + 1]), c = at(F[t + 2]), k = key(...[0, 1, 2].map((i) => Math.floor((a[i] + b[i] + c[i]) / 3 / C))); (G.get(k) || G.set(k, []).get(k)).push([F[t], F[t + 1], F[t + 2], a, b, c]); }
+    const hg = head.geo, hi = rowsOf(hg.attributes.skinIndex), hw = rowsOf(hg.attributes.skinWeight), hb = head.mesh.skeleton.bones, g = mesh.geometry, n = g.attributes.position.count, { foot, bary } = yield* feetOf(head, g, rowsOf(hg.attributes.position), (hg.userData?.whole || hg.index).array, rowsOf(g.attributes.position), n);
+    if (due(1)) yield;
 
-    const foot = new Int32Array(3 * n), bary = new Float32Array(3 * n);
-    for (let v = 0; v < n; v++) {
-        const p = [1e3 * P.getX(v), 1e3 * P.getY(v), 1e3 * P.getZ(v)], c0 = p.map((x) => Math.floor(x / C)); let best = null, far = 1e9;
-        for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const T of G.get(key(c0[0] + x, c0[1] + y, c0[2] + z)) || []) {
-            const [, , , a, b, c] = T, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], dx = p[0] - a[0], dy = p[1] - a[1], dz = p[2] - a[2], uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, du = dx * ux + dy * uy + dz * uz, dv = dx * vx + dy * vy + dz * vz, den = uu * vv - uv * uv; if (den < 1e-9) continue;
-            let s = Math.max(0, (vv * du - uv * dv) / den), q = Math.max(0, (uu * dv - uv * du) / den); const all = s + q; if (all > 1) { s /= all; q /= all; }
-            const f = (dx - s * ux - q * vx) ** 2 + (dy - s * uy - q * vy) ** 2 + (dz - s * uz - q * vz) ** 2; if (f < far) { far = f; best = [T, 1 - s - q, s, q]; }
-        }
-        for (let i = 0; i < 3; i++) { foot[3 * v + i] = best ? best[0][i] : 0; bary[3 * v + i] = best ? best[i + 1] : 0; }
-    }
-
-    const pull = (I, W, bones, keys) => { const own = new Map(keys.filter((k) => k[1] === 'trans' && BROWS.includes(k[0])).map((k) => [bones.findIndex((b) => b.name === k[0]), k[2]])); return (v, o) => { let all = 0; o[0] = o[1] = o[2] = 0; for (let i = 0; i < 4; i++) { const w = W.getComponent(v, i), q = own.get(I.getComponent(v, i)); all += w; if (q && w) { o[0] += w * q[0]; o[1] += w * q[1]; o[2] += w * q[2]; } } if (all > 0) { o[0] /= all; o[1] /= all; o[2] /= all; } return o; }; };
+    const pull = (I, W, bones, keys) => {
+        const has = new Uint8Array(bones.length), X = new Float64Array(3 * bones.length); for (const k of keys) if (k[1] === 'trans' && BROWS.includes(k[0])) { const b = bones.findIndex((b) => b.name === k[0]); if (b >= 0) { has[b] = 1; for (let c = 0; c < 3; c++) X[3 * b + c] = k[2][c]; } }
+        return (v, o) => { let all = 0, x = 0, y = 0, z = 0; for (let i = 4 * v; i < 4 * v + 4; i++) { const w = W[i], q = I[i]; all += w; if (has[q] && w) { x += w * X[3 * q]; y += w * X[3 * q + 1]; z += w * X[3 * q + 2]; } } if (all > 0) { x /= all; y /= all; z /= all; } o[0] = x; o[1] = y; o[2] = z; return o; };
+    };
+    const used = [], seen = new Uint8Array(head.n), way = roomFor('A', 3 * head.n), gi = rowsOf(g.attributes.skinIndex), gw = rowsOf(g.attributes.skinWeight); for (let k = 0; k < 3 * n; k++) if (bary[k] && !seen[foot[k]]) { seen[foot[k]] = 1; used.push(foot[k]); }
     const out = names.map((name) => {
-        const skin = pull(hi, hw, hb, table[name]), hair = pull(g.attributes.skinIndex, g.attributes.skinWeight, mesh.skeleton.bones, table[name]), dp = hg.morphAttributes.position[dict[name]].array, a = new Float32Array(3 * n), o = [0, 0, 0];
-        for (let v = 0; v < n; v++) { let x = 0, y = 0, z = 0; for (let i = 0; i < 3; i++) { const w = bary[3 * v + i], f = foot[3 * v + i]; if (!w) continue; skin(f, o); x += w * (1e3 * dp[3 * f] + o[0]); y += w * (1e3 * dp[3 * f + 1] + o[1]); z += w * (1e3 * dp[3 * f + 2] + o[2]); } hair(v, o); a[3 * v] = 1e-3 * (x - o[0]); a[3 * v + 1] = 1e-3 * (y - o[1]); a[3 * v + 2] = 1e-3 * (z - o[2]); }
+        const skin = pull(hi, hw, hb, table[name]), hair = pull(gi, gw, mesh.skeleton.bones, table[name]), dp = hg.morphAttributes.position[dict[name]].array, a = new Float32Array(3 * n), o = [0, 0, 0];
+        for (const f of used) { skin(f, o); for (let c = 0; c < 3; c++) way[3 * f + c] = 1e3 * dp[3 * f + c] + o[c]; }
+        for (let v = 0; v < n; v++) { let x = 0, y = 0, z = 0; for (let i = 3 * v; i < 3 * v + 3; i++) { const w = bary[i], f = 3 * foot[i]; if (!w) continue; x += w * way[f]; y += w * way[f + 1]; z += w * way[f + 2]; } hair(v, o); a[3 * v] = 1e-3 * (x - o[0]); a[3 * v + 1] = 1e-3 * (y - o[1]); a[3 * v + 2] = 1e-3 * (z - o[2]); }
         const b = new THREE.BufferAttribute(a, 3); b.name = name; return b;
     });
     const was = g.morphAttributes.position;
@@ -140,4 +180,37 @@ export function carryHairs(st, meshes, textures) {
         const twin = mesh.userData.coatPrepass; if (twin?.isMesh) { twin.morphTargetDictionary = mesh.morphTargetDictionary; twin.morphTargetInfluences = mesh.morphTargetInfluences; }
     }
     return { points: n };
+}
+
+const FEET = new WeakMap();
+function* feetOf(head, g, HP, F, P, n) {
+    const by = [stamp(HP), stamp(F), stamp(P)], kept = FEET.get(g); FEET.delete(g);
+    if (kept?.by.every((x, i) => x === by[i])) return kept;
+    const C = 6, G = new Map(), key = (x, y, z) => (x + 64) * 65536 + (y + 1024) * 128 + z + 64, foot = new Int32Array(3 * n), bary = new Float32Array(3 * n), T = [], E = [];
+    let y0 = 1e9, y1 = -1e9, z0 = 1e9; for (let v = 0; v < n; v++) { const y = 1e3 * P[3 * v + 1], z = 1e3 * P[3 * v + 2]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); }
+    for (let t = 0; t < F.length; t += 3) {
+        const i = 3 * F[t], j = 3 * F[t + 1], k = 3 * F[t + 2], ay = 1e3 * HP[i + 1], az = 1e3 * HP[i + 2]; if (ay < y0 - 8 || ay > y1 + 8 || az < z0 - 8) continue;
+        const ax = 1e3 * HP[i], bx = 1e3 * HP[j], by = 1e3 * HP[j + 1], bz = 1e3 * HP[j + 2], cx = 1e3 * HP[k], cy = 1e3 * HP[k + 1], cz = 1e3 * HP[k + 2], cell = key(Math.floor((ax + bx + cx) / 3 / C), Math.floor((ay + by + cy) / 3 / C), Math.floor((az + bz + cz) / 3 / C));
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, den = uu * vv - uv * uv; if (den < 1e-9) continue;
+        const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3, r = Math.sqrt(Math.max((ax - mx) ** 2 + (ay - my) ** 2 + (az - mz) ** 2, (bx - mx) ** 2 + (by - my) ** 2 + (bz - mz) ** 2, (cx - mx) ** 2 + (cy - my) ** 2 + (cz - mz) ** 2)) + 1e-6;
+        const list = G.get(cell); if (list) list.push(T.length); else G.set(cell, [T.length]);
+        T.push(t); E.push(ax, ay, az, ux, uy, uz, vx, vy, vz, uu, uv, vv, den, mx, my, mz, r);
+    }
+    const D = Float64Array.from(E), near = new Map(), none = [];
+
+    const round = (x0, y0, z0) => { const k = key(x0, y0, z0); let l = near.get(k); if (!l) { l = []; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) l.push(...(G.get(key(x0 + x, y0 + y, z0 + z)) || none)); near.set(k, l = Int32Array.from(l)); } return l; };
+    for (let v = 0, lx = 1e9, ly = 0, lz = 0, L = null; v < n; v++) {
+        if (!(v & 511) && due(0.5)) yield;
+        const px = 1e3 * P[3 * v], py = 1e3 * P[3 * v + 1], pz = 1e3 * P[3 * v + 2], x0 = Math.floor(px / C), y0 = Math.floor(py / C), z0 = Math.floor(pz / C); let best = -1, b1 = 0, b2 = 0, far = 1e9, reach = 1e9;
+        if (x0 !== lx || y0 !== ly || z0 !== lz) { L = round(x0, y0, z0); lx = x0; ly = y0; lz = z0; }
+        for (let e = 0; e < L.length; e++) {
+            const k = 17 * L[e], w = reach + D[k + 16]; if ((px - D[k + 13]) ** 2 + (py - D[k + 14]) ** 2 + (pz - D[k + 15]) ** 2 > w * w) continue;
+            const ux = D[k + 3], uy = D[k + 4], uz = D[k + 5], vx = D[k + 6], vy = D[k + 7], vz = D[k + 8], uu = D[k + 9], uv = D[k + 10], vv = D[k + 11], den = D[k + 12], dx = px - D[k], dy = py - D[k + 1], dz = pz - D[k + 2], du = dx * ux + dy * uy + dz * uz, dv = dx * vx + dy * vy + dz * vz;
+            let s = Math.max(0, (vv * du - uv * dv) / den), q = Math.max(0, (uu * dv - uv * du) / den); const all = s + q; if (all > 1) { s /= all; q /= all; }
+            const f = (dx - s * ux - q * vx) ** 2 + (dy - s * uy - q * vy) ** 2 + (dz - s * uz - q * vz) ** 2; if (f < far) { far = f; reach = Math.sqrt(f); best = L[e]; b1 = s; b2 = q; }
+        }
+        if (best >= 0) { const t = T[best]; foot[3 * v] = F[t]; foot[3 * v + 1] = F[t + 1]; foot[3 * v + 2] = F[t + 2]; bary[3 * v] = 1 - b1 - b2; bary[3 * v + 1] = b1; bary[3 * v + 2] = b2; }
+    }
+    const feet = { by, foot, bary }; FEET.set(g, feet);
+    return feet;
 }

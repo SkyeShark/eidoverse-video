@@ -1,7 +1,8 @@
 const THREE = globalThis.THREE;
 
+import { due, through, whole, Tables, rowsOf, fixed } from './human_slices.js';
 import { attachCoat, loadCoat, hairTypeLook, hairColourLook, hairGreyLook, hairColourIsNatural } from './coat.js';
-import { fileBytes } from './gltf_cache.js';
+import { fileBytes, fileSteps } from './gltf_cache.js';
 
 const A = 'work/bestiary/human_creator/beard/assets';
 export const BEARD_SLOTS = { pack: (sex) => `${A}/beard_${sex}.bdk`, cards: (sex) => `${A}/beard_${sex}.glb`, sexes: ['M'],
@@ -113,7 +114,7 @@ export function beardOptions(o, sex, seed = 0) {
 function beardTint(t) {
     const l = clamp((0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2] - 0.01) / 0.25);
 
-    const k = [0.86 - 0.04 * l, 0.78 - 0.14 * l, 0.75 - 0.25 * l];
+    const k = [0.86 - 0.28 * l, 0.78 - 0.33 * l, 0.75 - 0.42 * l];
     return t.map((v, i) => v * k[i]);
 }
 
@@ -201,7 +202,14 @@ function chartUV(ch, x, y, z) {
     return [0.5 + 0.5 * w((k * a - ch.mid[0]) / ch.half[0]), 0.5 - 0.5 * w((k * (a * ch.up[0] + b * ch.up[1] + c * ch.up[2]) - ch.mid[1]) / ch.half[1])];
 }
 
+const CHINS = new Tables(4);
 function chinFirst(P, ch, n = 96) {
+    const key = [fixed(P), JSON.stringify(ch), n], data = CHINS.get(key) || CHINS.set(key, chinMap(P, ch, n));
+    const t = new THREE.DataTexture(data.slice(), n, n, THREE.RedFormat);
+    t.colorSpace = THREE.NoColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    return t;
+}
+function chinMap(P, ch, n) {
     let g = new Float32Array(n * n).fill(-1);
     for (let i = 0; i < P.length / 3; i++) {
         const X = 1e3 * P[3 * i], x = Math.abs(X), y = 1e3 * P[3 * i + 1] - HEAD_MM[1], z = 1e3 * P[3 * i + 2] - HEAD_MM[2];
@@ -224,9 +232,7 @@ function chinFirst(P, ch, n = 96) {
         }
         g = h;
     }
-    const t = new THREE.DataTexture(Uint8Array.from(g, (x) => Math.round(255 * clamp(x))), n, n, THREE.RedFormat);
-    t.colorSpace = THREE.NoColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
-    return t;
+    return Uint8Array.from(g, (x) => Math.round(255 * clamp(x)));
 }
 
 function footFrame(P, N, V, W, i, o) {
@@ -259,7 +265,9 @@ function targetTextures(T, g) {
     return held;
 }
 
-export async function bindBeard(ctx, first) {
+export const bindBeard = (ctx, first) => whole(beardSteps(ctx, first));
+
+export function* beardSteps(ctx, first) {
     const { sex, vscene, U, report } = ctx;
     if (!BEARD_SLOTS.sexes.includes(sex) && !BEARD_SLOTS.seat?.[sex]) return null;
     let head = null;
@@ -268,29 +276,31 @@ export async function bindBeard(ctx, first) {
 
     const hg = head.geometry, base = BEARD_SLOTS.sexes.includes(sex) ? { P: plain(hg.attributes._restbase || hg.attributes.position), N: plain(hg.attributes.normal) } : null;
     const wish = first == null ? {} : typeof first === 'string' ? { style: first } : { ...first };
-    if (beardOptions(wish, sex, ctx.seed).style !== 'none') return growBeard(ctx, wish, head, base);
+    if (beardOptions(wish, sex, ctx.seed).style !== 'none') return yield* growBeard(ctx, wish, head, base);
 
     if (U.skinBeard) U.skinBeard.value = 0;
     let real = null;
     const bare = {
-        async set(o) {
-            if (real) return real.set(o);
+        set: (o) => whole(bare.setSteps(o)),
+        * setSteps(o) {
+            if (real) return yield* real.setSteps(o);
             Object.assign(wish, typeof o === 'string' ? { style: o } : o || {});
-            if (beardOptions(wish, sex, ctx.seed).style !== 'none') real = await growBeard(ctx, wish, head, base);
+            if (beardOptions(wish, sex, ctx.seed).style !== 'none') real = yield* growBeard(ctx, wish, head, base);
             return bare.worn;
         },
-        colour() { real?.colour(); }, reseat() { return real?.reseat() ?? null; }, update() { real?.update(); },
+        colour() { real?.colour(); }, reseat() { return real?.reseat() ?? null; }, * reseatSteps() { return real ? yield* real.reseatSteps() : null; }, update() { real?.update(); },
         get worn() { return real ? real.worn : { style: 'none', triangles: 0 }; },
     };
     return bare;
 }
-async function growBeard(ctx, first, head, base) {
+function* growBeard(ctx, first, head, base) {
     const { sex, vscene, U, report } = ctx, own = BEARD_SLOTS.sexes.includes(sex), from = own ? sex : BEARD_SLOTS.sexes[0];
     let pack, seat = null;
     try {
-        pack = readBeardPack(fileBytes(BEARD_SLOTS.pack(from)), BEARD_SLOTS.pack(from));
+        pack = readBeardPack(yield* fileSteps(BEARD_SLOTS.pack(from)), BEARD_SLOTS.pack(from));
         if (!own) { seat = readSeat(sex); base = seat; pack = { ...pack, arr: { ...pack.arr, foot_v: seat.foot_v, root_v: seat.root_v } }; wearSeat(head.geometry, seat); }
     } catch (e) { report.push(`beard: none (${e.message})`); return null; }
+    if (due(1)) yield;
     const hg = head.geometry, R = pack.meta.reserve;
     const u = (v) => THREE.uniform(v);
     const B = { shave: u(0), on: u(0), cards: u(0), far: u(0), len: u(1), part: u(new THREE.Vector3(1, 0, 0)), full: u(1), patch: u(0), ph: u(0.6),
@@ -299,12 +309,13 @@ async function growBeard(ctx, first, head, base) {
     if (U.skinBeard) U.skinBeard.value = 0;
     const st = { opt: null, coat: null, T: null, zones: null, drawn: 0, seated: null, said: [] };
 
-    async function needCards() {
+    function* needCards() {
         if (st.coat) return st.coat;
-        const cg = await loadCoat(fileBytes(BEARD_SLOTS.cards(from)));
+        const cg = yield loadCoat(yield* fileSteps(BEARD_SLOTS.cards(from)));
         ctx.rideMissing?.(cg, ctx.have);
         st.zones = chinFirst(base.P, pack.meta.chart);
-        st.coat = await attachCoat({ group: vscene, gltf: ctx.gltf, uniforms: null }, cg, { look: cardLook(), skinLayer: false,
+        if (due(3)) yield;
+        st.coat = yield attachCoat({ group: vscene, gltf: ctx.gltf, uniforms: null }, cg, { look: cardLook(), skinLayer: false,
             temporalAA: globalThis._taa === true, receiveAO: false, auto: false, whip: {} });
         const mesh = st.coat.meshes[0]; if (seat || mesh.skeleton !== head.skeleton) mesh.bind(head.skeleton, head.bindMatrix);
         const g = mesh.geometry, man = st.coat.manifest, cd = man.beard.cards, fo = man.beard.form;
@@ -316,6 +327,7 @@ async function growBeard(ctx, first, head, base) {
         const X = plain(g.attributes.position), N0 = plain(g.attributes.normal), T0 = plain(g.attributes.tangent), o = new Float64Array(12);
         const off = new Float32Array(9 * n), roff = new Float32Array(3 * nr);
         for (let i = 0; i < n; i++) {
+            if (!(i & 255) && due()) yield;
             footFrame(base.P, base.N, pa.foot_v, pa.foot_b, i, o);
             const v = [X[3 * i] - o[0], X[3 * i + 1] - o[1], X[3 * i + 2] - o[2], N0[3 * i], N0[3 * i + 1], N0[3 * i + 2], T0[3 * i], T0[3 * i + 1], T0[3 * i + 2]];
             for (let q = 0; q < 3; q++) for (let r = 0; r < 3; r++) off[9 * i + 3 * q + r] = v[3 * q] * o[3 + 3 * r] + v[3 * q + 1] * o[4 + 3 * r] + v[3 * q + 2] * o[5 + 3 * r];
@@ -333,9 +345,11 @@ async function growBeard(ctx, first, head, base) {
         }
         st.T = { mesh, g, man, cd, fo, n, nc, nr, off, roff, root0, first: first_, index0: g.index.array.slice(), mm0: man.beard.mm, k: null };
 
-        for (const [nm, size] of [['position', 3], ['normal', 3], ['tangent', 4], ['skinWeight', 4]]) g.setAttribute(nm, new THREE.BufferAttribute(Float32Array.from({ length: n * size }, (_, i) => g.attributes[nm].getComponent((i / size) | 0, i % size)), size));
-        g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from({ length: 4 * n }, (_, i) => g.attributes.skinIndex.getComponent((i / 4) | 0, i % 4)), 4));
+        if (due(2)) yield;
+        for (const [nm, size] of [['position', 3], ['normal', 3], ['tangent', 4], ['skinWeight', 4]]) g.setAttribute(nm, new THREE.BufferAttribute(new Float32Array(rowsOf(g.attributes[nm])), size));
+        g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(rowsOf(g.attributes.skinIndex)), 4));
         g.setAttribute('beardWorn', new THREE.BufferAttribute(new Float32Array(2 * n).fill(2), 2));
+        if (due(1)) yield;
         wearForm(mesh, man);
         report.push(`beard: the form ${fo.triangles} triangles, ${nc} cards (${(st.T.index0.length / 3) - fo.triangles}); one mesh; every vertex on its own foot of skin_HEAD`);
         return st.coat;
@@ -360,40 +374,50 @@ async function growBeard(ctx, first, head, base) {
         void float;
     }
 
-    function writeWeights(k) {
-        const T = st.T, pa = pack.arr, hs = hg.attributes.skinIndex, hw = hg.attributes.skinWeight, si = T.g.attributes.skinIndex, sw = T.g.attributes.skinWeight;
+    function* writeWeights(k) {
+        const T = st.T, pa = pack.arr, hs = rowsOf(hg.attributes.skinIndex), hw = rowsOf(hg.attributes.skinWeight), si = T.g.attributes.skinIndex.array, sw = T.g.attributes.skinWeight.array;
         const names = T.mesh.skeleton.bones.map((b) => b.name), to = head.skeleton.bones.map((b) => names.indexOf(b.name));
-        const s = clamp(k), acc = new Map();
+        const s = clamp(k), ids = new Int32Array(24), sum = new Float64Array(24), feet = [[pa.foot_v, pa.foot_b, s], [pa.root_v, pa.root_b, 1 - s]], top = [0, 0, 0, 0], much = [0, 0, 0, 0];
         for (let i = 0; i < T.n; i++) {
-            acc.clear();
-            const c = pa.card[i];
-            for (const [VV, WW, j, f] of [[pa.foot_v, pa.foot_b, i, s], [pa.root_v, pa.root_b, c, 1 - s]]) {
+            if (!(i & 255) && due()) yield;
+            let m = 0;
+            for (let h = 0; h < 2; h++) {
+                const [VV, WW, f] = feet[h], j = 3 * (h ? pa.card[i] : i);
                 if (f <= 0) continue;
-                for (let a = 0; a < 3; a++) {
-                    const v = VV[3 * j + a], w = f * WW[3 * j + a];
-                    for (let b = 0; b < 4; b++) {
-                        const q = w * hw.getComponent(v, b);
-                        if (q > 0) { const id = hs.getComponent(v, b); acc.set(id, (acc.get(id) || 0) + q); }
+                for (let a = j; a < j + 3; a++) {
+                    const v = 4 * VV[a], w = f * WW[a];
+                    for (let b = v; b < v + 4; b++) {
+                        const q = w * hw[b];
+                        if (q > 0) { const id = hs[b]; let e = 0; while (e < m && ids[e] !== id) e++; if (e === m) { ids[m] = id; sum[m++] = 0; } sum[e] += q; }
                     }
                 }
             }
-            const top = [...acc].sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((t, x) => t + x[1], 0) || 1;
-            for (let b = 0; b < 4; b++) { si.setComponent(i, b, top[b] ? Math.max(0, to[top[b][0]]) : 0); sw.setComponent(i, b, top[b] ? top[b][1] / tot : 0); }
+
+            let tot = 0;
+            for (let b = 0; b < 4; b++) {
+                let best = -1; for (let e = 0; e < m; e++) if (sum[e] >= 0 && (best < 0 || sum[e] > sum[best])) best = e;
+                top[b] = best; if (best >= 0) { much[b] = sum[best]; tot += much[b]; sum[best] = -1; }
+            }
+            tot = tot || 1;
+            for (let b = 0; b < 4; b++) { si[4 * i + b] = top[b] >= 0 ? Math.max(0, to[ids[top[b]]]) : 0; sw[4 * i + b] = top[b] >= 0 ? much[b] / tot : 0; }
         }
-        si.needsUpdate = sw.needsUpdate = true;
+        T.g.attributes.skinIndex.needsUpdate = T.g.attributes.skinWeight.needsUpdate = true;
     }
 
-    function reseat() {
+    const reseat = () => through(reseatSteps());
+    function* reseatSteps() {
         const T = st.T;
         if (!T || !st.opt?.cards) return null;
         const t0 = performance.now(), P = hg.attributes.position.array, N = hg.attributes.normal.array, pa = pack.arr, k = st.opt.mm / T.mm0, o = new Float64Array(12);
         const pos = T.g.attributes.position.array, nor = T.g.attributes.normal.array, tan = T.g.attributes.tangent.array, ctr = T.g.attributes._furcenter || T.g.attributes.furCenter;
         const root = new Float64Array(3 * T.nr);
         for (let c = 0; c < T.nr; c++) {
+            if (!(c & 255) && due()) yield;
             footFrame(P, N, pa.root_v, pa.root_b, c, o);
             for (let q = 0; q < 3; q++) root[3 * c + q] = o[q] + T.roff[3 * c] * o[3 + q] + T.roff[3 * c + 1] * o[6 + q] + T.roff[3 * c + 2] * o[9 + q];
         }
         for (let i = 0; i < T.n; i++) {
+            if (!(i & 255) && due()) yield;
             footFrame(P, N, pa.foot_v, pa.foot_b, i, o);
             const f = 9 * i, c = 3 * pa.card[i];
             for (let q = 0; q < 3; q++) {
@@ -410,10 +434,12 @@ async function growBeard(ctx, first, head, base) {
         for (let i = T.fo.first; i < T.n; i++) ctr.setXYZ(i, pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
         for (const a of ['position', 'normal', 'tangent']) T.g.attributes[a].needsUpdate = true;
         ctr.needsUpdate = true;
-        if (T.k !== k) { writeWeights(k); T.k = k; }
+        if (T.k !== k) { yield* writeWeights(k); T.k = k; }
 
         const d = head.morphTargetDictionary || {}, mp = hg.morphAttributes?.position || [], have = SMILE.filter((nm) => mp[d[nm]]);
-        const s = clamp(k), out = have.map((nm) => {
+        const s = clamp(k), out = [];
+        for (const nm of have) {
+            if (due(1)) yield;
             const src = mp[d[nm]].array, a = new Float32Array(3 * T.n);
             for (let i = 0; i < T.n; i++) {
                 const c = pa.card[i];
@@ -424,8 +450,8 @@ async function growBeard(ctx, first, head, base) {
             }
             const at = new THREE.BufferAttribute(a, 3);
             at.name = nm;
-            return at;
-        });
+            out.push(at);
+        }
         if (out.length) {
             const was = T.g.morphAttributes.position;
             if (was?.length === out.length) {
@@ -505,6 +531,7 @@ async function growBeard(ctx, first, head, base) {
 
             edgeLo: 0.03, edgeHi: 0.13, edgeFade: 0.35,
 
+            msFill: 0.25 * (C.msFill ?? 0.7), scatter: Math.min(0.35, C.scatter ?? 0.45),
             backlit: 0.22, rTint: 0.92, covGain: 1.12, covPow: 0.9, ditherGain: 1.0, shadowNear: 0.004, shadowWide: 0.004 };
 
         const { backlit, rTint, scatter, msFill } = own, W = { ...own, ...hairColourLook('white'), backlit, rTint, scatter, msFill, specular: 0.40 };
@@ -524,7 +551,8 @@ async function growBeard(ctx, first, head, base) {
     const api = {
         state: st,
 
-        async set(o) {
+        set: (o) => whole(api.setSteps(o)),
+        * setSteps(o) {
             const was = st.said.opt || {};
             const w = o == null ? {} : { ...was, ...(typeof o === 'string' ? { style: o } : o) };
             if (w.style !== was.style && !(typeof o === 'object' && o?.length_mm != null)) delete w.length_mm;
@@ -535,16 +563,17 @@ async function growBeard(ctx, first, head, base) {
             B.part.value.set(S.paint === 'all' ? 1 : 0, S.paint === 'mou' ? 1 : 0, S.paint === 'goat' ? 1 : 0);
             B.full.value = S.full; B.patch.value = S.patch; B.ph.value = S.ph; B.cheek.value.set(...S.cheek); B.own.value.set(...S.own);
             if (S.cards) {
-                await needCards();
+                yield* needCards();
+                if (due(1)) yield;
                 const d = writeIndex();
-                reseat();
+                yield* reseatSteps();
                 report.push(`beard '${S.style}': ${S.mm} mm, ${d.triangles} triangles (the form ${d.form}, ${d.cards} cards), one draw; ${st.seated?.targets ?? 0} smile targets`);
             }
             if (st.coat) for (const m of st.coat.meshes) m.visible = !!S.cards;
             colour();
             return api.worn;
         },
-        colour, reseat,
+        colour, reseat, reseatSteps,
 
         update() {
             if (!st.coat || !st.opt?.cards) { B.far.value = 0; return; }
@@ -554,6 +583,6 @@ async function growBeard(ctx, first, head, base) {
         },
         get worn() { const S = st.opt; return S && { style: S.style, length_mm: S.mm, density: S.full, colour: S.colour, tint: tintNow(), grey: greyNow(), line_mm: S.cheek, patches: S.patch, own: S.own, triangles: S.cards ? st.drawn : 0 }; },
     };
-    await api.set(first);
+    yield* api.setSteps(first);
     return api;
 }

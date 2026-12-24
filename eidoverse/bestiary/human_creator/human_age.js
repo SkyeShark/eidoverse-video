@@ -1,3 +1,4 @@
+import { due, through as atOnce } from './human_slices.js';
 import { mixOf, other } from './human_mix.js';
 export const AGE_SHAPE = {
     FROM: 40,
@@ -201,7 +202,7 @@ function cheek(her, O, L, x, y, z, G) {
     if (!PATCH) return;
     const k = CREASE.crow, side = x < 0 ? -1 : 1, sd = x < 0 ? 2.7 : 0, ax = side * x, e = y - L.ey, [much, size] = CREASE.skin.cheek;
 
-    const fold = 20 + 0.40 * Math.max(0, Math.min(23, -38 - e)); if (ax < fold + 2 || e < -124) return;
+    const fold = 20 + 0.40 * Math.max(0, Math.min(23, -38 - e)); if (ax < fold + 2 || e <= -102 || ax >= 79 || z <= L.ez - 95) return;
     const u = (ax - (L.ex + k.AT[0])) * k.OUT[0] + (z - (L.ez + k.AT[2])) * k.OUT[1], v = y - (L.ey + k.AT[1]), r = Math.hypot(u, v);
     if (r < 13 || r > 116) return;
     const a = Math.atan2(v, u); if (a < -2.35 || a > 0.10) return;
@@ -265,7 +266,9 @@ function grooves(O, W, x, h, much, G) {
 export const RELIEF = { SIZE: [1024, 1024], SLOPE: 0.9, WINDOW: { F: [0.100, 0.078, 0.856, 1.005], M: [0.096, 0.107, 0.941, 1.005] } };
 const FORE = 1, FAN = 2, BAG = 4, FROWN = 8, LIP = 16, CHEEK = 32, CREPE = 64, TABLES = new Map();
 
-export function reliefTable(sex, geo, L) {
+export const reliefTable = (sex, geo, L) => TABLES.get(sex) || atOnce(reliefSteps(sex, geo, L));
+
+export function* reliefSteps(sex, geo, L) {
     if (TABLES.has(sex)) return TABLES.get(sex);
     const [W, H] = RELIEF.SIZE, [u0, v0, u1, v1] = RELIEF.WINDOW[sex], n = geo.position.count, F = geo.index.array;
     const P = new Float32Array(3 * n), U = new Float32Array(2 * n), B = new Uint8Array(n);
@@ -279,9 +282,11 @@ export function reliefTable(sex, geo, L) {
             | (e < -3 && e > -36 && Math.abs(ax - L.ex) < 43 && z > L.ez - 27 || ax < 30 && y < L.lly - 6 && y > L.lly - 47 && z > L.ez - 30 ? CREPE : 0);
     }
     const best = new Float32Array(W * H).fill(-0.35), tri = new Int32Array(W * H).fill(-1);
+    if (due(1)) yield;
     for (let t = 0; t < F.length; t += 3) {
         const a = F[t], b = F[t + 1], c = F[t + 2];
         if (!(B[a] | B[b] | B[c])) continue;
+        if (due()) yield;
         const ax = U[2 * a], ay = U[2 * a + 1], bx = U[2 * b], by = U[2 * b + 1], cx = U[2 * c], cy = U[2 * c + 1], ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
         if (Math.abs(ar) < 1e-6) continue;
 
@@ -305,6 +310,7 @@ export function reliefTable(sex, geo, L) {
     const at = new Int32Array(W * H), p = new Float32Array(3 * W * H), bits = new Uint8Array(W * H), fore = new Float32Array(W * H), ax = new Uint16Array(W * H);
     let m = 0;
     for (let i = 0; i < tri.length; i++) {
+        if (!(i & 1023) && due()) yield;
         const t = tri[i], u = i % W, v = (i - u) / W; if (t < 0 || u < 1 || v < 1 || u > W - 2 || v > H - 2) continue;
         const a = F[t], b = F[t + 1], c = F[t + 2], x0 = U[2 * a], y0 = U[2 * a + 1], bx = U[2 * b] - x0, by = U[2 * b + 1] - y0, cx = U[2 * c] - x0, cy = U[2 * c + 1] - y0, ar = bx * cy - by * cx;
         const w1 = ((u - x0) * cy - (v - y0) * cx) / ar, w2 = (bx * (v - y0) - by * (u - x0)) / ar, w0 = 1 - w1 - w2, q = [0, 1, 2].map((k) => w0 * P[3 * a + k] + w1 * P[3 * b + k] + w2 * P[3 * c + k]);
@@ -319,10 +325,13 @@ export function reliefTable(sex, geo, L) {
     return T;
 }
 
-export function bakeRelief(T, O, out = new Uint8Array(2 * T.W * T.H)) {
+export const bakeRelief = (T, O, out) => atOnce(relieveSteps(T, O, out));
+
+export function* relieveSteps(T, O, out = new Uint8Array(2 * T.W * T.H)) {
     out.fill(128);
     const k = 127 / RELIEF.SLOPE, G = new Float64Array(3), W = waveOf(O), L = T.L, A = T.axes, n = T.at.length, her = T.sex === 'F' ? CREASE.skin.HER : 1;
     for (let j = 0; j < n; j++) {
+        if (!(j & 255) && due()) yield;
         const x = T.p[3 * j], y = T.p[3 * j + 1], z = T.p[3 * j + 2], b = T.bits[j];
         G[0] = G[1] = G[2] = 0;
         if (b & FORE) grooves(O, W, x, y - L.yb, T.fore[j], G);
@@ -501,41 +510,57 @@ export function handMove(sex, face, body, info = null) {
     };
 }
 
-export function bakeNeck(sex, O, out = new Uint8Array(4 * NECK.SIZE[0] * NECK.SIZE[1])) {
+export const bakeNeck = (sex, O, out) => atOnce(neckSteps(sex, O, out));
+
+export function* neckSteps(sex, O, out = new Uint8Array(4 * NECK.SIZE[0] * NECK.SIZE[1])) {
     const N = NECK, [W, H] = N.SIZE, k = 127 / N.SLOPE, R = N.ring, C = N.cord, [much, size, tilt] = N.side, c = Math.cos(tilt), z = Math.sin(tilt), [nm, ns] = N.nape[sex], her = sex === 'F' ? CREASE.skin.HER : 1;
     const byte = (x) => 128 + Math.max(-127, Math.min(127, Math.round(x * k))), full = Math.PI * N.R0;
+    const col = () => new Float64Array(W), A = col(), SIDE = col(), SD = col(), front = { m: col(), u: col(), v: col() }, loose = { m: col(), u: col(), v: col() }, back = { m: col(), u: col(), v: col() }, bump = col();
+    const rings = O.rings.map(() => ({ on: new Uint8Array(W), lift: col(), p: col(), q: col(), m: col(), lean: col() }));
+    for (let x = 0; x < W; x++) {
+        const s = ((x + 0.5) / W * 2 - 1) * full, a = A[x] = Math.abs(s), side = SIDE[x] = s < 0 ? -1 : 1; SD[x] = s < 0 ? 1.9 : 0;
+        O.rings.forEach((r, i) => {
+            const end = s < 0 ? r[4] : r[3], T = rings[i]; if (a > end) return;
+            const p = s / 19 + r[2], q = s / 7.3 + 1.7 * r[2]; T.on[x] = 1; T.lift[x] = 0.055 * a; T.p[x] = 1.9 * Math.sin(p); T.q[x] = 0.55 * Math.sin(q);
+            T.m[x] = R.MM * O.k * r[1] * (1 - S(end - 34, end, a)) * (0.68 + 0.32 * Math.sin(s / 13 + 2.3 * r[2])); T.lean[x] = 0.055 * side - 1.9 / 19 * Math.cos(p) - 0.55 / 7.3 * Math.cos(q);
+        });
+        const f = 1 - S(20, 62, a), b = S(120, 158, a), l = Math.min(1 - f, 1 - b), g = s - side * full, h = a / 10;
+        if (f > 0) { front.m[x] = N.front[0] * her * O.k * f; front.u[x] = s / N.front[1] + 16.3 * O.p[0]; front.v[x] = 1.8 * Math.sin(s / 21 + O.p[1]); }
+        if (l > 0) { loose.m[x] = much * her * O.k * l; loose.u[x] = a * c; loose.v[x] = -a * z; }
+        if (b > 0) { back.m[x] = nm * O.k * b; back.u[x] = g / ns + 16.3 * O.p[2] * 6; back.v[x] = 0.0009 * g * g; }
+        bump[x] = h < 3.2 ? Math.exp(-h * h) : 0;
+    }
     for (let y = 0, i = 0; y < H; y++) {
+        if (due()) yield;
         const d = N.HI + (N.LO - N.HI) * (y + 0.5) / H, ends = S(N.LO, N.LO + 20, d) * (1 - S(N.HI - 24, N.HI - 2, d));
+        if (ends === 0) { out.fill(128, i, i += 4 * W); continue; }
+
+        const [cl, cr] = [0, 1.9].map((sd) => ({ at: 17 + 0.11 * d + 1.3 * Math.sin(d / 12 + O.p[1] + 1.7 * sd), wide: C.WIDE_MM * (1 + 0.22 * Math.sin(d / 15 + O.p[0] + sd)),
+            run: C.MM[sex] * O.cords * S(C.END[sex][0], C.END[sex][1], d) * (1 - S(4, 38, d)) * (0.78 + 0.22 * Math.sin(d / 10 + O.p[0] + 2 * sd)), slant: -(0.11 + 1.3 / 12 * Math.cos(d / 12 + O.p[1] + 1.7 * sd)) })), dz = d * z, dc = d * c;
         for (let x = 0; x < W; x++, i += 4) {
-            const s = ((x + 0.5) / W * 2 - 1) * full, a = Math.abs(s), side = s < 0 ? -1 : 1, sd = s < 0 ? 1.9 : 0;
+            const a = A[x], side = SIDE[x], sd = SD[x];
             let gs = 0, gd = 0;
-            for (const r of O.rings) {
-                const end = s < 0 ? r[4] : r[3]; if (a > end) continue;
-                const p = s / 19 + r[2], q = s / 7.3 + 1.7 * r[2], e = (d - r[0] + 0.055 * a - 1.9 * Math.sin(p) - 0.55 * Math.sin(q)) / R.WIDE_MM; if (Math.abs(e) > 5.6) continue;
-                const b = (Math.abs(e) - 2.3) / 1.4, m = R.MM * O.k * r[1] * (1 - S(end - 34, end, a)) * (0.68 + 0.32 * Math.sin(s / 13 + 2.3 * r[2])) * (-2 * e * Math.exp(-e * e) + R.BANK * 2 * b / 1.4 * Math.exp(-b * b) * Math.sign(e)) / R.WIDE_MM;
-                gd += m; gs += m * (0.055 * side - 1.9 / 19 * Math.cos(p) - 0.55 / 7.3 * Math.cos(q));
+            for (let n = 0; n < rings.length; n++) {
+                const T = rings[n]; if (!T.on[x]) continue;
+                const e = (d - O.rings[n][0] + T.lift[x] - T.p[x] - T.q[x]) / R.WIDE_MM; if (Math.abs(e) > 5.6) continue;
+                const b = (Math.abs(e) - 2.3) / 1.4, m = T.m[x] * (-2 * e * Math.exp(-e * e) + R.BANK * 2 * b / 1.4 * Math.exp(-b * b) * Math.sign(e)) / R.WIDE_MM;
+                gd += m; gs += m * T.lean[x];
             }
             if (PATCH) {
-                const front = 1 - S(20, 62, a), back = S(120, 158, a), loose = Math.min(1 - front, 1 - back);
-                if (front > 0) { patch(s / N.front[1] + 16.3 * O.p[0], (d + 1.8 * Math.sin(s / 21 + O.p[1])) / N.front[1] + 51.2 * O.p[2]); const m = N.front[0] * her * O.k * front; gs += m * AT[0]; gd += m * AT[1]; }
-                if (loose > 0) {
-                    const u = a * c + d * z, v = -a * z + d * c + 2.4 * Math.sin(u / 26 + O.p[0] + sd), m = much * her * O.k * loose;
+                if (front.m[x] > 0) { patch(front.u[x], (d + front.v[x]) / N.front[1] + 51.2 * O.p[2]); const m = front.m[x]; gs += m * AT[0]; gd += m * AT[1]; }
+                if (loose.m[x] > 0) {
+                    const u = loose.u[x] + dz, v = loose.v[x] + dc + 2.4 * Math.sin(u / 26 + O.p[0] + sd), m = loose.m[x];
                     patch(u / size + 37 * sd + 16.3 * O.p[1], v / size + 13 * sd + 51.2 * O.p[2]);
                     gs += m * side * (AT[0] * c - AT[1] * z); gd += m * (AT[0] * z + AT[1] * c);
                 }
-                if (back > 0) {
-                    const g = s - side * full, m = nm * O.k * back;
-                    patch(g / ns + 16.3 * O.p[2] * 6, (d + 0.0009 * g * g) / ns + 21 * O.p[0]); gs += m * AT[0]; gd += m * AT[1];
-                }
+                if (back.m[x] > 0) { const m = back.m[x]; patch(back.u[x], (d + back.v[x]) / ns + 21 * O.p[0]); gs += m * AT[0]; gd += m * AT[1]; }
             }
-
-            const at = 17 + 0.11 * d + 1.3 * Math.sin(d / 12 + O.p[1] + 1.7 * sd), wide = C.WIDE_MM * (1 + 0.22 * Math.sin(d / 15 + O.p[0] + sd)), e = (a - at) / wide;
-            const run = C.MM[sex] * O.cords * S(C.END[sex][0], C.END[sex][1], d) * (1 - S(4, 38, d)) * (0.78 + 0.22 * Math.sin(d / 10 + O.p[0] + 2 * sd)), g = a / 10;
+            const K = side < 0 ? cr : cl, e = (a - K.at) / K.wide, g = a / 10;
             let cs = 0;
-            if (Math.abs(e) < 3.2) cs += run * 2 * e * Math.exp(-e * e) / wide;
-            if (g < 3.2) cs -= run * C.HOLLOW * 2 * g * Math.exp(-g * g) / 10;
-            const g2 = Math.hypot(gs, gd); if (g2 > 0.36) { const m = (0.36 + 0.22 * Math.tanh((g2 - 0.36) / 0.22)) / g2; gs *= m; gd *= m; }
-            out[i] = byte(gs * ends); out[i + 1] = byte(gd * ends); out[i + 2] = byte(cs * side * ends); out[i + 3] = byte(-(0.11 + 1.3 / 12 * Math.cos(d / 12 + O.p[1] + 1.7 * sd)) * cs * ends);
+            if (Math.abs(e) < 3.2) cs += K.run * 2 * e * Math.exp(-e * e) / K.wide;
+            if (g < 3.2) cs -= K.run * C.HOLLOW * 2 * g * bump[x] / 10;
+            if (gs * gs + gd * gd > 0.1295) { const g2 = Math.hypot(gs, gd); if (g2 > 0.36) { const m = (0.36 + 0.22 * Math.tanh((g2 - 0.36) / 0.22)) / g2; gs *= m; gd *= m; } }
+            out[i] = byte(gs * ends); out[i + 1] = byte(gd * ends); out[i + 2] = byte(cs * side * ends); out[i + 3] = byte(K.slant * cs * ends);
         }
     }
     return out;
@@ -546,7 +571,10 @@ const PARTS =['fold', 'hollow', 'lids', 'lips', 'full', 'single', 'corner'];
 const LATE = new Set(['bag', 'tear']);
 export class AgeShape {
 
-    constructor(H, only = null) {
+    constructor(H, only = null) { if (H) atOnce(this.steps(H, only)); }
+
+    static * made(H, only = null) { const A = new AgeShape(null); yield* A.steps(H, only); return A; }
+    * steps(H, only) {
         this.H = H;
         this.nw = H.nw;
         const P = this.P = H.headBase, n = H.nw, N = this.N = H.vertexNormals(P);
@@ -554,13 +582,17 @@ export class AgeShape {
         this.ey = H.globesBase[1];
         this.only = only;
         this.links();
+        if (due(1)) yield;
 
         const inMouth = new Set(H.block('mouth_lining_welded')), eyes = [], ln = H.lining(), ring = this.rim();
         for (const sd of ['L', 'R']) eyes.push(...ln[sd]);
         const nos = [...NOSTRIL, ...NOSTRIL.map((v) => this.mir[v])];
         this.fromMouth = this.along([...inMouth], 30);
+        if (due(1)) yield;
         this.fromLids = this.along(eyes, 30);
+        if (due(1)) yield;
         const fromNostril = this.along(nos, 12), fromRing = this.along(ring, 40);
+        if (due(1)) yield;
         this.skin = H.lidSkin();
         this.hold = new Float64Array(n);
         for (let v = 0; v < n; v++) this.hold[v] = S(0.8, 4.2, this.fromMouth[v]) * S(2.5, 5.0, this.fromLids[v]) * S(0.6, 5.0, fromNostril[v]) * S(8.0, 28.0, fromRing[v]);
@@ -570,15 +602,17 @@ export class AgeShape {
         const none = () => Object.fromEntries(PARTS.map((k) => [k, { n: new Float64Array(n), x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n) }]));
         this.first = { f: none(), ids: [] };
         this.last = { f: none(), ids: [] };
-        this.author();
+        yield* this.author();
         for (const { f, ids } of [this.first, this.last]) {
 
             for (let v = 0; v < n; v++) {
+                if (!(v & 511) && due()) yield;
                 const m = this.mir[v];
                 if (P[3 * v] > 1e-3) for (const k of PARTS) { const F = f[k]; F.n[m] = F.n[v]; F.x[m] = -F.x[v]; F.y[m] = F.y[v]; F.z[m] = F.z[v]; }
                 else if (m === v) for (const k of PARTS) f[k].x[v] = 0;
             }
             for (let v = 0; v < n; v++) {
+                if (!(v & 255) && due()) yield;
                 let any = false;
                 for (const k of PARTS) { const F = f[k], h = k === 'corner' || k === 'single' ? this.skin[v] * S(0.8, 4.2, this.fromMouth[v]) : this.hold[v];
                     for (const a of ['n', 'x', 'y', 'z']) { F[a][v] *= h; if (Math.abs(F[a][v]) > 1e-5) any = true; } }
@@ -590,12 +624,16 @@ export class AgeShape {
 
     reds(head) { const y = (v) => head[3 * v + 1]; return [y(9792) - y(9798), y(9796) - y(9779)]; }
 
-    outward(head) {
+    outward(head, set) {
         const { at, to } = this.net;
+        if (!set.rings) {
+            set.rings = [set.ids]; const seen = new Uint8Array(this.nw); for (const v of set.ids) seen[v] = 1;
+            for (let k = 0; k < 2; k++) { const l = Array.from(set.rings[k]); for (const v of set.rings[k]) for (let e = at[v]; e < at[v + 1]; e++) if (!seen[to[e]]) { seen[to[e]] = 1; l.push(to[e]); } set.rings.push(Int32Array.from(l)); }
+        }
         let N = this.H.vertexNormals(head);
         for (let k = 0; k < 3; k++) {
             const M = Float64Array.from(N);
-            for (let v = 0; v < this.nw; v++) {
+            for (const v of set.rings[2 - k]) {
                 for (let e = at[v]; e < at[v + 1]; e++) { const o = 3 * to[e]; M[3 * v] += N[o]; M[3 * v + 1] += N[o + 1]; M[3 * v + 2] += N[o + 2]; }
                 const l = Math.hypot(M[3 * v], M[3 * v + 1], M[3 * v + 2]) || 1; M[3 * v] /= l; M[3 * v + 1] /= l; M[3 * v + 2] /= l;
             }
@@ -606,8 +644,8 @@ export class AgeShape {
 
     add(head, A) { return this.move(head, A, this.first, true); }
     late(head, A) { return this.move(head, A, this.last, false); }
-    move(head, A, { f, ids }, lips) {
-        const N = this.outward(head), half = (x) => (x > 1e-3 ? A.left : x < -1e-3 ? A.right : 0.5 * (A.left + A.right));
+    move(head, A, set, lips) {
+        const { f, ids } = set, N = this.outward(head, set), half = (x) => (x > 1e-3 ? A.left : x < -1e-3 ? A.right : 0.5 * (A.left + A.right));
         const red = this.reds(head).map((h, i) => Math.max(0.6, Math.min(1.8, h / this.red0[i])));
         const K = PARTS.map((k) => [f[k], A[k]]), L = f.lips;
         for (const v of ids) {
@@ -684,11 +722,15 @@ export class AgeShape {
         return out;
     }
 
-    across(chain, reach, fade, f) {
+    * across(chain, reach, fade, f) {
+        if (due(1)) yield;
         const C = this.curve(chain), P = this.P, N = this.N, seeds = [], start = [];
-        for (let v = 0; v < this.nw; v++) for (const q of C) { const d = Math.hypot(P[3 * v] - q.p[0], P[3 * v + 1] - q.p[1], P[3 * v + 2] - q.p[2]); if (d < 3.0) { seeds.push(v); start.push(d); break; } }
+
+        const lo = [0, 1, 2].map((k) => Math.min(...C.map((q) => q.p[k])) - 3.001), hi = [0, 1, 2].map((k) => Math.max(...C.map((q) => q.p[k])) + 3.001);
+        for (let v = 0, o = 0; v < this.nw; v++, o += 3) if (P[o] > lo[0] && P[o] < hi[0] && P[o + 1] > lo[1] && P[o + 1] < hi[1] && P[o + 2] > lo[2] && P[o + 2] < hi[2]) for (const q of C) { const d = Math.hypot(P[3 * v] - q.p[0], P[3 * v + 1] - q.p[1], P[3 * v + 2] - q.p[2]); if (d < 3.0) { seeds.push(v); start.push(d); break; } }
         const G = this.along(seeds, 1.5 * reach + 4, start);
         for (let v = 0; v < this.nw; v++) {
+            if (!(v & 63) && due()) yield;
             if (!(G[v] < Infinity) || P[3 * v] < -1e-3) continue;
             let k = 0, b = Infinity;
             for (let i = 0; i < C.length; i++) { const p = C[i].p, d = (P[3 * v] - p[0]) ** 2 + (P[3 * v + 1] - p[1]) ** 2 + (P[3 * v + 2] - p[2]) ** 2; if (d < b) { b = d; k = i; } }
@@ -723,35 +765,35 @@ export class AgeShape {
         this.put(name, part, v, 0, x - d * N[o], y - d * N[o + 1], z - d * N[o + 2]);
     }
 
-    author() {
+    * author() {
         const P = this.P, X = (v) => P[3 * v], Y = (v) => P[3 * v + 1] - this.ey, Z = (v) => P[3 * v + 2];
 
         const hers = this.H.sex === 'F', by = (his, her) => (hers ? her : his);
         const row = (r, u) => { const i = Math.min(r.length - 2, Math.max(0, Math.floor(u))), t = Math.min(1, u - i); return r[i] + (r[i + 1] - r[i]) * t; };
 
         const deep = [0.15, 0.50, 0.88, 1.0, 1.0, 0.90, 0.66, 0.34, 0.06], fat = [0.30, 0.65, 0.95, 1.0, 1.0, 0.95, 0.80, 0.50, 0.15], inner = [0, 0.1, 0.7, 1, 1, 1, 1, 1, 1];
-        this.across(CHAIN.fold, 32, 10, ({ v, d, u, end, face, to }) => {
+        yield* this.across(CHAIN.fold, 32, 10, ({ v, d, u, end, face, to }) => {
             const g = row(deep, u) * end * face * (d < 0 ? row(inner, u) : 1), r = row(fat, u) * end * face;
             const groove = -1.9 * gauss(d / (d < 0 ? 4.6 : 3.6)), roll = 2.5 * S(1.0, 10.5, d) * gauss(Math.max(0, d - 10.5) / 10), pull = d > 0 ? 1.0 * S(0, 8, d) * (1 - S(10, 26, d)) : 0;
             this.put('fold', 'fold', v, g * groove + r * roll, r * pull * to[0], r * pull * to[1], r * pull * to[2]);
         });
 
         const cdeep = [0.10, 0.65, 1.0, 0.95, 0.60, 0.15];
-        this.across(CHAIN.corner, 16, 9, ({ v, d, u, end, face, to }) => {
+        yield* this.across(CHAIN.corner, 16, 9, ({ v, d, u, end, face, to }) => {
             const a = by(1, 0.75) * row(cdeep, u) * end * face, pull = d > 0 ? 0.7 * S(0, 4, d) * (1 - S(5, 14, d)) : 0;
             this.put('corner', 'fold', v, a * (-1.3 * gauss(d / (d < 0 ? 4.0 : 3.4)) + 0.7 * S(0.8, 7.5, d) * gauss(Math.max(0, d - 7.5) / 6.0)), a * pull * to[0], a * pull * to[1], a * pull * to[2]);
         });
 
         const under = new Float64Array(this.nw).fill(-99);
-        this.across(CHAIN.jaw, 60, 30, ({ v, d }) => { under[v] = d; });
+        yield* this.across(CHAIN.jaw, 60, 30, ({ v, d }) => { under[v] = d; });
         const jawUp = Math.sign(under[1104]) || 1;
-        this.across(CHAIN.edge, 75, 60, ({ v, d }) => {
+        yield* this.across(CHAIN.edge, 75, 60, ({ v, d }) => {
             const low = S(-68, -94, Y(v));
             const w = S(-2 - 3 * low, 18 + 9 * low, d) * S(-20, -52, Y(v)) * S(62, 88, Z(v)) * S(-24, -3, jawUp * under[v]) * (1 - 0.72 * low);
             if (w > 0) this.put('slide', 'fold', v, 0, -1.3 * w, -4.4 * w, 0.4 * w);
         });
 
-        this.across(CHAIN.jaw, 40, 16, ({ v, d, at, end }) => {
+        yield* this.across(CHAIN.jaw, 40, 16, ({ v, d, at, end }) => {
             const up = jawUp * d, side = S(-30, -4, up) * (1 - S(3, 36, up)) * end;
             const drop = hers ? bell(((at - 0.54) / 0.36) ** 2) : S(0.22, 0.58, at) * (1 - S(0.66, 1.0, at));
             const bag = bell(((at - by(0.55, 0.52)) / 0.26) ** 2), before = bell(((at - by(0.27, 0.25)) / by(0.16, 0.18)) ** 2);
@@ -769,23 +811,29 @@ export class AgeShape {
             }
         }
 
+        if (due(1)) yield;
         this.lobe(9875, [1, 0, 0], 33, 42, (v, w) => this.put('throat', 'fold', v, 0, 0, -6.2 * w, 3.4 * w));
-        this.across(CHAIN.cord, 13, 8, ({ v, d, u, end, face }) => { const a = row([0, 0.1, 0.5, 1, 1, 0.8], u) * end * face; this.put('cord', 'fold', v, a * (1.8 * gauss(d / 3.6) - 0.6 * gauss((Math.abs(d) - 8) / 3.5))); });
+        yield* this.across(CHAIN.cord, 13, 8, ({ v, d, u, end, face }) => { const a = row([0, 0.1, 0.5, 1, 1, 0.8], u) * end * face; this.put('cord', 'fold', v, a * (1.8 * gauss(d / 3.6) - 0.6 * gauss((Math.abs(d) - 8) / 3.5))); });
 
-        this.across(CHAIN.tear, 16, 8, ({ v, d, u, end, face }) => {
+        yield* this.across(CHAIN.tear, 16, 8, ({ v, d, u, end, face }) => {
             const a = end * face;
             this.put('bag', 'lids', v, a * row([0.3, 0.7, 1, 1, 1, 0.8, 0.5, 0.1], u) * 1.5 * bell(((d - 6.4) / 6.4) ** 2));
             this.put('tear', 'hollow', v, a * row([0.5, 1, 1, 0.95, 0.8, 0.55, 0.3, 0], u) * -1.4 * gauss(d / (d < 0 ? 5.5 : 3.4)));
         });
+        if (due(1)) yield;
         this.lobe(980, [1, -0.25, -0.2], 27, 20, (v, w) => this.slide('brow', 'lids', v, 0.6 * w, -3.4 * w, 0));
-        this.across(CHAIN.hood, 16, 6, ({ v, d, u, end, face }) => {
+        yield* this.across(CHAIN.hood, 16, 6, ({ v, d, u, end, face }) => {
             const a = row([0, 0.12, 0.45, 0.85, 1, 0.92, 0.62, 0.25, 0], u) * end * face, h = S(-3.0, 2.5, d) * (1 - S(4, 15, d));
             this.put('hood', 'lids', v, a * 1.5 * gauss((d - 3.0) / 3.6), 0, -3.5 * a * h, 0.5 * a * h);
         });
 
+        if (due(1)) yield;
         this.lobe(2948, [0, 1, 0], 32, 25, (v, w) => this.put('temple', 'hollow', v, by(-3.5, -4.0) * w));
+        if (due(1)) yield;
         this.lobe(1750, [-0.35, -0.55, 0.75], 31, by(19, 23), (v, w) => this.put('buccal', 'hollow', v, by(-3.8, -2.8) * w));
+        if (due(1)) yield;
         this.lobe(251, [1, -0.2, -0.4], 20, 14, (v, w) => this.put('malar', 'hollow', v, -1.7 * w));
+        if (due(1)) yield;
         this.lobe(493, [1, 0.1, 0], 14, 7.5, (v, w) => this.put('socket', 'hollow', v, -1.5 * w));
 
         this.lip = new Uint8Array(this.nw);
@@ -800,14 +848,21 @@ export class AgeShape {
             if (up) this.put('lipwhite', 'lips', v, -1.3 * S(3, 9, g) * (1 - S(11, 20, g)) * (1 - S(14, 24, x)));
         }
 
+        if (due(1)) yield;
         this.lobe(9812, [0, 1, 0], 24, 22, (v, w) => this.put('tip', 'lips', v, 0, 0, -2.2 * w, -0.4 * w));
+        if (due(1)) yield;
         this.lobe(9775, [1, 0, 0], 22, 15, (v, w) => this.put('chin', 'lips', v, 0, 0, -1.6 * w, 0));
 
+        if (due(1)) yield;
         this.lobe(3477, [1, 0, 0], 13, 13, (v, w) => this.put('turn', 'fold', v, -0.3 * w, 0, -1.1 * w * S(1.5, 7.0, this.fromMouth[v]), 0));
 
+        if (due(1)) yield;
         this.lobe(488, [1, -0.05, 0], 31, 14, (v, w) => this.put('browback', 'full', v, 0, 0, 0, -2.0 * w));
+        if (due(1)) yield;
         this.lobe(3891, [1, 0, 0], 22, 8.5, (v, w) => this.put('foldback', 'full', v, 0, 0, 0, -1.1 * w));
+        if (due(1)) yield;
         this.lobe(966, [1, -0.2, 0], 19, 13, (v, w) => this.put('browin', 'full', v, 0, 0, 0, -0.7 * w));
+        if (due(1)) yield;
         this.lobe(93, [0.25, 1, 0], 10, 8, (v, w) => this.put('triangle', 'full', v, 0, 0, 0, 1.3 * w));
 
         const Q = this.H.block('head_quads'), of = new Map(); for (let q = 0; q < Q.length; q += 4) for (let k = 0; k < 4; k++) { const v = Q[q + k]; if (!of.has(v)) of.set(v, []); of.get(v).push(q); }

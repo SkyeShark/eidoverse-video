@@ -1,4 +1,5 @@
-import { linesOf, reliefTable, bakeRelief, bakeNeck, oldSkinBytes, oldHandBytes, RELIEF, CREASE, NECK, OLD_SKIN, OLD_HAND } from './human_age.js';
+import { due, Tables, fixed } from './human_slices.js';
+import { linesOf, reliefTable, reliefSteps, bakeRelief, relieveSteps, bakeNeck, neckSteps, oldSkinBytes, oldHandBytes, RELIEF, CREASE, NECK, OLD_SKIN, OLD_HAND } from './human_age.js';
 const THREE = globalThis.THREE;
 
 export const K = {
@@ -318,6 +319,16 @@ export function skinOptions(skinO = {}, opts = {}) {
     return id;
 }
 
+function* ownPictures(U, obj) {
+    const src = obj.material, M = U.skinMaps, set = src?.userData?.set, sex = M?.meta?.sex, L = M?.meta?.landmarks, R = U.ownLines, N = U.ownNeck;
+    if (!K.SKIN1?.AGE?.DEEP_LINES || !M || M.packed !== 2 || !set || M.uv !== src.userData.uv_fingerprint || !M.sets[set]) return;
+    if (set === 'HEAD' && R?.own && R.own.gain * R.old > 0 && RELIEF.WINDOW[sex] && L?.HEAD && obj.geometry.index && R.key !== R.own.key) {
+        const g = obj.geometry.attributes, own = R.own, T = yield* reliefSteps(sex, { position: g._restbase || g.position, uv: g.uv, index: obj.geometry.index }, L.HEAD);
+        R.ready = { key: own.key, data: yield* relieveSteps(T, own) };
+    }
+    if (N?.own && N.own.gain * N.old > 0 && NECK.AT[sex] && L?.BODY) { const own = N.own, key = `${sex} ${own.neckKey}`; if (N.key !== key && N.ready?.key !== key) N.ready = { key, data: yield* neckSteps(sex, own.neck) }; }
+}
+const painted = (R, key) => { const r = R.ready; delete R.ready; return r?.key === key ? r.data : null; };
 function setOwnLines(U, own, old, cords = 0) {
     setOwnNeck(U, own, old, cords);
     const R = U.ownLines;
@@ -328,7 +339,7 @@ function setOwnLines(U, own, old, cords = 0) {
     if (on && R.key !== own.key) {
         const T = reliefTable(R.sex, R.geo, R.L);
         if (!R.map) {
-            R.map = new THREE.DataTexture(bakeRelief(T, own), T.W, T.H, THREE.RGFormat, THREE.UnsignedByteType);
+            R.map = new THREE.DataTexture(painted(R, own.key) || bakeRelief(T, own), T.W, T.H, THREE.RGFormat, THREE.UnsignedByteType);
             Object.assign(R.map, { name: 'ownLines', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
         } else bakeRelief(T, own, R.map.image.data);
         R.map.needsUpdate = true;
@@ -348,7 +359,7 @@ function setOwnNeck(U, own, old, cords) {
     const on = R.gain.value > 0 && !!R.sex, key = own && `${R.sex} ${own.neckKey}`;
     if (on && R.key !== key) {
         if (!R.map) {
-            R.map = new THREE.DataTexture(bakeNeck(R.sex, own.neck), NECK.SIZE[0], NECK.SIZE[1], THREE.RGBAFormat, THREE.UnsignedByteType);
+            R.map = new THREE.DataTexture(painted(R, key) || bakeNeck(R.sex, own.neck), NECK.SIZE[0], NECK.SIZE[1], THREE.RGBAFormat, THREE.UnsignedByteType);
             Object.assign(R.map, { name: 'ownNeck', minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping });
         } else bakeNeck(R.sex, own.neck, R.map.image.data);
         R.map.needsUpdate = true;
@@ -607,6 +618,7 @@ export function setAperture(U, vrmScene, cal) {
     U.mouthOn.value = 1.0;
 }
 
+const SOCKS = new Tables(8), SCALES = new Tables(8), rawOf = (a) => (a ? a.data?.array ?? a.array : null);
 export function markMouthSock(mesh) {
     const g = mesh.geometry;
     if (!g || !g.index || !mesh.skeleton || g.attributes.mouthSock) return g?.attributes?.mouthSock ? -1 : 0;
@@ -618,6 +630,10 @@ export function markMouthSock(mesh) {
     mesh.updateWorldMatrix(true, false);
     const lc = bu.getWorldPosition(new THREE.Vector3()).add(bl.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
     const pos = g.attributes.position, idx = g.index.array, n = pos.count;
+    const put = (T) => { if (T.k) g.setAttribute('mouthSock', new THREE.BufferAttribute(T.m.slice(), 1)); return T.k; };
+    const key = [rawOf(pos), fixed(idx), lc.toArray().join(), mesh.matrixWorld.elements.join()], known = SOCKS.get(key);
+    if (known) return put(known);
+    key[0] = key[0].slice();
     const par = new Int32Array(n);
     for (let i = 0; i < n; i++) par[i] = i;
     const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
@@ -638,13 +654,12 @@ export function markMouthSock(mesh) {
         const cx = a.s[0] / a.k, cy = a.s[1] / a.k, cz = a.s[2] / a.k;
         if (cz < -0.012 && Math.abs(cx) < 0.05 && Math.abs(cy) < 0.035 && a.zmax < 0.012) sock.add(r);
     }
-    if (!sock.size) return 0;
+    if (!sock.size) return put(SOCKS.set(key, { k: 0, m: null }));
     const m = new Float32Array(n);
     let k = 0;
     for (let i = 0; i < n; i++) if (sock.has(find(i))) { m[i] = 1.0; k++; }
     lipsSeen(mesh, lc, m);
-    g.setAttribute('mouthSock', new THREE.BufferAttribute(m, 1));
-    return k;
+    return put(SOCKS.set(key, { k, m }));
 }
 
 const LIP_AO = 0.45;
@@ -1813,6 +1828,8 @@ function microTile() {
 function mmPerUV(geom) {
     if (!geom?.attributes?.position || !geom.attributes.uv) return null;
     if (geom.userData?.mmPerUV) return geom.userData.mmPerUV;
+    const key = [rawOf(geom.attributes.position), fixed(rawOf(geom.attributes.uv)), fixed(rawOf(geom.index))], known = SCALES.get(key);
+    if (known) { geom.userData = Object.assign(geom.userData || {}, { mmPerUV: known }); return known; }
     const P = geom.attributes.position, T = geom.attributes.uv, I = geom.index;
     const n = I ? I.count : P.count;
     let a3 = 0, a2 = 0;
@@ -1825,6 +1842,7 @@ function mmPerUV(geom) {
     }
     if (!(a2 > 0) || !(a3 > 0)) return null;
     const r = Math.sqrt(a3 / a2) * 1000.0;
+    key[0] = key[0].slice(); SCALES.set(key, r);
     geom.userData = Object.assign(geom.userData || {}, { mmPerUV: r });
     return r;
 }
@@ -4059,6 +4077,21 @@ export function mouthMaterial(src, U, lut, kind, geom = null, jaw = -1) {
     return m;
 }
 
+export function* materialSteps(obj, U, lut, opts = {}) {
+    if (obj.material?.userData?.bestiary === 'human_skin') {
+        if (due(3)) yield;
+        if (K.MOUTH && obj.isSkinnedMesh) markMouthSock(obj);
+        if (due(1)) yield;
+        yield* ownPictures(U, obj);
+        if (due(1)) yield;
+        if (obj.geometry) mmPerUV(obj.geometry);
+    }
+    if (due(5)) yield;
+
+    const { eyeParts = K.EYE_PARTS, ...o } = opts;
+    K.EYE_PARTS = eyeParts;
+    return humanMaterial(obj, U, lut, o);
+}
 export function humanMaterial(obj, U, lut, opts = {}) {
     const key = obj.material?.userData?.bestiary || '';
 

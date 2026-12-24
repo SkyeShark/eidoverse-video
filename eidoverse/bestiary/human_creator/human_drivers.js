@@ -1,7 +1,8 @@
-import { installArmDrivers } from './arm_drivers.js';
+import { armDriversSteps } from './arm_drivers.js';
+import { due, through } from './human_slices.js';
 import { STANCE } from './human_age.js';
 import { installBodyLimits } from './body_limits.js';
-import { installKneePads } from './knee_pads.js';
+import { kneePadSteps } from './knee_pads.js';
 
 const THREE = globalThis.THREE;
 
@@ -123,7 +124,9 @@ function solveLeg(g, target) {
   g.foot.updateMatrixWorld(true);
 }
 
-export function installStancePlant(vrm, ctrl, opts = {}) {
+const plainRows = (a) => (a.isInterleavedBufferAttribute || a.normalized || a.itemSize !== 3 || !(a.array instanceof Float32Array) ? null : a.array);
+export function installStancePlant(vrm, ctrl, opts = {}) { return through(stancePlantSteps(vrm, ctrl, opts)); }
+function* stancePlantSteps(vrm, ctrl, opts = {}) {
   const THREE = globalThis.THREE;
   const cc = ctrl?.charCtrl;
   if (opts === false || !vrm?.humanoid || !ctrl || !cc) return null;
@@ -142,10 +145,12 @@ export function installStancePlant(vrm, ctrl, opts = {}) {
     const chain = { L: new Set(), R: new Set() };
     for (const [s, side] of [['L', 'left'], ['R', 'right']]) Rw(side + 'Foot')?.traverse((o) => chain[s].add(o));
     const shown = (o) => { for (let p = o; p; p = p.parent) { if (p.visible === false) return false; if (p === vrm.scene) break; } return true; };
-    const cand = [];
-    vrm.scene.traverse((m) => {
+    const cand = [], all = [];
+    vrm.scene.traverse((m) => { if (m.isSkinnedMesh) all.push(m); });
+    for (const m of all) {
       const g = m.geometry, pos = g?.attributes?.position, si = g?.attributes?.skinIndex, sw = g?.attributes?.skinWeight;
-      if (!m.isSkinnedMesh || !m.skeleton || !pos || !si || !sw || !shown(m)) return;
+      if (!m.skeleton || !pos || !si || !sw || !shown(m)) continue;
+      if (due(1)) yield;
       const drawn = new Uint8Array(pos.count);
       if (g.index) {
         const ix = g.index.array, s0 = Math.max(0, g.drawRange.start || 0);
@@ -153,10 +158,11 @@ export function installStancePlant(vrm, ctrl, opts = {}) {
         for (let k = s0; k < s1; k++) drawn[ix[k]] = 1;
       } else drawn.fill(1);
       const on = { L: m.skeleton.bones.map((b) => chain.L.has(b)), R: m.skeleton.bones.map((b) => chain.R.has(b)) };
-      const lo = { L: Infinity, R: Infinity };
+      const lo = { L: Infinity, R: Infinity }, Y = plainRows(pos);
       for (let i = 0; i < pos.count; i++) {
         if (!drawn[i]) continue;
-        const y = pos.getY(i);
+        const y = Y ? Y[3 * i + 1] : pos.getY(i);
+        if (y >= lo.L && y >= lo.R) continue;
         for (const s of ['L', 'R']) {
           if (y >= lo[s]) continue;
           let w = 0;
@@ -165,7 +171,7 @@ export function installStancePlant(vrm, ctrl, opts = {}) {
         }
       }
       cand.push({ m, drawn, lo });
-    });
+    }
     const low = { L: Math.min(...cand.map((c) => c.lo.L)), R: Math.min(...cand.map((c) => c.lo.R)) };
     for (const c of cand) {
       const pick = (s) => (Number.isFinite(low[s]) && c.lo[s] <= low[s] + P.TIE ? low[s] : null);
@@ -186,13 +192,14 @@ export function installStancePlant(vrm, ctrl, opts = {}) {
 
   for (const m of meshes) {
     const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
-    const band = bands.get(m) || null;
+    const band = bands.get(m) || null, V = plainRows(pos);
     let lo = Infinity;
+    if (due(1)) yield;
     if (!band) for (let i = 0; i < pos.count; i++) lo = Math.min(lo, pos.getY(i));
     const cells = new Map();
     for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      const x = pos.getX(i), z = pos.getZ(i), s = x > 0 ? 'L' : 'R';
+      const y = V ? V[3 * i + 1] : pos.getY(i);
+      const x = V ? V[3 * i] : pos.getX(i), z = V ? V[3 * i + 2] : pos.getZ(i), s = x > 0 ? 'L' : 'R';
       if (band ? (!band.drawn[i] || band[s] === null || y > band[s] + P.BAND) : y > lo + P.BAND) continue;
       const key = `${s}${Math.floor(x / P.CELL)},${Math.floor(y / P.CELL)},${Math.floor(z / P.CELL)}`;
       const c = cells.get(key);
@@ -959,7 +966,9 @@ export function cleanLegTubes(vrm) {
   return stat;
 }
 
-export function installHumanDrivers(vrm, ctrl, human, { face = null, arms = true, twists = true, contacts = null,
+export function installHumanDrivers(...a) { return through(humanDriversSteps(...a)); }
+
+export function* humanDriversSteps(vrm, ctrl, human, { face = null, arms = true, twists = true, contacts = null,
   handRest = true, spineSplit = true, stancePlant = {}, limits = {}, kneePads = {}, stance = null } = {}) {
   if (handRest) applyHandRest(vrm, human?.gait?.hand_rest);
 
@@ -969,17 +978,21 @@ export function installHumanDrivers(vrm, ctrl, human, { face = null, arms = true
   if (spineSplit && hb1 && stance) installStance(vrm, stance);
   if (spineSplit && hb1 && RIG1.neck) installNeckLaw(vrm, RIG1.neck);
 
+  if (due(2)) yield;
   if (hb1 && limits !== false) installBodyLimits(vrm, ctrl, { sex: human.sex || human.arms?.sex, ...limits });
 
-  if (hb1 && kneePads !== false) installKneePads(vrm, kneePads);
-  if (stancePlant !== false) installStancePlant(vrm, ctrl, stancePlant);
+  if (due(1)) yield;
+  if (hb1 && kneePads !== false) yield* kneePadSteps(vrm, kneePads);
+  if (due(2)) yield;
+  if (stancePlant !== false) yield* stancePlantSteps(vrm, ctrl, stancePlant);
+  if (due(2)) yield;
 
   const spec = human?.arms?.drivers;
   if (spec && twists) {
     const drv = human.twists && human.twists !== spec.twists ? { ...spec, twists: human.twists } : spec;
     const deg = arms ? (human.arms.arm_open_deg ?? human?.gait?.arm_open_deg ?? 0) : 0;
 
-    return installArmDrivers(vrm, ctrl, drv, { face, armOpenDeg: deg, contacts, sex: human.sex || human.arms.sex,
+    return yield* armDriversSteps(vrm, ctrl, drv, { face, armOpenDeg: deg, contacts, sex: human.sex || human.arms.sex,
       limits: limits === false ? false : { sex: human.sex || human.arms.sex, ...limits } });
   }
   const prev = ctrl.onPreVrmUpdate;

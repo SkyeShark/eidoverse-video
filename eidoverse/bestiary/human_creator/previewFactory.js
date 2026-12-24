@@ -78,7 +78,8 @@ export function bindHumanPreview({ createHuman, HUMAN_SLOTS, IDENTITY_SLOTS, eye
         const { sex = 'F', auto = false, hand, outfit, path, bytes, asset } = opts;
         if (sex !== 'F' && sex !== 'M') throw new TypeError('Expected sex F or M');
         if (auto !== false) throw new TypeError('Candidate requires manual h.update(t)');
-        if (outfit || hand === true || hand === 'robot' || hand?.L === 'robot' || hand?.R === 'robot' ||
+
+        if ((outfit && !HUMAN_SLOTS.sewn?.(sex, outfit)) || hand === true || hand === 'robot' || hand?.L === 'robot' || hand?.R === 'robot' ||
             path != null || bytes != null || asset != null) {
             throw new TypeError('Candidate supports only the two staged human bases');
         }

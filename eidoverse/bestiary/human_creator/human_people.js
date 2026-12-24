@@ -1,3 +1,4 @@
+import { randomTeeth } from './human_teeth.js';
 import { BUILDS, buildNamed, mixOf } from './human_mix.js';
 
 function rng(seed) {
@@ -140,6 +141,8 @@ export function randomPerson(seed = 1, given = {}) {
         const makeup = draw(e, age < 65 ? { none: bare, natural: 16, everyday: 16, evening: 5, gold: 3 } : { none: bare + 25, natural: 14, everyday: 5 });
         if (makeup !== 'none') { person.makeup = makeup; if (makeup !== 'natural') person.lashes = { colour: 'mascara' }; }
     }
+
+    person.face.teeth = randomTeeth(seed, age);
 
     const x = rng((seed | 0) * 101 + 7919), some = x() < (given.mixed ?? 0.08), named = given.build != null ? buildNamed(given.build, sex) : null;
     if (named || given.mix != null || some) {

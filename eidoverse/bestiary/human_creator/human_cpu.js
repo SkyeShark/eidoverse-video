@@ -311,8 +311,7 @@ function ball(root, W, h) {
         S.radius = R;
         return S;
     }
-    const set = h.setIdentity;
-    if (typeof set === 'function') h.setIdentity = async (...a) => { const r = await set(...a); if (at.length) measure(); return r; };
+    h._shaped?.push(() => { if (at.length) measure(); });
     return { measure, now };
 }
 
@@ -634,8 +633,7 @@ export function installCpu(h, { vscene, opts = {} }) {
     }
     const P = S && on.pace ? pacer(h, vscene, W, st, S) : null;
 
-    const set = h.setIdentity;
-    if (S && typeof set === 'function') h.setIdentity = async (...a) => { const r = await set(...a); S.anew(); P?.anew(); return r; };
+    if (S) h._shaped?.push(() => { S.anew(); P?.anew(); });
     const G = W && on.gather ? gatherer(vscene, W, h, on, st, P, bones) : null;
     let ctrl = null;
     const api = {
