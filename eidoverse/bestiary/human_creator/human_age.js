@@ -363,7 +363,9 @@ export const GAIT = { CLIP: 1.5, SPEED: { M: [[55, 1.43], [65, 1.34], [75, 1.26]
 
     STILL: 0.85,
 
-    BREATH: { RATE: 14, IN: 0.4, Shoulder: 1.3, upperChest: -0.8, neck: 0.55 } };
+    BREATH: { RATE: 14, IN: 0.4, Shoulder: 1.3, upperChest: -0.8, neck: 0.55 },
+
+    HANG: 6 };
 const HAND_BONES = ['Index', 'Middle', 'Ring', 'Little'].flatMap((f) => ['Proximal', 'Intermediate', 'Distal'].map((j) => f + j));
 const YOUNG = new WeakMap();
 
@@ -398,8 +400,23 @@ function shaper(clip, vrm, age) {
     return { was, node, name, swing, hands };
 }
 
+const after = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const turned = (q, p) => { const x = 2 * (q[1] * p[2] - q[2] * p[1]), y = 2 * (q[2] * p[0] - q[0] * p[2]), z = 2 * (q[0] * p[1] - q[1] * p[0]); return [p[0] + q[3] * x + q[1] * z - q[2] * y, p[1] + q[3] * y + q[2] * x - q[0] * z, p[2] + q[3] * z + q[0] * y - q[1] * x]; };
+
 export function restAtAge(clip, vrm, age) {
-    const { was, node, hands } = shaper(clip, vrm, age), G = GAIT.BREATH, n = Math.max(1, Math.round(clip.duration * G.RATE / 60)); hands(GAIT.STILL, 1);
+    const { was, node, name, hands } = shaper(clip, vrm, age), G = GAIT.BREATH, n = Math.max(1, Math.round(clip.duration * G.RATE / 60)); hands(GAIT.STILL, 1);
+
+    const key = (joint, i, time) => { const t = name[joint]; if (!t) return [0, 0, 0, 1]; const T = t.times; if (T[i] !== time) { i = 0; while (i < T.length - 1 && T[i + 1] <= time + 1e-6) i++; } return was.get(t).slice(4 * i, 4 * i + 4); };
+    for (const s of ['left', 'right']) {
+        const arm = name[`${s}UpperArm`], lower = node(`${s}LowerArm`)?.position.toArray(), hand = node(`${s}Hand`)?.position.toArray(); if (!arm || !lower || !hand) continue;
+        const a = was.get(arm), N = arm.times.length, side = Math.sign(lower[0]) || 1, above = []; let sum = 0;
+        for (let i = 0; i < N; i++) {
+            const time = arm.times[i], R = ['hips', 'spine', 'chest', 'upperChest', `${s}Shoulder`].reduce((q, joint) => after(q, key(joint, i, time)), [0, 0, 0, 1]), U = after(R, a.slice(4 * i, 4 * i + 4)); above.push(R);
+            const e = turned(U, lower), w = turned(after(U, key(`${s}LowerArm`, i, time)), hand); sum += Math.atan2((e[0] + w[0]) * side, -(e[1] + w[1]));
+        }
+        const h = -0.5 * side * Math.max(0, sum / N - GAIT.HANG * Math.PI / 180), k = Math.sin(h);
+        for (let i = 0; i < N; i++) { const [x, y, z, w] = above[i], u = turned([-x, -y, -z, w], [0, 0, 1]); arm.values.set(after([u[0] * k, u[1] * k, u[2] * k, Math.cos(h)], a.slice(4 * i, 4 * i + 4)), 4 * i); }
+    }
 
     const breath = (time) => { const p = (time / clip.duration * n) % 1; return p < G.IN ? S(0, G.IN, p) : 1 - S(G.IN, 1, p); };
     for (const [bone, x, z] of [['leftShoulder', 0, G.Shoulder], ['rightShoulder', 0, -G.Shoulder], ['upperChest', G.upperChest, 0], ['neck', G.neck, 0]]) {
@@ -431,19 +448,24 @@ export function walkAtAge(clip, vrm, age, sex = 'F', speed = null) {
     return { speed: v, native: GAIT.CLIP * step, step, hip: k };
 }
 
-export function gaitOf(ctrl, vrm, sex, age, asked = null) {
+export function gaitOf(ctrl, vrm, sex, age, asked = null, legs = null, plain = false) {
     const cc = ctrl?.charCtrl, clip = cc?._actions?.walk?.getClip?.(), set = ctrl?.setWalkSpeed?.bind(ctrl);
     if (!clip || !set) return null;
-    let want = asked, at = null, key = '', stood = null;
+    let want = asked, at = null, key = '', stood = null, native = null;
     ctrl.setWalkSpeed = (v) => { want = v; set(v); };
+
+    let run = null; const setRun = ctrl.setRunSpeed?.bind(ctrl); if (setRun) ctrl.setRunSpeed = (v) => { run = v; setRun(v); };
     return { get speed() { return want ?? ctrl.walkSpeed; }, step(dt) {
+        if (run != null && Math.abs(ctrl.runSpeed - run) > 1e-3) setRun(run);
+        if (plain) { if (want != null && Math.abs(ctrl.walkSpeed - want) > 1e-3) set(want); return; }
         const a = Number(age()) || 30, own = walkSpeedAt(a, sex), to = want ?? own;
         if (a !== stood) { stood = a; const idle = cc._actions?.idle?.getClip?.(); if (idle && idle !== clip) restAtAge(idle, vrm, a); }
-        if (want == null && Math.abs(ctrl.walkSpeed - own) > 1e-3) set(own);
+        if (Math.abs(ctrl.walkSpeed - to) > 1e-3) set(to);
         at = at == null ? to : at + Math.max(-1.2 * dt, Math.min(1.2 * dt, to - at));
         const v = Math.round(at * 50) / 50, k = `${a}|${v}`;
-        if (k === key) return;
-        key = k; cc._nativeWalkSpeed = walkAtAge(clip, vrm, a, sex, Math.abs(at - own) < 0.011 ? null : v).native;
+
+        if (k !== key) { key = k; native = walkAtAge(clip, vrm, a, sex, Math.abs(at - own) < 0.011 ? null : v).native; }
+        const r = legs?.() ?? 1, n = Math.abs(r - 1) < 0.003 ? native : native * r; if (cc._nativeWalkSpeed !== n) cc._nativeWalkSpeed = n;
     } };
 }
 

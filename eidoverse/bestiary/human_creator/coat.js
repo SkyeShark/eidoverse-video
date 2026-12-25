@@ -724,9 +724,6 @@ function coatSampleMask(isOut) {
 }
 
 const CAP_WINS = 0.0025;
-const CU_OVER = (CU) => CU.overCloth || (CU.overCloth = THREE.uniform(new THREE.Vector4(0, 0, -1, 0)));
-const OVER_Y = (CU) => CU.overY || (CU.overY = THREE.positionGeometry.y.toVarying('v_overY'));
-const OVER_FADE = 0.09;
 function coatWinnerLose(builder, m, pdoZ, eps, CU, cs = null) {
     if (builder.material !== m) return null;
     const copy = coatDepthCopy();
@@ -1056,6 +1053,10 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                             const thin = f1.r.mul(mix(smoothstep(f1.g.sub(0.05), f1.g.add(0.05), few), few.min(1.0), smoothstep(5.0, 11.0, foot)));
                             own = mix(one, vec4(float(0.45), f1.g.mul(7.0).fract().mul(2.0).sub(1.0).abs(), f1.b, f1.a), THREE.step(there, thin));
                             there = float(1).sub(float(1).sub(there).mul(float(1).sub(thin)));
+                        } else if (Number(CU.look.greyOwn) > 0 && geometry.hasAttribute('formEdge')) {
+
+                            const w = smoothstep(0.05, 0.3, CU.grey), far = attribute('formEdge', 'float'), out = smoothstep(1.0, 14.0, far), more = share.max(out.mul(1.06).mul(left ?? 1)), tall = float(1).sub(smoothstep(0.12, 0.68, one.r));
+                            there = mix(there, hairs.mul(mix(smoothstep(tall.sub(0.04), tall.add(0.04), more), more.min(1.0), smoothstep(5.0, 11.0, foot))), w);
                         }
                         cap = { on, alpha: there, frac: there.mul(F.gain ?? 1.15).clamp(0, 1), fracS: there };
                         h = mix(h, own.b, on);
@@ -1651,7 +1652,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         shortCut,
         T, h, rough: (panelWidth ? CU.roughness.mul(panelWidth) : CU.roughness).mul(float(1).add(strandId.sub(0.5).mul(2.0).mul(CU.roughJitter))).max(0.05),
 
-        specular: opts.overCloth ? CU.specular.mul(float(1).sub(smoothstep(CU_OVER(CU).z, CU_OVER(CU).y.add(0.03), OVER_Y(CU)).oneMinus().mul(THREE.step(1e-6, CU_OVER(CU).x)).mul(man.form?.turn ? float(0.75) : smoothstep(0.70, 0.95, h).mul(0.6)))) : CU.specular,
+        specular: opts.overCloth ? CU.specular.mul(float(1).sub(smoothstep(0.30, 0.75, opts.overCloth.share).mul(man.form?.turn ? float(0.75) : smoothstep(0.70, 0.95, h).mul(0.6)))) : CU.specular,
         shift: CU.shift, backlit: CU.backlit, envSpec: CU.envSpec, trt: CU.trt, ttBundle: CU.ttBundle, Nd, ndComp,
 
         rTint: CU.look.rTint ? CU.rTint : null,
@@ -1701,6 +1702,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
 
     let take = mix(mix(CU.aoTake, tipTake, smoothstep(0.0, 0.75, h)), CU.aoTakeFar, CU.farW).clamp(0, 1)
         .mul(CU.hostTake);
+
+    if (CU.shortHair && CU.shortHair !== 'mass' && Number(CU.look.greyOwn) > 0) take = take.mul(float(1).sub(smoothstep(0.0, 0.35, CU.grey)));
 
     if (CU.look.finOnly > 0 && CU.look.finTake >= 0) take = mix(take, CU.finTake.clamp(0, 1), CU.finOnly.clamp(0, 1));
 
@@ -1754,11 +1757,6 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         if (opts.overCloth) THREE.positionView.toVar();
         const c = colourOut.toVar();
 
-        if (opts.overCloth && builder.material?.isShadowPassMaterial === true) {
-            const U = CU_OVER(CU);
-            U.x.greaterThan(0).and(THREE.smoothstep(U.z, U.y.add(OVER_FADE), OVER_Y(CU)).greaterThanEqual(thrD)).discard();
-        }
-
         if (shadowCovOn && builder.material?.isShadowPassMaterial === true && fracS) {
             fracS.mul(CU.shadowCov).lessThanEqual(thrD).discard();
             return c;
@@ -1809,12 +1807,13 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         if (cap && pdoZ) m.depthNode = THREE.viewZToPerspectiveDepth(THREE.select(cap.on.greaterThan(0.5), pdoZ.add(float(2e-5).add(pdoZ.mul(pdoZ).mul(4.0e-7).div(THREE.cameraNear))), THREE.positionView.z), THREE.cameraNear, THREE.cameraFar);
 
         if (m.depthNode) {
+
             const eye = m.depthNode;
-            m.depthNode = THREE.Fn((builder) => (builder.camera?.isOrthographicCamera ? THREE.viewZToOrthographicDepth(THREE.positionView.z, THREE.cameraNear, THREE.cameraFar) : eye))();
+            m.depthNode = THREE.Fn((b) => { if (!b.material.isShadowPassMaterial && !b.camera.isOrthographicCamera) return eye; const c = THREE.cameraProjectionMatrix.mul(THREE.vec4(THREE.positionView.xyz, 1)); return c.z.div(c.w); })();
         }
         m.addEventListener('dispose', () => dm.dispose());
     } else if (pdoZ) {
-        m.depthNode = THREE.viewZToPerspectiveDepth(pdoZ, THREE.cameraNear, THREE.cameraFar);
+        m.depthNode = THREE.Fn((b) => { if (!b.material.isShadowPassMaterial && !b.camera.isOrthographicCamera) return THREE.viewZToPerspectiveDepth(pdoZ, THREE.cameraNear, THREE.cameraFar); const c = THREE.cameraProjectionMatrix.mul(THREE.vec4(THREE.positionView.xy, pdoZ, 1)); return c.z.div(c.w); })();
     }
     m.normalNode = Nd || THREE.normalViewGeometry;
 
@@ -2307,8 +2306,13 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         const tilt=fit.w.mul(close).add(extra);
         const ct=THREE.cos(tilt).sub(1), st=THREE.sin(tilt);
         const y1=lever.x.add(dy);
-        const offset=THREE.vec3(fit.z.mul(ct).sub(y1.mul(st)),
+        let offset=THREE.vec3(fit.z.mul(ct).sub(y1.mul(st)),
             dy.add(fit.z.mul(st)).add(y1.mul(ct)),lever.x.mul(s).add(lever.y.mul(c)));
+        if(lash.lift){
+            const drawn=state===lash.prev?lash.liftPrev:lash.lift, left=THREE.step(0.,THREE.positionGeometry.x), at=n=>THREE.attribute(n,'vec3');
+            const open=THREE.mix(state.w,state.z,left).mul(THREE.smoothstep(lash.hold[0],lash.hold[1],THREE.mix(state.y,state.x,left)).oneMinus());
+            offset=offset.add(at('_lashrest').add(at('_lashup').mul(THREE.mix(drawn.y,drawn.x,left))).add(at('_lashwide').mul(THREE.mix(drawn.w,drawn.z,left))).mul(open));
+        }
         return seat?offset.add(THREE.vec3(seat.w,seat.x,seat.y)):offset;
     };
     const disp = lash ? dispAt(t,C0).add(bend(lash.now)) : dispAt(t, C0);
@@ -2357,10 +2361,14 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         scale = scale.mul(float(1).sub(faceOn));
     }
 
-    const pos = centre.add(off.mul(scale)).add(disp);
+    const over = opts.overCloth ?? null, flat = over && offPosed ? THREE.step(fd.w.sub(1.0), 1e-3) : null;
+    const word = !over ? null : (flat ? over.last(THREE.mix(C0, Ps, flat), THREE.mix(off.length().add(over.round), float(over.keeps), flat)) : over.last(Ps, float(over.keeps))).toVar();
+    const outOf = word ? N.mul(word.xyz.dot(Ns)).add(T.mul(word.xyz.dot(Ts))).add(B.mul(word.xyz.dot(Bs))) : null;
+
+    const pos = word ? centre.add(off.mul(scale)).add(disp).add(outOf) : centre.add(off.mul(scale)).add(disp);
 
     if (opts.motionVectors === false) {
-        m.positionNode = pos;
+        m.positionNode = word ? THREE.Fn(() => { over.share.assign(word.w); return pos; })() : pos;
     } else {
         const nBones = mesh.skeleton?.bones?.length || 0;
         m.positionNode = THREE.Fn((builder) => {
@@ -2369,8 +2377,10 @@ export function coatPosition(m, mesh, CU, opts = {}) {
                 const Cp0 = sk.getSkinnedPosition(prevBones, centre);
                 let dp = dispAt(t.sub(THREE.deltaTime), Cp0);
                 if(lash) dp=dp.add(bend(lash.prev));
+                if (word) dp = dp.add(outOf);
                 THREE.positionPrevious.assign(centre.add((offPosed ? off : THREE.positionPrevious.sub(centre)).mul(scale)).add(dp));
             }
+            if (word) over.share.assign(word.w);
             return pos;
         })();
     }
@@ -2386,14 +2396,14 @@ export function coatPosition(m, mesh, CU, opts = {}) {
         })();
     }
 
-    if (opts.overCloth && !m.vertexNode) {
-        const U = CU_OVER(CU);
-        mesh.userData.nearer = U;
-        const v = THREE.positionView, by = U.x.mul(float(1).sub(THREE.smoothstep(U.z, U.y, THREE.positionGeometry.y))), Pm = THREE.cameraProjectionMatrix;
+    if (word && !m.vertexNode) {
+        const v = THREE.positionView, by = over.U.by.mul(over.share), Pm = THREE.cameraProjectionMatrix;
         m.vertexNode = Pm.mul(vec4(v.mul(float(1).sub(by.div(v.length().max(0.2)).mul(float(1).sub(Pm.element(3).element(3))))), 1));
     }
+    if (over) mesh.userData.overCloth = over;
 
     m.castShadowPositionNode = offPosed ? centre.add(off).add(disp) : P;
+    if (word) { const p = m.castShadowPositionNode; m.castShadowPositionNode = THREE.Fn(() => { over.share.assign(word.w); return p.add(outOf); })(); }
 
     if (m.coatAOMaterial) {
         m.coatAOMaterial.positionNode = m.positionNode;
@@ -2615,7 +2625,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
         const s = frameToWorld.getMaxScaleOnAxis();
         tmp.copy(sphere.center).applyMatrix4(frameToWorld);
         const d = Math.max(1e-4, tmp.distanceTo(camera.getWorldPosition(camP)));
-        const halfH = d * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) / (camera.zoom || 1);
+        const halfH = d * Math.abs(Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / (camera.zoom || 1);
         ctl.screen = (r0 * s) / halfH * (CU.lodBias?.value ?? 1.0);
         if (whipOn && ctl.whipTick !== ctl.whipSeen && ctl.whipTick > 0) {
 
@@ -2709,7 +2719,7 @@ export function coatLOD(meshes, man, CU, opts = {}) {
 
         _coatLODUpdate.set(o, (renderer, camera) => update(renderer, camera, o));
         o.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-            update(renderer, camera, o);
+            if (!scene?.overrideMaterial?.isShadowPassMaterial) update(renderer, camera, o);
 
             const aoNow = renderer?.getRenderTarget?.()?.texture?.name === 'N8AO.TransparencyDepthWriteFalse';
             if (CU.aoPass) CU.aoPass.value = aoNow ? 1 : 0;
@@ -3010,7 +3020,10 @@ export function scalpLayer(m, pack, CU, opts = {}) {
         if (opts.edge) {
             const th = float(0.36).sub(gP.sub(0.5).mul(0.46));
             const even = THREE.smoothstep(0.82, 0.94, p.r);
-            gP = mix(THREE.smoothstep(th.sub(0.07), th.add(0.07), p.g), gP, shaved ? even.max(THREE.smoothstep(0.0, 0.05, shaved)) : even);
+
+            let stroke = THREE.smoothstep(th.sub(0.07), th.add(0.07), p.g);
+            if (CU.shortHair) stroke = mix(stroke, gP.mul(p.g.sub(0.36).mul(THREE.smoothstep(0.02, 0.15, p.r)).mul(6.0).add(0.92).clamp(0.1, 2.5)).min(1), THREE.step(1e-4, CU.grey));
+            gP = mix(stroke, gP, shaved ? even.max(THREE.smoothstep(0.0, 0.05, shaved)) : even);
         }
         hair = mix(hair, greyMass(hair, gP, CU.greyDeep), THREE.step(1e-4, CU.grey));
         rootK = mix(rootK, rootK.max(0.95), gP);
@@ -3037,6 +3050,8 @@ export function scalpLayer(m, pack, CU, opts = {}) {
 
     let cover = p.r.mul(opts.strength ?? 1.0).mul(mix(float(0.92), float(1.0), p.g));
     if (coverK) cover = cover.mul(coverK);
+
+    if (CU.shortHair === 'edge' && share) cover = cover.mul(mix(float(1), p.r.mul(p.r).mul(THREE.smoothstep(0.0, 0.25, rawPaint.g).mul(float(1).sub(0.25)).add(0.25)), THREE.smoothstep(0.0, 0.3, share)));
 
     if (opts.rows && coverK) cover = cover.mul(coverK.mul(1.2).sub(0.2).clamp(0.5, 1.0));
     if (CU.look.greyZones?.isTexture) cover = cover.mul(float(1).sub(thinShare(CU, uv()).mul(1.30).min(0.95)));
@@ -3425,8 +3440,6 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         for (const G of groups) for (let q = 0; q < G.n; q++) { const b = G.bones[q], a = 3 * (G.base + q); if (b && !G.pinned[q]) b.position.set(b.position.x + ((poseOff ? poseOff[a] : 0) - (was ? was[a] : 0)), b.position.y + ((poseOff ? poseOff[a + 1] : 0) - (was ? was[a + 1] : 0)), b.position.z + ((poseOff ? poseOff[a + 2] : 0) - (was ? was[a + 2] : 0))); }
     };
 
-    ctl.leadOver = (D) => { if (!overOff || !D || D.length !== 3 * nAll) return; overOff.set(D); poseOff = both(); for (let i = 0; i < 3 * nAll; i++) poseFlat[i] = restFlat[i] + poseOff[i]; for (const G of groups) G.E.ready = false; };
-
     ctl.poseAt = (D = null) => {
         const at = Float64Array.from(restFlat);
         for (const o of [ownOff, D]) if (o) for (let i = 0; i < at.length; i++) at[i] += o[i];
@@ -3470,37 +3483,31 @@ export function coatSprings(spec, bones, parent, opts = {}) {
 
     let seen = null;
 
-    const stale = () => {
-        cloth.felt = cloth.tick;
-        const nc = ctl.colliders.length, c = ctl.colliders.indexOf(cloth);
-        if (seen) for (let i = 0; i < nAll; i++) if (cloth.moved(i)) seen[4 * (i * nc + c) + 3] = -1e9;
-        for (const G of groups) { const V = G.vp; if (V?.seen) for (let v = 0; v < V.n; v++) if (cloth.moved(V.first + v)) V.seen[4 * (v * nc + c) + 3] = -1e9; }
-    };
+    const trust = (C, room) => (cloth ? Math.min(0.01, 0.3 * room) : room) - 1e-4, covered = (C, i, clear) => (cloth && C === cloth.over ? Math.min(cloth.mo[i], clear) : clear);
     function collide(i, G, q, more, Ms) {
 
         const nc = ctl.colliders.length;
         if (!seen || seen.length !== 4 * nAll * nc) seen = new Float64Array(4 * nAll * nc).fill(-1e9);
-        if (cloth && cloth.tick !== cloth.felt) stale();
         let under = null;
         for (let c = 0; c < nc; c++) {
             const C = ctl.colliders[c], m = Ms[c], s = 4 * (i * nc + c);
             if (C === under) continue;
-            const clearLocal = C.cl ? Math.min(C.most, C.cl[i] + more) : (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
+            const clearLocal = C.cl ? Math.min(C.mo[i], C.cl[i] + more) : covered(C, i, (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more);
             v3.set(cur[3 * i], cur[3 * i + 1], cur[3 * i + 2]).applyMatrix4(m.inv);
             const mx = v3.x - seen[s], my = v3.y - seen[s + 1], mz = v3.z - seen[s + 2];
-            const room = seen[s + 3] - clearLocal - 1e-4;
-            if (room > 0 && mx * mx + my * my + mz * mz < room * room) continue;
+            const gone = C.drift ?? 0, room = trust(C, seen[s + 3] - gone - clearLocal);
+            if (room > 0 && mx * mx + my * my + mz * mz < room * room) { if (C.read && seen[s + 3] - gone < C.mo[i]) under = C.over; continue; }
 
             const d0 = C.read ? C.read(i, v3.x, v3.y, v3.z, gvec) : C.grid.sample(v3.x, v3.y, v3.z, null);
-            if (C.read && d0 < C.most) under = C.over;
+            if (C.read && d0 < C.mo[i]) under = C.over;
 
-            seen[s] = v3.x; seen[s + 1] = v3.y; seen[s + 2] = v3.z; seen[s + 3] = d0 < 1e2 ? d0 : clearLocal;
+            seen[s] = v3.x; seen[s + 1] = v3.y; seen[s + 2] = v3.z; seen[s + 3] = (d0 < 1e2 ? d0 : clearLocal) + gone;
             if (d0 >= clearLocal) continue;
-            const d = C.read ? d0 : C.grid.sample(v3.x, v3.y, v3.z, gvec);
+            const d = C.push ? C.push(v3.x, v3.y, v3.z, clearLocal, gvec) : C.grid.sample(v3.x, v3.y, v3.z, gvec);
             const gl = Math.sqrt(gvec[0] * gvec[0] + gvec[1] * gvec[1] + gvec[2] * gvec[2]) || 1;
-            const push = clearLocal - d;
+            const push = C.push ? gl : clearLocal - d;
             v3.x += gvec[0] / gl * push; v3.y += gvec[1] / gl * push; v3.z += gvec[2] / gl * push;
-            seen[s] = v3.x; seen[s + 1] = v3.y; seen[s + 2] = v3.z; seen[s + 3] = clearLocal;
+            seen[s] = v3.x; seen[s + 1] = v3.y; seen[s + 2] = v3.z; seen[s + 3] = clearLocal + gone;
             v3.applyMatrix4(m.M);
             cur[3 * i] = v3.x; cur[3 * i + 1] = v3.y; cur[3 * i + 2] = v3.z;
             stats.pushes++;
@@ -3512,7 +3519,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         let t = 1;
         for (let c = 0; c < Ms.length; c++) {
             const C = ctl.colliders[c], m = Ms[c];
-            const cl = C.cl ? Math.min(C.most, C.cl[G.base + q] + more) : (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
+            const cl = C.cl ? Math.min(C.mo[G.base + q], C.cl[G.base + q] + more) : (C.set && G.clearSets && G.clearSets[C.set] ? G.clearSets[C.set][q] : G.clear[q]) + more;
             yv.set(nx, ny, nz).applyMatrix4(m.inv);
             const dNew = C.read ? C.read(G.base + q, yv.x, yv.y, yv.z, null) : C.grid.sample(yv.x, yv.y, yv.z, null);
             if (dNew >= cl) continue;
@@ -3706,7 +3713,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
             const V = G.vp;
             if (!V) continue;
             const b = G.base, stick = !!(G.D && G.D.stick);
-            const O = V.over, Vp = O ? O.p : V.p, Vr = O ? O.r : V.r, level = !!G.D && !((G.D.twist ?? 0) > 0) && !((G.D.turn ?? 1) > 0);
+            const O = V.over, Vp = O ? O.p : V.p, Vr = O ? O.r : V.r, level = !!G.D && !((G.D.twist ?? 0) > 0) && !((G.D.turn ?? 1) > 0) && !cloth?.lie;
 
             if (!V.seen || V.seen.length !== 4 * V.n * nc) V.seen = new Float64Array(4 * V.n * nc).fill(-1e9);
             const seenP = V.seen;
@@ -3733,19 +3740,19 @@ export function coatSprings(spec, bones, parent, opts = {}) {
                     const clr = (C.pcl ? C.pcl[G.no][v] : C.set && V.clrSets && V.clrSets[C.set] ? V.clrSets[C.set][v] : V.clr[v]) * C._psc;
                     const cx = e[0] * x + e[4] * y + e[8] * z + e[12], cy = e[1] * x + e[5] * y + e[9] * z + e[13],
                         cz = e[2] * x + e[6] * y + e[10] * z + e[14];
-                    const sn = 4 * (v * nc + c), room = seenP[sn + 3] - clr - 1e-4;
+                    const sn = 4 * (v * nc + c), gone = C.drift ?? 0, room = trust(C, seenP[sn + 3] - gone - clr);
                     const sx = cx - seenP[sn], sy = cy - seenP[sn + 1], sz = cz - seenP[sn + 2];
-                    if (room > 0 && sx * sx + sy * sy + sz * sz < room * room) continue;
+                    if (room > 0 && sx * sx + sy * sy + sz * sz < room * room) { if (C.read && seenP[sn + 3] - gone < C.most) under = C.over; continue; }
                     const d = C.read ? C.read(V.first + v, cx, cy, cz, gvec) : C.grid.sample(cx, cy, cz, null);
                     if (C.read && d < C.most) under = C.over;
                     stats.probeReads++;
 
-                    seenP[sn] = cx; seenP[sn + 1] = cy; seenP[sn + 2] = cz; seenP[sn + 3] = d < 1e2 ? d : clr;
+                    seenP[sn] = cx; seenP[sn + 1] = cy; seenP[sn + 2] = cz; seenP[sn + 3] = (d < 1e2 ? d : clr) + gone;
                     if (d >= clr) continue;
-                    if (!C.read) C.grid.sample(cx, cy, cz, gvec);
-                    const gl = Math.sqrt(gvec[0] * gvec[0] + gvec[1] * gvec[1] + gvec[2] * gvec[2]) || 1, push = (clr - d) / gl;
+                    if (C.push) C.push(cx, cy, cz, clr, gvec); else C.grid.sample(cx, cy, cz, gvec);
+                    const gl = Math.sqrt(gvec[0] * gvec[0] + gvec[1] * gvec[1] + gvec[2] * gvec[2]) || 1, push = C.push ? 1 : (clr - d) / gl;
                     const vx = gvec[0] * push, vy = gvec[1] * push, vz = gvec[2] * push;
-                    seenP[sn] = cx + vx; seenP[sn + 1] = cy + vy; seenP[sn + 2] = cz + vz; seenP[sn + 3] = clr;
+                    seenP[sn] = cx + vx; seenP[sn + 1] = cy + vy; seenP[sn + 2] = cz + vz; seenP[sn + 3] = clr + gone;
                     const ux = ei[0] * vx + ei[4] * vy + ei[8] * vz, uy = ei[1] * vx + ei[5] * vy + ei[9] * vz,
                         uz = ei[2] * vx + ei[6] * vy + ei[10] * vz;
                     for (let s = 0; s < 4; s++) {
@@ -3780,6 +3787,13 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         }
     }
 
+    const qh = new THREE.Quaternion(), qc = new THREE.Quaternion(), one = new THREE.Quaternion();
+    function lying() {
+        parent.getWorldQuaternion(qh).invert(); cloth.object.getWorldQuaternion(qc).premultiply(qh);
+        if (Math.abs(qc.w) > 0.9999999999) return;
+        for (let i = 0; i < nAll; i++) { const w = cloth.lie[i]; if (w < 0.004) continue; qa.copy(one).slerp(qc, w).multiply(qb.set(quat[4 * i], quat[4 * i + 1], quat[4 * i + 2], quat[4 * i + 3])); quat[4 * i] = qa.x; quat[4 * i + 1] = qa.y; quat[4 * i + 2] = qa.z; quat[4 * i + 3] = qa.w; }
+    }
+
     function turnsOf(G, X, out) {
         const tw = G.D ? (G.D.twist ?? 0) : 1, swing = G.D ? (G.D.turn ?? 1) > 0 : true;
         for (let j = 0; j < G.g.cols; j++) for (let k = 1; k < G.g.rows; k++) {
@@ -3806,6 +3820,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         }
 
         for (const G of groups) turnsOf(G, loc, quat);
+        if (cloth?.lie) lying();
         if (anyProbes && ctl.colliders.length && !ctl.noProbes) {
             const c0 = performance.now();
 
@@ -3858,6 +3873,12 @@ export function coatSprings(spec, bones, parent, opts = {}) {
         tgt0.set(tgt1);
         stats.settles = (stats.settles || 0) + 1;
     }
+
+    function calm() {
+        MsBuf.length = ctl.colliders.length;
+        ctl.colliders.forEach((C, c) => { if (!C._m1) { C._m1 = new THREE.Matrix4(); C._s = { M: new THREE.Matrix4(), inv: new THREE.Matrix4() }; } C._m1.copy(C.M0); C._s.M.copy(C.M0); C._s.inv.copy(C.M0).invert(); MsBuf[c] = C._s; });
+        for (let s = 0; s < 40; s++) { substep(H, 1, MsBuf, 0, 1); writeBones(); let far = 0; for (let i = 0; i < 3 * nAll; i++) far = Math.max(far, Math.abs(cur[i] - prev[i])); prev.set(cur); if (far < 1e-4) break; }
+    }
     ctl.reset = () => { reset(); writeBones(); last = null; };
     ctl.step = (t) => {
 
@@ -3868,6 +3889,7 @@ export function coatSprings(spec, bones, parent, opts = {}) {
             subInv = 0;
             last = t;
             if (ctl.colliders.some((C) => C.set)) settle();
+            else if (cloth) calm();
             writeBones();
             return;
         }
@@ -3935,6 +3957,31 @@ export function coatSprings(spec, bones, parent, opts = {}) {
     return ctl;
 }
 
+function formEdge(geo, cap) {
+    const P = geo.attributes.position, tile = geo.attributes[coatAttributeNames(geo).rootData], I = geo.index, n = P.count, place = new Map(), of = new Uint32Array(n), out = new Float32Array(n), tris = new Map(), sides = new Map(), open = [], inner = new Set();
+    for (let v = 0; v < n; v++) {
+        if (Math.abs(tile.getW(v) % 256 - cap) > 0.5) continue;
+        const k = `${Math.round(P.getX(v) * 1e5)},${Math.round(P.getY(v) * 1e5)},${Math.round(P.getZ(v) * 1e5)}`; if (!place.has(k)) place.set(k, v + 1); of[v] = place.get(k);
+    }
+    for (let i = 0; i + 2 < I.count; i += 3) {
+        const t = [of[I.getX(i)], of[I.getX(i + 1)], of[I.getX(i + 2)]].sort((x, y) => x - y), k = `${t}`; if (!t[0] || tris.has(k)) continue; tris.set(k, t);
+        for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) { const e = t[a] * (n + 1) + t[b]; sides.set(e, (sides.get(e) ?? 0) + 1); }
+    }
+    for (const [e, k] of sides) if (k === 1) for (const v of [Math.floor(e / (n + 1)) - 1, e % (n + 1) - 1]) open.push(P.getX(v), P.getY(v), P.getZ(v));
+    for (const v of place.values()) {
+        const x = P.getX(v - 1), y = P.getY(v - 1), z = P.getZ(v - 1); let d = 1;
+        for (let j = 0; j < open.length; j += 6) {
+            const wx = x - open[j], wy = y - open[j + 1], wz = z - open[j + 2], ux = open[j + 3] - open[j], uy = open[j + 4] - open[j + 1], uz = open[j + 5] - open[j + 2], s = Math.min(1, Math.max(0, (wx * ux + wy * uy + wz * uz) / Math.max(1e-12, ux * ux + uy * uy + uz * uz)));
+            d = Math.min(d, (wx - s * ux) ** 2 + (wy - s * uy) ** 2 + (wz - s * uz) ** 2);
+        }
+        out[v - 1] = Math.sqrt(d) * 1e3;
+    }
+
+    for (const t of tris.values()) if (t.some((v) => out[v - 1] > 0.01)) for (const v of t) inner.add(v);
+    for (const t of tris.values()) for (const v of t) if (!inner.has(v)) out[v - 1] = 3;
+    for (let v = 0; v < n; v++) if (of[v]) out[v] = out[of[v] - 1];
+    return new THREE.BufferAttribute(out, 1);
+}
 export async function attachCoat(api, coatGltf, opts = {}) {
 
     const man = coatGltf.userData?.bestiary?.coat || coatGltf.parser?.json?.extras?.bestiary?.coat || {};
@@ -3942,8 +3989,10 @@ export async function attachCoat(api, coatGltf, opts = {}) {
     const taa = opts.temporalAA ?? (globalThis._taa === true);
     const CU = coatUniforms(man.look, taa ? null : { ditherWalk: 0.0, taaBias: 0.0 }, opts.look);
     const U = api.uniforms || null;
-    let baseSk = null;
-    api.group.traverse((o) => { if (o.isSkinnedMesh && !baseSk && !o.userData?.bestiaryCoat) baseSk = o; });
+
+    let baseSk = null, most = -1; const asks = new Set();
+    coatGltf.scene.traverse((o) => { if (o.isSkinnedMesh) for (const b of o.skeleton.bones) asks.add(b.name); });
+    api.group.traverse((o) => { if (!o.isSkinnedMesh || o.userData?.bestiaryCoat) return; let n = 0; for (const b of o.skeleton.bones) if (asks.has(b.name)) n++; if (n > most) { most = n; baseSk = o; } });
     if (!baseSk) throw new Error('[coat] the creature has no skinned mesh to ride');
     const boneByName = new Map(baseSk.skeleton.bones.map((b) => [b.name, b]));
     const src = [];
@@ -4014,6 +4063,8 @@ export async function attachCoat(api, coatGltf, opts = {}) {
                 !geo.hasAttribute('cropGuide')) {
             geo.setAttribute('cropGuide', geo.attributes.position.clone());
         }
+        CU.shortHair = man.form?.cap !== undefined && Number(man.look?.length_m) < 0.03 ? (man.form.flow ? (man.form.flow.first ? 'own' : 'edge') : 'mass') : null;
+        if (CU.shortHair === 'edge' && !geo.hasAttribute('formEdge')) geo.setAttribute('formEdge', formEdge(geo, man.form.cap));
 
         if (opts.longForehead && man.style==='human_long_side_part' &&
                 man.scalp_pack?.partTaper && !geo.hasAttribute('longFront')) {

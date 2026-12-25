@@ -37,9 +37,12 @@ export function lifeOf(vrm, seed = 1) {
             if (what == null) return;
             const c = typeof what === 'string' ? EXPRESSIONS[what] : what; if (!c) throw new Error(`[Bestiary] human expression '${what}' (have: ${Object.keys(EXPRESSIONS).join(', ')}; or an object of face controls)`);
             const n = Math.min(1, Math.max(0, o.amount ?? 1)), come = Math.max(0.03, o.in ?? (what === 'surprised' || what === 'afraid' || what === 'wink' ? 0.16 : 0.4)), stay = o.for ?? (what === 'wink' ? 0.12 : 2);
-            acts.push({ c: Object.entries(c).map(([k, v]) => [k, v * n, /Left$/.test(k) ? 1 : /Right$/.test(k) ? -1 : 0]), t0: now, t1: now + come + stay, in: come, out: Math.max(0.03, o.out ?? (what === 'wink' ? 0.2 : 0.7)) });
+            acts.push({ asked: o.t0 == null, c: Object.entries(c).map(([k, v]) => [k, v * n, /Left$/.test(k) ? 1 : /Right$/.test(k) ? -1 : 0]), t0: now, t1: now + come + stay, in: come, out: Math.max(0.03, o.out ?? (what === 'wink' ? 0.2 : 0.7)) });
         },
+
+        late(by) { for (const a of acts) if (a.asked) { a.t0 += by; a.t1 += by; } },
         step(t) {
+            for (const a of acts) a.asked = false;
             if (acts.length || wrote.size) {
                 const w = new Map(), em = vrm.expressionManager; for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; if (t > a.t1 + a.out) { acts.splice(i, 1); continue; } for (const [k, v, s] of a.c) { const x = Math.min(1, v * (1 + s * uneven)) * share(a, t, s); w.set(k, Math.max(w.get(k) || 0, x)); } }
                 for (const k of wrote) if (!w.has(k)) em?.setValue(k, 0);
@@ -47,6 +50,7 @@ export function lifeOf(vrm, seed = 1) {
                 wrote = new Set(w.keys());
             }
             if (!amount) return;
+            if (t > 14400) t %= 14400;
             if (!(t >= t0)) start();
             for (let i = 0; i < 20000 && t >= t0 + at.d; i++) { t0 += at.d; before = at.p.concat(at.off); at = next(); }
 

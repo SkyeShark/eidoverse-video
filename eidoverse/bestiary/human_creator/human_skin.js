@@ -57,11 +57,12 @@ export const K = {
 
     EYE_LIGHT: { DISC: 0.045, BOX: [0.07, 0.09], SOFT: 0.10, TISSUE: 0.2, PIX: 0.75 },
 
-    EYE_CORNER: { AT: [-12.1, -1.4], NASAL: [-11.2, -10.2], REACH: [7.0, 9.5], ROUGH: 0.5, PACK: [0.0, 0.03], AO: 0.45,
-        POCKET: { DEPTH_MM: [6.9, 7.7], WITHIN_MM: [1.6, 3.4], MEL: [1.0, 0.62], TONE: [0.15, 0.42], BLOOD: 6.0, ROUGH: 0.9, WET: 0.62 } },
+    EYE_CORNER: { AT: [-12.1, -1.4], NASAL: [-11.2, -10.2], REACH: [7.0, 9.5], ROUGH: 0.55, AROUND: 0.61, PACK: [0.0, 0.03], AO: 0.45, OPEN: [0.58, 0.67],
 
-    CARUNCLE: { MEL: [0.34, 0.75], TONE: [0.12, 0.30], BLOOD: [8.0, 10.0], TINT: [0.90, 0.66, 0.62], TINT_DEEP: [1.0, 0.92, 0.88],
-        ROUGH: 0.16, GLINT: 0.80, BUMP_MM: 0.0045, SPARK_MM: 0.010, GRAIN: 0.18, COVER: 0.80, FLAT: 0.45 },
+        POCKET: { DEPTH_MM: [6.7, 7.5], WITHIN_MM: [5.4, 6.4], MEL: [0.60, 0.86], TONE: [0.15, 0.42], BLOOD: 5.0, ROUGH: 0.55, WET: 0.62, AO: 0.52 } },
+
+    CARUNCLE: { MEL: [0.52, 0.84], TONE: [0.12, 0.30], BLOOD: [6.5, 7.0], TINT: [0.99, 0.86, 0.84], TINT_DEEP: [1.0, 0.95, 0.93],
+        ROUGH: 0.20, GLINT: 0.45, BUMP_MM: 0.0045, SPARK_MM: 0.004, GRAIN: 0.18, COVER: 0.95, FLAT: 0.70 },
     TISSUE_ROUGH: 0.30,
     TEAR_IOR: 1.336,
     TEAR_ROUGH: 0.14,
@@ -72,7 +73,7 @@ export const K = {
 
     RIM: { TONE: [0.10, 0.20], EDGE: [0.98, 3.2], FOLD: [0.50, 12.0], THROUGH: [0.17, 0.14, 0.13], AO: 0.45, SHOWN: 1.0,
 
-        WHITE: [0.30, 0.44], CORNER: [0.70, 5.0], WALLS: 1.8, LAMP: 1.0,
+        WHITE: [0.10, 0.20], CORNER: [0.70, 5.0], WALLS: 1.8, LAMP: 1.0,
 
         UNDER: 0.8, UNDER_AT: [0.42, 0.28],
 
@@ -81,6 +82,10 @@ export const K = {
         MAP: [0.95, 2.6, 0.7], DRY: 0.8,
 
         LINE: 0.87,
+
+        OVER: [0.07, 0.24], PATCHY: 0.55,
+
+        RISE: [.10, .20, .17, .155, .145, .14, .14, .145, .16, .19, .23, .28, .30, .22, .10], WITH: [1, 1, .6, .2, 0],
 
         COVER: 0.72, OPEN: 0.35, PALE: 0.42, PALE_TO: 2.6,
 
@@ -102,6 +107,8 @@ export const K = {
     SPOT_FINE_MM: 0.11,
 
     MOLE: { CELL: 14.0, R: [1.0, 3.0], ZONE_GAIN: 2.0, AREA_CM2: 17000.0, MEL: [1.9, 2.9], MEL_CAP: 0.45, BLOOD: 0.90, H: 0.05, WARP_MM: 0.04, EDGE_MM: 0.14 },
+
+    SPOT_LAW: { K: [4.0, 5.9, 9.0], CAP: 0.15, MOLE: 0.14 },
 
     MICRO_SHADOW: true,
     MICRO_SHADOW_AO: [0.10, 0.60],
@@ -316,13 +323,16 @@ export function skinAgeWeights(age, melanin = 0.1045, o = {}) {
         old *= kl;
     }
 
+    const cap = K.SPOT_LAW ? K.SPOT_LAW.CAP / melanin : 1, y30 = Math.min(yrs, A.KNOTS[1]); let tone = at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep);
+    if (cap < 1 && yrs > y30) tone = at(A.TONE, y30) * (1 + A.DEEP.TONE * deep) + (at(A.TONE, yrs) - at(A.TONE, y30)) * cap;
+
     const R = o.own?.region || [1, 1, 1, 1, 1, 1];
     return { wrA: [L('forehead') * R[0], L('glabella') * R[1], L('crow') * R[2], L('eye') * R[3]], wrB: [L('cheek') * R[4], L('mouth') * R[5], L('neck') * (o.own?.neckMap ?? 1), 0],
         bodyA: [L('hands'), L('forearms'), L('chest'), L('neck') * (o.own?.neckMap ?? 1)], bodyB: [L('joints'), L('crepe'), 0, 0],
         ageA: [at(A.TEXTURE, yrs), at(A.SPOTS, yrs) * (1 - A.DEEP.SPOTS * deep), at(A.VESSELS, yrs) * (1 - A.DEEP.VESSELS * deep),
             at(A.UNDER, yrs) * (1 + A.DEEP.UNDER * deep)],
 
-        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), at(A.TONE, yrs) * (1 + A.DEEP.TONE * deep), L('crow') * (o.own ? o.own.crowAll : 1)], age: yrs, own: old,
+        ageB: [at(A.LIPS, yrs), at(A.THIN, yrs), tone, L('crow') * (o.own ? o.own.crowAll : 1)], age: yrs, own: old,
 
         cords: old * Math.min(1, Math.max(0, (yl - NECK.CORDS_AGE[0]) / (NECK.CORDS_AGE[1] - NECK.CORDS_AGE[0]))) };
 }
@@ -348,7 +358,7 @@ export function skinOptions(skinO = {}, opts = {}) {
 function* ownPictures(U, obj) {
     const src = obj.material, M = U.skinMaps, set = src?.userData?.set, sex = M?.meta?.sex, L = M?.meta?.landmarks, R = U.ownLines, N = U.ownNeck;
     if (!K.SKIN1?.AGE?.DEEP_LINES || !M || M.packed !== 2 || !set || M.uv !== src.userData.uv_fingerprint || !M.sets[set]) return;
-    if (set === 'HEAD' && R?.own && R.own.gain * R.old > 0 && RELIEF.WINDOW[sex] && L?.HEAD && obj.geometry.index && R.key !== R.own.key) {
+    if (set === 'HEAD' && src.userData.part !== 'mouth_lining' && R?.own && R.own.gain * R.old > 0 && RELIEF.WINDOW[sex] && L?.HEAD && obj.geometry.index && R.key !== R.own.key) {
         const g = obj.geometry.attributes, own = R.own, T = yield* reliefSteps(sex, { position: g._restbase || g.position, uv: g.uv, index: obj.geometry.index }, L.HEAD);
         R.ready = { key: own.key, data: yield* relieveSteps(T, own) };
     }
@@ -468,24 +478,32 @@ function bodyCrepe(m, U, slopes, st, p) {
 }
 
 export const NAILS = {
+    F: [[0.67310, 0.99245, 0.68382, 0.99878, [-1169.6, -162.8], 6.3, 3.65], [0.34814, 0.52043, 0.35591, 0.52979, [-3.2, -1178.6], 5.5, 4.35], [0.69580, 0.00150, 0.71646, 0.01025], [0.44043, 0.99391, 0.44592, 0.99902], [0.00098, 0.85374, 0.00397, 0.85840]],
+    M: [[0.08423, 0.99209, 0.09539, 0.99878, [1210.0, 133.1], 6.8, 3.95], [0.00146, 0.97109, 0.01014, 0.98096, [2.6, 1213.8], 6.0, 4.9], [0.00171, 0.98482, 0.01199, 0.99829], [0.00122, 0.96000, 0.00845, 0.96655], [0.07617, 0.99284, 0.08148, 0.99902]],
     AT: { F: [670.9, 1274.9, 24.4], M: [749.1, 1391.7, 21.0] },
-    F: [[[150.1, -7.3, 42.2], [0.965, -0.021, 0.262], -5.4, 4.5, 4.9], [[162.1, 3.3, -7.1], [0.997, 0.035, -0.074], -5.4, 4.3, 4.8], [[152.2, 5.6, -23.9], [0.997, 0.065, -0.045], -5.6, 3.8, 4.6],
-        [[116.2, -4.5, -57.6], [0.930, -0.006, -0.368], -3.1, 2.3, 3.2], [[54.7, -68.4, 74.2], [0.404, -0.701, 0.587], -4.8, 4.1, 4.7]],
-    M: [[[162.0, -9.9, 49.3], [0.965, -0.021, 0.262], -6.0, 4.5, 5.3], [[175.7, 2.3, -6.4], [0.997, 0.035, -0.074], -5.6, 4.5, 5.3], [[164.3, 4.7, -26.0], [0.997, 0.065, -0.045], -5.9, 4.2, 5.0],
-        [[123.9, -7.1, -64.1], [0.930, -0.006, -0.368], -3.2, 2.6, 3.3], [[58.9, -73.8, 82.4], [0.404, -0.701, 0.587], -5.4, 4.2, 5.0]],
-    CODE: [0.680, 0.712], BLOOD: 0.38, MOON: [0.62, 0.42, 0.36], EDGE: [0.62, 0.54, 0.45], ROUGH: 0.26,
+    MID: { F: [[150.1, -7.3, 42.2], [162.1, 3.3, -7.1], [152.2, 5.6, -23.9], [116.2, -4.5, -57.6], [54.7, -68.4, 74.2]], M: [[162.0, -9.9, 49.3], [175.7, 2.3, -6.4], [164.3, 4.7, -26.0], [123.9, -7.1, -64.1], [58.9, -73.8, 82.4]] },
+    GROW: 0.001, MEL: 0.30, BLOOD: [2.7, 11.0], BACK: [1.12, 2.95], PAD: [0.76, 4.2], ACROSS: [0.781, 0.599, 0.177], MOON: [0.97, 1.11, 1.06], EDGE: [1.16, 1.62, 1.46], LINE: 0.6, ROUGH: [0.26, 0.62],
 };
-function nailsAt(pigG, p, sex) {
-    const N = NAILS, [wx, wy, wz] = N.AT[sex], { vec3, float, select, smoothstep, step, dot } = THREE;
-    const q = vec3(p.x.abs().sub(wx), p.y.sub(wy), p.z.sub(wz)).toVar(), hand = step(40.0, q.x), foot = step(p.y, float(45.0));
-    let best = float(1e6), t = float(0.5), s2 = float(0.0);
-    for (const [c, a, r0, r1, half] of N[sex]) {
-        const d = q.sub(vec3(...c)), r = dot(d, vec3(...a)), dd = dot(d, d), near = dd.lessThan(best);
-        t = select(near, r.sub(r0).div(r1 - r0), t); s2 = select(near, dd.sub(r.mul(r)).div(half * half), s2); best = best.min(dd);
+function nailsAt(sex, melanin, pig, p, fw) {
+    const N = NAILS, { vec2, vec3, vec4, float, mix, smoothstep, step, dot, log2 } = THREE, at = THREE.uv(), M = N.MID[sex], k = sex === 'M' ? 1.08 : 1.0, short = (x) => +x.toPrecision(5), code = (x) => short(0.5 + Math.log2(x) / K.LOG_RANGE), plus = (s, x) => (s ? s.add(x) : x);
+    let on = null, moon = null, edge = null, dd = null;
+    const w = fw.mul(0.35).max(0.07);
+    for (const [x0, y0, x1, y1, way, long, wide] of N[sex]) {
+        const q = at.sub(vec2(short((x0 + x1) / 2), short((y0 + y1) / 2))), b = step(q.x.abs(), float(short((x1 - x0) / 2 + N.GROW))).mul(step(q.y.abs(), float(short((y1 - y0) / 2 + N.GROW))));
+        if (!way) { on = plus(on, b); continue; }
+        const u = dot(q, vec2(...way)), s = dot(q, vec2(way[1], -way[0])), s2 = s.mul(s), ahead = step(0.0, u), past = (l) => { const v = u.mul(u).mul(short(1 / l ** 2)); return smoothstep(w.negate(), w, s2.mul(s2).mul(short(1 / wide ** 4)).add(v.mul(mix(float(1.0), v, ahead))).sub(1.0)); };
+        on = plus(on, b.mul(past(long).oneMinus()));
+        edge = plus(edge, b.mul(ahead).mul(past(long - N.LINE)));
+        moon = plus(moon, b.mul(smoothstep(0.5, -0.5, u.add(s2.mul(0.12)).add(short(long - 2.6)))));
     }
-    const on = smoothstep(N.CODE[0], N.CODE[1], pigG).mul(hand.max(foot)).toVar(), at = on.mul(hand);
-
-    return { on, moon: at.mul(smoothstep(0.17, 0.27, t.add(s2.mul(0.16))).oneMinus()).mul(0.50), edge: at.mul(smoothstep(0.90, 0.95, t.add(s2.mul(0.05)))).mul(0.70) };
+    const e = vec3(p.x.abs(), p.y, p.z).sub(vec3(...N.AT[sex])).toVar();
+    for (const c of M) { const d = e.sub(vec3(...c)); dd = dd ? dd.min(dot(d, d)) : dot(d, d); }
+    const a = N.ACROSS, onThumb = smoothstep(-2.5, 2.5, dot(e, vec3(...a)).sub(short(a[0] * M[4][0] + a[1] * M[4][1] + a[2] * M[4][2]))), onFinger = smoothstep(2.0, -2.0, e.z.sub(M[0][2])).mul(0.3).add(0.7);
+    const foot = step(p.y, float(45.0)), back = mix(mix(onFinger, onThumb, step(e.y, float(-30.0))), float(0.83), foot);
+    const fold = smoothstep(short((9.2 * k) ** 2), short((7.2 * k) ** 2), dd).max(foot).toVar();
+    const skin = vec4(pig.r.max(mix(float(code(N.PAD[0])), float(code(N.BACK[0])), back)), pig.g.min(mix(float(code(N.PAD[1])), float(code(N.BACK[1])), back)), pig.ba);
+    const bed = vec4(code(N.MEL), log2(melanin.mul(N.BLOOD[1]).add(N.BLOOD[0])).mul(short(1 / K.LOG_RANGE)).add(0.5), 0.0, 0.0);
+    return { on, moon, edge, fold, pig: mix(mix(pig, skin, fold), bed, on) };
 }
 
 export function applySkinOptions(U, skinO = {}) {
@@ -625,18 +643,20 @@ export function setAperture(U, vrmScene, cal) {
     const cl = g('lip_corner_L', new THREE.Vector3()), cr = g('lip_corner_R', new THREE.Vector3());
     const head = vrmScene.getObjectByName('head');
     if (!u || !l || !cl || !cr) return;
+
+    const sc = vrmScene.getWorldScale(new THREE.Vector3()), size = Math.abs(sc.y - 1) < 1e-9 ? 1 : sc.y;
     const across = cl.clone().sub(cr);
     const width = across.length();
     across.normalize();
     const vert = u.clone().sub(l);
-    const gap = Math.max(0.0, cal.kh * (vert.length() - cal.d0) - cal.c0);
+    const gap = Math.max(0.0, cal.kh * (vert.length() - size * cal.d0) - size * cal.c0);
     vert.normalize();
     const n = new THREE.Vector3().crossVectors(across, vert).normalize();
 
     const fwd = cal.fwd.clone();
     if (head) fwd.applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
     if (n.dot(fwd) < 0) n.negate();
-    const c = u.clone().add(l).multiplyScalar(0.5).addScaledVector(n, -cal.back);
+    const c = u.clone().add(l).multiplyScalar(0.5).addScaledVector(n, -size * cal.back);
 
     c.addScaledVector(across, cl.clone().add(cr).multiplyScalar(0.5).sub(c).dot(across));
     U.mouthC.value.copy(c);
@@ -944,7 +964,7 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
                 if (typeof shS === 'number' && Number.isFinite(shS) && shS > 0.0) {
                     const Rp = Math.min(shS, 1.0) * PN.OFF_MM;
                     const Rc = PN.SPREAD.map((v) => Math.sqrt(Rp * Rp + v));
-                    const openP = SS.AO ? THREE.smoothstep(SS.AO[0], SS.AO[1], S.ao) : float(1.0);
+                    const openP = SS.AO ? THREE.smoothstep(SS.AO[0], SS.AO[1], S.aoShadow || S.ao) : float(1.0);
 
                     const gP = S.cornerSky && lightNode.light.userData?.portraitWindow
                         ? openP.max(S.cornerSky.mul(Math.min(.70,2.65/Rc[0]))) : openP;
@@ -971,7 +991,7 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
                 const s0 = vec3(lightNode.shadowNode).x;
                 const s1 = ringMean(SS.RINGS[0]), s2 = ringMean(SS.RINGS[1]);
 
-                const g = SS.AO ? THREE.smoothstep(SS.AO[0], SS.AO[1], S.ao) : float(1.0);
+                const g = SS.AO ? THREE.smoothstep(SS.AO[0], SS.AO[1], S.aoShadow || S.ao) : float(1.0);
                 const ch = (w) => s0.add(s1.sub(s0).mul(g.mul(w[1]))).add(s2.sub(s0).mul(g.mul(w[2])));
                 return baseLight.mul(vec3(ch(SS.W[0]), ch(SS.W[1]), ch(SS.W[2])));
             })();
@@ -1904,7 +1924,8 @@ function dataMaps(src) {
 
     for (const t of [src.normalMap, src.clearcoatNormalMap, src.emissiveMap, src.thicknessMap, src.aoMap,
         src.iridescenceThicknessMap]) {
-        if (t) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = K.ANISOTROPY; t.needsUpdate = true; }
+
+        if (t && !(t.version > 0 && t.colorSpace === THREE.NoColorSpace && t.anisotropy === K.ANISOTROPY)) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = K.ANISOTROPY; t.needsUpdate = true; }
     }
 }
 
@@ -2213,7 +2234,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
     if (own) {
         const g = opts.geometry.attributes;
 
-        Object.assign(own, { sex: U.skinMaps.meta.sex, L: U.skinMaps.meta.landmarks.HEAD, geo: { position: g._restbase || g.position.clone(), uv: g.uv, index: opts.geometry.index } });
+        const lining = src.userData.part === 'mouth_lining';
+        Object.assign(own, { sex: U.skinMaps.meta.sex, L: U.skinMaps.meta.landmarks.HEAD, ...(lining ? {} : { geo: { position: g._restbase || g.position.clone(), uv: g.uv, index: opts.geometry.index } }) });
         m.agedLines = false;
         own.materials.push(m);
         setOwnLines(U, own.own, own.old, U.ownNeck?.out);
@@ -2249,7 +2271,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
     }
 
     let lakeOut = null, lakePocket = null, lakeHollow = null, lakeFill = null, tearWall = null;
-    let cornerSky=null, eyeFront=null, echoAt=null;
+    let cornerSky=null, eyeFront=null, echoAt=null, lakeOpen=null;
     {
         const EC = K.EYE_CORNER || null;
         const LM = EC && SM && src.userData.set === 'HEAD' && U.skinMaps.meta?.landmarks ? U.skinMaps.meta.landmarks.HEAD : null;
@@ -2287,6 +2309,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
             const cheek=vec2(u.add(13.95).div(5.25),v.add(3.04).div(3.15)).length();
             cornerSky=smoothstep(.38,1.12,cheek).oneMinus()
                 .mul(smoothstep(4.3,5.96,w)).mul(smoothstep(9.5,12.3,w).oneMinus());
+            lakeOpen = mix(float(EC.OPEN[0]), float(EC.OPEN[1]), smoothstep(-15.5, -12.0, u));
             lakeOut = zone;
         }
     }
@@ -2422,7 +2445,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
         if (lakeOut) {
 
             lakeOut = lakeOut.mul(smoothstep(K.EYE_CORNER.PACK[0], K.EYE_CORNER.PACK[1], float(0.5).sub(pig.r)).max(surf.a));
-            pig = vec4(mix(pig.r, float(0.5), lakeOut), mix(pig.g, float(0.5), lakeOut), pig.b, pig.a);
+            pig = vec4(mix(pig.r, float(0.5), lakeOut), mix(pig.g, float(K.EYE_CORNER.AROUND ?? 0.5), lakeOut), pig.b, pig.a);
             surf = vec4(surf.r, surf.g, mix(surf.b, float(K.EYE_CORNER.ROUGH), lakeOut), surf.a.mul(lakeOut.oneMinus()));
             if (lakePocket) {
 
@@ -2446,10 +2469,10 @@ export function skinMaterial(src, U, lut, opts = {}) {
         }
         if (lakeHollow) {
 
-            const old=lakeOut.mul(lakeHollow).mul(lakePocket.oneMinus()).mul(K.EYE_CORNER.AO);
+            const old=lakeOut.mul(lakeHollow).mul(lakePocket.oneMinus()).mul(K.EYE_CORNER.AO).max(lakePocket.mul(K.EYE_CORNER.POCKET.AO ?? 0));
             const fl = old.max(lakeFill.mul(.305));
             aux = vec4(aux.r.max(fl), aux.g, aux.b, aux.a);
-            if (aoMS) aoMS = aoMS.max(fl);
+            if (aoMS) aoMS = aoMS.max(fl).max(lakeOut.mul(lakePocket.oneMinus()).mul(lakeOpen));
         }
         const nt = texture(src.normalMap, st);
 
@@ -2471,6 +2494,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
             microVar = ml2.oneMinus().mul(2.0).div(ml.mul(3.0).sub(ml2.mul(ml)).max(1.0e-4)).min(0.5)
                 .mul(T7.STRENGTH * T7.STRENGTH);
         }
+        if (lakePocket) ntB = mix(ntB.rgb, vec3(0.5, 0.5, 1.0), lakePocket.mul(0.92));
 
         if (R5.T2 && mmUV) {
 
@@ -2742,9 +2766,11 @@ export function skinMaterial(src, U, lut, opts = {}) {
     const pmm = (opts.geometry?.attributes?._restbase ? attribute('_restbase', 'vec3') : positionGeometry).mul(1000.0);
 
     const fw = fwidth(pmm).length();
+    const nail = PK && src?.userData?.set === 'BODY' && NAILS[U.skinMaps.meta?.sex] ? nailsAt(U.skinMaps.meta.sex, U.melanin, pig, pmm, fw) : null;
+    if (nail) pig = nail.pig;
 
     const dry = surf.a.oneMinus();
-    let lMel = float(0.0), lBlood = float(0.0), moleH = null, lMole = null;
+    let lMel = float(0.0), lBlood = float(0.0), moleH = null, lMole = null, lSpot = null, moleMore = null;
     let zUn = null, stubble = null, film569 = null;
     if (K.VARIATION !== false) {
         const SO = U.seedOffset;
@@ -2785,7 +2811,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
             fw, edge, F.EDGE_MM);
         spot = spot.add(SL_.mask.mul(SL_.s.mul(0.7).add(0.5)));
         spot = spot.clamp(0.0, 1.6).mul(nf.y.mul(0.18).add(n0.w.mul(0.16)).add(1.0));
-        lMel = lMel.add(spot.mul(F.MEL));
+        lSpot = spot.mul(F.MEL);
         lBlood = lBlood.add(spot.mul(F.BLOOD));
 
         const Mo = K.MOLE;
@@ -2808,7 +2834,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
             const gS = SP.D_CM2 * 0.01 * SP.CELL ** 3 / (2.0 * ballS);
             const Sp = spotLayer(pmm.add(n0.xyz.mul(SP.WARP_MM)), SO.add(vec3(57.0, 211.0, 89.0)), 1, SP.CELL, SP.R,
                 U.skinAgeA.y.mul(zone).mul(gS).mul(dry), fw, edge, SP.EDGE_MM);
-            lMel = lMel.add(Sp.mask.mul(Sp.s.mul(0.6).add(0.45)).mul(nf.y.mul(0.22).add(1.0)).mul(SP.MEL));
+            lSpot = lSpot.add(Sp.mask.mul(Sp.s.mul(0.6).add(0.45)).mul(nf.y.mul(0.22).add(1.0)).mul(SP.MEL));
         }
 
         if (S1 && S1.VESSEL && maskB && U.skinAgeA) {
@@ -2849,7 +2875,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
                 const gK = MK.D_CM2 * 0.01 * MK.CELL ** 3 / (2.0 * rB) / 15.0;
                 const Mk = spotLayer(pmm.add(n0.xyz.mul(0.06)), SO.add(vec3(19.0, 83.0, 147.0)), 2, MK.CELL, MK.R,
                     U.moles.mul(gK).mul(pig.b.mul(1.5).add(0.5)).mul(dry), fw, edge.mul(0.5), MK.EDGE_MM);
-                lMel = lMel.add(Mk.mask.mul(mix(float(MK.MEL[0]), float(MK.MEL[1]), Mk.s)));
+                lSpot = lSpot.add(Mk.mask.mul(mix(float(MK.MEL[0]), float(MK.MEL[1]), Mk.s)));
             }
             if (S2.BEARD && S2.BEARD.DOT && U.skinBeard && Z2.beard) {
 
@@ -2926,7 +2952,11 @@ export function skinMaterial(src, U, lut, opts = {}) {
         fMel = fMel.mul(mix(float(1.0), texture(opts.browUnderlay.map, zq).g, zin));
     }
 
-    if (lMole) fMel = fMel.mul(exp2(lMole)).min(fMel.max(K.MOLE.MEL_CAP ?? 1.0));
+    if (lMole) {
+        const own = fMel;
+        fMel = own.mul(exp2(lMole)).min(own.max(K.MOLE.MEL_CAP ?? 1.0));
+        if (K.SPOT_LAW) moleMore = lMole.mul(1.0 / 2.4).pow2().mul(K.SPOT_LAW.MOLE).sub(fMel.sub(own)).max(0.0);
+    }
 
     let mouthMask = float(0.0), lipNear = float(0.0), mucosaMask = float(0.0);
     let mucosaPig = mucosaMask;
@@ -3032,8 +3062,6 @@ export function skinMaterial(src, U, lut, opts = {}) {
     let fBlood = U.blood.mul(dec(pig.g)).mul(U.flush.add(1.0)).mul(exp2(lBlood))
         .mul(mix(float(1.0), float(K.MOUTH ? K.MOUTH.MUCOSA_BLOOD : 1.0), mucosaPig));
     if (lipCorner) fBlood = fBlood.mul(mix(float(1.0), float(K.MOUTH.CORNER.blood), lipCorner));
-    const nail = PK && src?.userData?.set === 'BODY' && NAILS[U.skinMaps.meta?.sex] ? nailsAt(pig.g, pmm, U.skinMaps.meta.sex) : null;
-    if (nail) fBlood = fBlood.mul(mix(float(1.0), float(NAILS.BLOOD), nail.on));
 
     const LL = K.LOOK && K.LOOK.LIP && lut.lip && src?.userData?.set !== 'BODY' ? K.LOOK.LIP : null;
     let lipCover = null, lipT = null;
@@ -3083,9 +3111,13 @@ export function skinMaterial(src, U, lut, opts = {}) {
         const SF = flushY ? S2.ZONE.FLUSH.SOFT : null;
         alb = alb.mul(THREE.exp(vec3(...DY.K).mul(SF ? yl.add(flushY.mul(fBlood).mul(SF.YELLOW).min(SF.MOST)) : yl).negate()));
     }
-    if (nail) alb = mix(mix(alb, vec3(...NAILS.MOON), nail.moon), vec3(...NAILS.EDGE), nail.edge);
+    if (nail) alb = alb.mul(mix(vec3(1.0), vec3(...NAILS.MOON), nail.moon)).mul(mix(vec3(1.0), vec3(...NAILS.EDGE), nail.edge.mul(nail.on)));
 
     if (lipT && lut.lip) alb = mix(alb, texture(lut.lip, vec2(uMel, vBlood)).rgb, lipT);
+    if (lSpot) {
+        const SL = K.SPOT_LAW, more = fMel.min(SL.CAP).mul(exp2(lSpot).sub(1.0));
+        alb = alb.mul(THREE.exp(vec3(...SL.K).mul(moleMore ? more.add(moleMore) : more).negate()));
+    }
 
     {
         const recLip = src?.userData?.identity?.lip;
@@ -3383,7 +3415,7 @@ export function skinMaterial(src, U, lut, opts = {}) {
     if (lipCorner) rz = mix(rz, float(K.MOUTH.CORNER.rough), lipCorner);
     if (lipWet) rz=mix(rz,rz.min(.32),lipWet);
     if (lipFilm) rz=mix(rz,rz.min(.198),lipFilm);
-    if (nail) rz = mix(rz, float(NAILS.ROUGH), nail.on.mul(0.9));
+    if (nail) rz = mix(rz.max(nail.fold.mul(U.wet.oneMinus()).mul(NAILS.ROUGH[1])), float(NAILS.ROUGH[0]), nail.on);
     if (lipCover && U.lipGloss) rz = mix(rz, float(LL.GLOSS_ROUGH), lipCover.mul(U.lipGloss));
     if (made) {
         const skinR = rz;
@@ -3485,6 +3517,8 @@ export function skinMaterial(src, U, lut, opts = {}) {
         thickM: thickMM.mul(1e-3),
         ao: rim549 ? aux.r.max(rim549.mul(.91)) : aux.r,
         cornerSky,
+
+        aoShadow: aoMS ? rim549 ? aoMS.max(rim549.mul(.91)) : aoMS : null,
         echo: echoAt ? echoAt.mul(smoothstep(K.RIM.ECHO.FACE[0], K.RIM.ECHO.FACE[1], THREE.normalWorldGeometry.y.negate())) : null,
         aoDirect: aoD || m.aoNode,
         msFloor: K.MICRO_SHADOW_FLOOR ? dry.mul(K.MICRO_SHADOW_FLOOR) : null,
@@ -3664,6 +3698,7 @@ export function eyeMaterial(src, U, side, eyeK) {
         const light=mix(vec3(1.),U.shellTint||vec3(...K.SHELL_TINT),occ);
         m.outputNode=vec4(output.rgb.mul(light),output.a);
     }
+    if (K.RIM && U.mouthN) m.behind = (L) => smoothstep(K.RIM.BEHIND[0], K.RIM.BEHIND[1], L.dot(THREE.cameraViewMatrix.mul(vec4(U.mouthN, 0.0)).xyz.normalize()));
     m.name = 'human_eye_' + side;
     return m;
 }
@@ -3798,7 +3833,22 @@ class EyeLightingModel extends HumanLightingModel {
             .mul(eyeLight.gain));
     }
 }
-class EyeNodeMaterial extends HumanPhysicalNodeMaterial {
+
+class AfterJointsNode extends THREE.Node {
+    static get type() { return 'HumanAfterJointsNode'; }
+    constructor(place) { super('void'); this.place = place; }
+    setup(builder) {
+        const p = this.place.toVar(); if (builder.needsPreviousData?.()) THREE.positionPrevious.assign(THREE.positionPrevious.add(p.sub(THREE.positionLocal))); THREE.positionLocal.assign(p);
+    }
+    generate() { }
+}
+const placedAfter = (Base, type) => class extends Base {
+    static get type() { return type; }
+    constructor(params) { super(params); this.afterJoints = null; }
+    setupPosition(builder) { const out = super.setupPosition(builder); if (this.afterJoints) new AfterJointsNode(this.afterJoints).toStack(); return out; }
+};
+class EyeShellNodeMaterial extends placedAfter(THREE.MeshBasicNodeMaterial, 'HumanEyeShellPlacedNodeMaterial') { static get type() { return 'HumanEyeShellNodeMaterial'; } }
+class EyeNodeMaterial extends placedAfter(HumanPhysicalNodeMaterial, 'HumanEyePlacedNodeMaterial') {
     static get type() { return 'HumanEyeNodeMaterial'; }
     setupLightingModel() {
         return new EyeLightingModel(false, false, false, false, false, false);
@@ -3815,7 +3865,7 @@ export function eyeShellMaterial(U = null,globe = null) {
         .add(a.z.oneMinus().mul(a.y.div(eyeLight.reach.mul(K.SHELL_LID.LOW[1])).pow2().negate().exp()).mul(K.SHELL_LID.LOW[0]))
         .mul(eyeLight.lid) : float(0.0);
     const occ = a.x.clamp(0.0, 1.0).pow(K.SHELL_POW ?? 1.0).mul(K.SHELL_GAIN).add(lash).max(lid).clamp(0.0, 0.97);
-    const m = new MeshBasicNodeMaterial();
+    const m = new EyeShellNodeMaterial();
 
     m.colorNode = mix(vec3(1.0), U?.shellTint ? U.shellTint : vec3(...K.SHELL_TINT), occ);
     m.transparent = true;
@@ -3844,13 +3894,13 @@ export function eyeShellMaterial(U = null,globe = null) {
 
         const d=cap.add(smoothstep(r-.20,r+.29,cap).mul(.27));
         const lift=d.mul(unit).sub(p.length()).max(0.);
-        m.positionNode=positionLocal.add(dir.mul(lift));
+        m.afterJoints=positionLocal.add(dir.mul(lift));
     }
     m.name = 'human_eye_shell';
     return m;
 }
 
-export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
+export function eyeRingMaterial(U, lut, kind = 'ring', part = null, globe = null) {
     const { attribute, texture, vec2, float, mix, sqrt, positionGeometry, positionWorld, normalWorld, normalView,
         mx_noise_float } = THREE;
     const a = attribute('_ring', 'vec4');
@@ -3965,7 +4015,23 @@ export function eyeRingMaterial(U, lut, kind = 'ring', part = null) {
         const film=attribute('_filmSection','vec3');
         if (U.mouthU) { const n = THREE.normalViewGeometry, A = THREE.cameraViewMatrix.mul(THREE.vec4(U.mouthU, 0.0)).xyz, a1 = A.sub(n.mul(A.dot(n))).normalize(); m.wetAlong = a1.mul(film.z.cos()).add(n.cross(a1).mul(film.z.sin())).normalize(); }
         const opened=THREE.smoothstep(.45,.93,blink).oneMinus();
-        if(K.EYE_LIGHT)m.wetStrip=vec2(film.x,film.y.max(0).mul(opened).mul(a.y.clamp(0,1)).mul(RM ? RM.LINE : 1));
+        const run=positionGeometry.x.mul(1000), patchy=RM&&RM.PATCHY ? THREE.smoothstep(-.45,.35,run.mul(1.7).add(run.mul(.61).sin().mul(2.3)).sin().mul(.62)).oneMinus().mul(RM.PATCHY).oneMinus() : float(1);
+        if(K.EYE_LIGHT)m.wetStrip=vec2(film.x,film.y.max(0).mul(opened).mul(a.y.clamp(0,1)).mul(RM ? RM.LINE : 1).mul(patchy));
+        if(RM&&globe?.userData?.cornea_r_mm){
+            const {modelWorldMatrixInverse,positionLocal,uniform,vec4}=THREE,{globe_mm,cornea_r_mm,limbus_d_mm}=globe.userData,R=globe_mm*.5,rc=cornea_r_mm,rl=limbus_d_mm*.5,zc=Math.sqrt(R*R-rl*rl)-Math.sqrt(rc*rc-rl*rl);
+            const climb=new Float32Array(band.count); for(let i=0;i<band.count;i++){ const col=Math.floor(i/5),u=left?col:(40-col)%40; climb[i]=(RM.RISE[u-3]||0)*RM.WITH[i%5]; }
+            part.geometry.setAttribute('_lidclimb',new THREE.BufferAttribute(climb,1));
+            const ballSize=uniform(0),headX=uniform(new THREE.Vector3(1,0,0)); let turn=null;
+            const rise=uniform(0).onObjectUpdate(()=>{
+                if(!turn){ let o=part; while(o&&!o.userData.liningTurn)o=o.parent; turn=o?.userData.liningTurn; }
+                if(part.userData.ball)ballSize.value=part.userData.ball.size; const h=globe.parent?.parent?.matrixWorld?.elements; if(h)headX.value.set(h[0],h[1],h[2]).normalize();
+                return turn ? Math.max(0,-turn[left?'L':'R'][1]) : 0;
+            });
+            const to=modelWorldMatrixInverse.mul(uniform(globe.matrixWorld)),axis=to.mul(vec4(0,0,1,0)).xyz,p0=positionLocal.sub(to.mul(vec4(0,0,0,1)).xyz),side=modelWorldMatrixInverse.mul(vec4(headX,0)).xyz.normalize();
+            const p=p0.add(p0.cross(side).mul(attribute('_lidclimb','float').mul(rise).mul(opened))),dir=p.normalize(),t=dir.dot(axis.normalize()).mul(zc);
+            const cap=t.add(t.mul(t).add(rc*rc-zc*zc).max(0).sqrt()).max(R),high=cap.add(RM.OVER[0]).add(THREE.smoothstep(R-.05,R+.30,cap).mul(RM.OVER[1])).mul(ballSize).mul(axis.length()).mul(.001);
+            m.afterJoints=positionLocal.add(p.sub(p0).add(dir.mul(high.sub(p.length()).max(0)).mul(film.y.max(0).mul(3).min(1))).mul(THREE.step(.5,ballSize)));
+        }
         const closing = THREE.smoothstep(.06,.30,blink);
         const opaque = THREE.smoothstep(.998,1.,alpha);
         const weight = attribute('_rimReceiver','float').mul(closing).mul(opaque);
@@ -4019,7 +4085,7 @@ export function pupilAt(asked, age) { if (asked != null) return Math.min(8, Math
 export function setPupil(U, asked, age) { if (!U.pupilAsked) return; U.pupilAsked.mm = asked ?? null; U.pupil.value = pupilAt(asked, age ?? U.skinWrA?.age ?? null); }
 function pupilUnrest(U) { const s = (w, p) => U.t.mul(w).add(p).sin(); return s(0.7, 0.3).mul(0.5).add(s(1.45, 1.9).mul(0.35)).add(s(2.6, 4.1).mul(0.15)).mul(PUPIL_LIFE).add(1.0); }
 
-export function setTeeth(U, asked, age) { if (!U.teethTint) return; U.teeth.asked = asked ?? null; U.teethTint.value.setRGB(...teethTint(U.teeth.asked, age ?? U.skinWrA?.age ?? U.teeth.age)); }
+export function setTeeth(U, asked, age) { if (!U.teethTint) return; const tint = teethTint(asked ?? null, age ?? U.skinWrA?.age ?? U.teeth.age); U.teeth.asked = asked ?? null; U.teethTint.value.setRGB(...tint); }
 export function mouthMaterial(src, U, lut, kind, geom = null, jaw = -1) {
     const { vec2, float, texture, sqrt } = THREE;
     const m = new HumanPhysicalNodeMaterial();
@@ -4228,7 +4294,7 @@ export function humanMaterial(obj, U, lut, opts = {}) {
             iris_z_mm: 10.2 });
     }
     if (key === 'human_eye_shell') return eyeShellMaterial(U,U.globeNodes?.[obj.name.slice(-1)]);
-    if (key === 'human_eye_ring') return eyeRingMaterial(U, lut, obj.name.startsWith('caruncle') ? 'caruncle' : 'ring', obj);
+    if (key === 'human_eye_ring') return eyeRingMaterial(U, lut, obj.name.startsWith('caruncle') ? 'caruncle' : 'ring', obj, U.globeNodes?.[obj.name.slice(-1)]);
     if (key === 'human_teeth') return mouthMaterial(obj.material, U, lut, 'teeth', obj.geometry, obj.skeleton?.bones.findIndex(o=>o.name==='jaw') ?? -1);
     if (key === 'human_gums') return mouthMaterial(obj.material, U, lut, 'gums', obj.geometry);
     if (key === 'human_tongue') return mouthMaterial(obj.material, U, lut, 'tongue', obj.geometry);

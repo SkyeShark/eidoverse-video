@@ -60,12 +60,20 @@ const h = await createHumanCandidate({ sex: 'M', age: 50, slices: { ms: 6, breat
 
 `breathe` is any function that gives a promise of the next free moment; `slices: true` takes the platform's own. The person is the
 same to the last digit. `stop.abort()` ends the making and leaves nothing behind. `h.setIdentity(id, { slices })` does the same
-for a change.
+for a change; a signal gives a change up only as long as nothing of it can be seen, after that it is carried to its end.
 
 `h.dispose()` sends them away again and frees everything that was theirs alone; skin maps and hair pages stay for
 the next person.
 
-The creator makes adults. An age under 18 is refused with an error.
+Each person picks their level of detail in `scene.onBeforeRender`. If your scene uses it as well, set yours after they have come
+in and call the one you find there:
+
+```js
+const was = scene.onBeforeRender;
+scene.onBeforeRender = function (...a) { was.apply(this, a); mine(...a); };
+```
+
+The creator makes adults. An age under 18 is refused with an error, in whatever part of a call it stands, and nothing has changed.
 
 ## Bodies
 
@@ -106,7 +114,8 @@ About one in twelve of `randomPerson`'s strangers has features of both; `randomP
   `intercanthal`, `canthal_tilt`, `eye_opening`, `fissure_length`, `orbital_rim`), nose (`nose_breadth`, `nose_length`,
   `nose_protrusion`, `bridge_height`), mouth (`mouth_width`, `upper_vermilion`, `lower_vermilion`, `lip_projection`,
   `corner_drop`, `philtrum`) and ears (`ear_length`, `ear_breadth`, `ear_protrusion`, `lobe_length`, `ear_height`,
-  `ear_tilt`).
+  `ear_tilt`). From 8 to 12.5 mm `eye_opening` is met within a quarter of a
+  millimetre, beyond that the lids' own limits hold; the default woman's own is 9.5 mm, the default man's 9.6.
 - `blend: { with: [{ seed: 12 }], nose: 1, eyes: 0.5 }` gives them somebody else's features, each by a share from 0 to 1:
   `forehead`, `brows`, `eyes`, `nose`, `cheeks`, `mouth`, `jaw`, `ears`, `skull`, or `all`. A donor is a face like any
   other (`seed`, `ancestry`, `sliders`); with several, `nose: [0, 1]` takes the second one's. The result is one whole face:
@@ -134,7 +143,8 @@ h.express(null);                                 // back to rest
 ```
 
 By name: `smile`, `grin`, `laugh`, `angry`, `sad`, `surprised`, `afraid`, `disgust`, `doubt`, `wink`, `kiss`. `in` and `out` are the
-seconds to come and go; every face does it a little unevenly, in its own way.
+seconds to come and go; every face does it a little unevenly, in its own way. Ask for it (and for `h.say`) once `h.update(t)` has run,
+or give the second it begins at: `{ t0: t }`.
 
 At full strength a face moves about as far as people's do: a smile takes the corners of the mouth some 10 mm out, up and back
 (measured mean: 9), raised brows go up 6 mm, a frown brings them down by 5, each as a soft field over that person's own face,
@@ -167,18 +177,19 @@ h.say(null);                                                   // stop
 ```
 
 Lips shut for M, B and P, the lower lip meets the teeth for F and V, W and "oo" are round. With it come small nods, brows, blinks
-and breath (`{ life: 0 }` without them), and an expression stays: `h.express('smile', { for: 6 }); h.say('Welcome!')`. English for
-now; it makes no sound itself. The cheeks follow the jaw; how far is judged by eye. Known limit: on some mouths the tongue of a TH is only a thin line.
+and breath (`{ life: 0 }` without them), and an expression stays: `h.express('smile', { for: 6 }); h.say('Welcome!')`. A word in
+capitals is said, an abbreviation spelled: "I am NOT going", "the FBI", "8 AM". English for now; it makes no sound itself. The cheeks follow the jaw; how far is judged by eye. Known limit: on some mouths the tongue of a TH is only a thin line.
 
 ## Hair
 
-Every style is a painted scalp, a low textured form and a few hundred alpha cards in one draw call.
+Every style is a painted scalp, a low textured form and a few hundred alpha cards in one draw call. Waves are some thirty locks
+of their own that lie over each other.
 Hanging hair rides a small spring cage that keeps off the head, neck and shoulders.
 
 | Style | Triangles near | at 40 m | Moves |
 |---|---:|---:|---|
 | `long`, `shoulder`, `bob` | 7,460 | 1,080 or less | springs |
-| `wavy`, `wavy_shoulder`, `wavy_bob` | 7,460 | 1,080 or less | springs |
+| `wavy`, `wavy_shoulder`, `wavy_bob` | 7,941 or less | 764 or less | springs |
 | `ringlets` | 5,846 | 706 | springs |
 | `ponytail`, `braid` | 5,298, 5,126 | 312 or less | springs |
 | `box_braids`, `locs` | 5,387, 4,284 | 1,098 or less | springs |
@@ -210,11 +221,14 @@ for single strands. On the living person: `h.palette({ hair: { colour: 'red', ti
   tendons and veins rise on the backs of the hands. The neck is one picture read by the head's and the body's
   skin alike, so it has no seam. From the fifties on the back rounds and the head comes forward
   (`stance: 0 .. 1` sets it by hand), and they walk at their age's pace with shorter steps. Asked to walk
-  slower, `walkTo(x, z, { speed: 0.8 })`, anybody shortens the step; `gait: false` keeps the plain clip.
+  slower, `walkTo(x, z, { speed: 0.8 })`, anybody shortens the step; `{ run: true, speed: 2.6 }` sets the run's own pace, and each
+  stays until another is asked for. `gait: false` keeps the plain clip.
 - `lips`: `natural` or a lipstick (`nude`, `rose`, `coral`, `red`, `berry`, `plum`, `balm`).
 - `makeup`: `natural`, `everyday`, `evening`, `gold`, or `{ shadow, liner, blush }`, each by name, by colour or as
   `{ colour, amount }`; the shadow with `shimmer`, the line with `wing` and `lower`. Mascara is
   `lashes: { colour: 'mascara' }`. Nobody wears any by default.
+- `lashes: { length, density, curl }` goes on top of a person's own: 1, 1 and 0 leave them as they are, `length: 1.2` is a fifth
+  longer, `curl: 12` twelve degrees more.
 
 ## Clothes
 
@@ -230,10 +244,13 @@ h.wears();                                                             // { wear
 
 | Garment | Triangles near, further, far (her) | (him) | Fabric, drawn thread by thread |
 |---|---|---|---|
-| `tee` | 7,488, 3,138, 1,386 | 8,640, 3,102, 1,380 | jersey, 84 wales in 60 mm |
-| `jeans` | 10,452, 3,682, 1,416 | 10,644, 3,656, 1,424 | denim, a 3/1 twill, 25 warp yarns a centimetre |
-| `sneakers` | 8,444, 2,200, 888 | the same | cotton canvas, with laces, eyelets and rubber |
-| `socks` | 1,536, 448, 164 | the same | ribbed jersey |
+| `tee` | 8,198, 3,671, 2,364 | 8,932, 3,154, 1,913 | jersey, 84 wales in 60 mm |
+| `longsleeve` | 11,572, 3,395, 2,383 | 11,020, 3,631, 1,976 | the same jersey |
+| `hoodie` | 11,596, 4,873, 2,605 | 11,584, 4,760, 2,884 | sweatshirt cloth, brushed inside, with ribs and a plaited cord |
+| `jeans` | 10,452, 3,828, 1,610 | 10,644, 4,000, 1,939 | denim, a 3/1 twill, 25 warp yarns a centimetre |
+| `sneakers` | 8,444, 2,124, 804 | the same | cotton canvas, with laces, eyelets and rubber |
+| `socks` | 1,536, 448, 188 | the same | ribbed jersey |
+| `strapboots` | 8,738, 3,666, 1,360 | 8,750, 3,720, 1,348 | oiled leather, with webbing straps, buckles and a rubber sole |
 
 [clothes.json](clothes.json) shows two people from head to foot; the render below is this scene from this folder:
 
@@ -241,17 +258,19 @@ h.wears();                                                             // { wear
 python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
 ```
 
-![A woman and a man in T-shirt, jeans and sneakers](clothes.png)
+![A woman with long waves in long sleeves, jeans and sneakers, a man in a hoodie, jeans and strap boots](clothes.png)
 
 - A garment follows the body: another height, weight or build takes it along, and it moves with every pose. Skin that lies under
   it in every pose is not drawn. Known limit: beside the outline of a wide sleeve a strip of skin a few millimetres wide can still
   show.
+- An arm hangs on its sleeve: in a hoodie some four degrees farther out than without one. A cuff goes along with the hand that bends in it.
 - Things worn together lie in layers and give way to one another. In a scene that is running, `h.dress(outfit, { slices: true })`
   does its work between two pictures. Known limit: standing and walking a shirt covers the waistband; with the legs far apart or
   deep in a squat parts of the jeans can still show through its hem.
-- Hanging hair lies on the cloth, over the shoulder or down the back, and springs on it. Known limit: with both arms high up, thick braids and locs still
-  touch the sleeve.
-- More garments are in the making: a hoodie, long sleeves, boots, and an outfit of their own.
+- Hanging hair lies on the cloth, over the shoulder or down the back, holds still when the person does, and springs on it. Known limits: with both
+  arms high up long hair, thick braids and locs still go into the sleeve; over a hood hair is right from the front, from behind the hood still
+  comes through long hair in places.
+- More garments are in the making: a jumper, a dress, a ribbed top, and an outfit of their own.
 
 ## Contents and limits
 

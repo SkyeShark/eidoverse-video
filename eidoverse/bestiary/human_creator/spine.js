@@ -365,7 +365,8 @@ export function attachSpine(api, ctx) {
 
 export function vrmSpine(vrm, ctrl, loco, opts = {}) {
     const seed = opts.seed ?? 1;
-    let talk = null, now = 0, blink = false;
+    let talk = null, now = 0, blink = false, mine = 0, theirs = 0;
+    const lids = (em, w) => { const v = em.getValue?.('blink') ?? 0; if (v !== mine) theirs = v; mine = Math.max(theirs, w); if (mine !== v) em.setValue('blink', mine); };
     const sylPhase = 6.2832 * hash01(911, seed);
     const envAt = (t) => {
         if (!talk) return 0;
@@ -391,7 +392,8 @@ export function vrmSpine(vrm, ctrl, loco, opts = {}) {
         set talking(v) { talk = v ? { t0: now, until: Infinity, energy: 0.85, env: null } : null; },
         setTalkEnvelope(fn) { talk = fn ? { t0: -Infinity, until: Infinity, env: fn } : null; return api; },
         get hasJaw() { return true; },
-        idles(o) { if (o == null) return { blink: true, flick: false, tailWhip: false }; blink = !!(o === true || o.blink); return api; },
+
+        idles(o) { if (o == null) return { blink, flick: false, tailWhip: false }; const was = blink; blink = !!(typeof o === 'object' ? o.blink ?? blink : o); if (was && !blink && vrm.expressionManager) lids(vrm.expressionManager, 0); return api; },
         fly() { console.warn('[Bestiary] fly: the human walks (the controller has no flight)'); },
         land() {},
         update(t) {
@@ -401,12 +403,13 @@ export function vrmSpine(vrm, ctrl, loco, opts = {}) {
             if (!em) return;
             if (talk) { const e = envAt(t); em.setValue('aa', e); em.setValue('oh', e / 3); }
             if (blink) {
+                if (t > 14400) t %= 14400;
                 let te = 0.5 + 4 * hash01(1, seed), w = 0;
                 for (let k = 0; k < 4096 && te <= t + 0.13; k++) {
                     if (t >= te && t <= te + 0.2) { const u = t - te; w = u < 0.07 ? smooth(u / 0.07) : 1 - smooth((u - 0.07) / 0.13); break; }
                     te += 2 + 4 * hash01(7919 + k, seed);
                 }
-                em.setValue('blink', w);
+                lids(em, w);
             }
         },
     };

@@ -1,5 +1,5 @@
 // Two people from head to foot, dressed from the wardrobe. After three seconds they change:
-// another dye at once, another garment while the scene goes on.
+// another dye at once, and one garment less while the scene goes on.
 const people = [];
 
 // a studio's soft grey sky: skin, eyes and hair all live from it
@@ -63,13 +63,13 @@ globalThis.setup = async function () {
     // a list is worn from the skin outwards; `dye` gives any of it another colour
     const her = await createHumanCandidate({
         sex: 'F', age: 31, face: { seed: 611 }, body: { height_cm: 169, bmi: 22.5 }, skin: { tone: 'tan' }, eyes: 'hazel',
-        hair: { style: 'ponytail', colour: 'darkbrown' }, position: [-0.42, 0, 0], heading: 0.25,
-        outfit: { wear: ['socks', 'sneakers', 'jeans', 'tee'], dye: { tee: 0xc9c2b4 } }
+        hair: { style: 'wavy', colour: 'brown' }, position: [-0.42, 0, 0], heading: 0.25,
+        outfit: { wear: ['socks', 'sneakers', 'jeans', 'longsleeve'], dye: { longsleeve: 0x8a4a34 } }
     });
     const him = await createHumanCandidate({
         sex: 'M', age: 38, face: { seed: 21 }, body: { height_cm: 182, bmi: 25 }, skin: { tone: 'brown' }, eyes: 'dark_brown',
         hair: { style: 'fade', colour: 'black' }, beard: 'short', position: [0.42, 0, 0.05], heading: -0.2,
-        outfit: { wear: ['socks', 'sneakers', 'jeans', 'tee'], dye: { tee: 0x2f4a5e, jeans: 0x22242a } }
+        outfit: { wear: ['socks', 'strapboots', 'jeans', 'tee', 'hoodie'], dye: { hoodie: 0x3d5145, tee: 0xc9c2b4 } }
     });
     for (const h of [her, him]) { scene.add(h.group); people.push(h); }
     Object.assign(globalThis, { _r: renderer, _s: scene, _c: camera });
@@ -78,8 +78,8 @@ globalThis.setup = async function () {
 globalThis.renderFrame = async function (t) {
     if (t >= 3 && !globalThis._changed) {
         globalThis._changed = true;
-        people[0].dye({ tee: 0x7c2f3a });
-        people[1].dye({ sneakers: 0x9c2f33 });
+        people[0].dye({ longsleeve: 0x2b3a55 });
+        people[1].dress({ wear: ['socks', 'strapboots', 'jeans', 'tee'], dye: { tee: 0xc9c2b4 } }, { slices: true });
     }
     for (const h of people) h.update(t);
     await globalThis._r.renderAsync(globalThis._s, globalThis._c);

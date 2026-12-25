@@ -100,7 +100,8 @@ export function randomPerson(seed = 1, given = {}) {
         const [a, b] = AGES[Number(draw(r, Object.fromEntries(AGES.map((x, i) => [i, x[2]]))))];
         age = Math.round(a + (b - a) * r());
     }
-    const tone = given.tone || draw(r, TONE_SHARE), t = TONES.indexOf(tone);
+
+    const skin = String((given.skin && typeof given.skin === 'object' ? given.skin.tone : given.skin) ?? '').trim().split(/\s+/)[0], tone = given.tone || (TONES.includes(skin) ? skin : draw(r, TONE_SHARE)), t = TONES.indexOf(tone);
     if (t < 0) throw new Error(`[Bestiary] randomPerson: tone '${tone}' (have: ${TONES.join(', ')})`);
     const kind = draw(r, KIND(t));
     const style = draw(r, STYLES[sex][kind](age), have) || 'none';
@@ -154,7 +155,9 @@ export function randomPerson(seed = 1, given = {}) {
             styleOf(person, m, x, { tone, kind, age, have });
         }
     }
-    for (const k of ['face', 'skin', 'eyes', 'hair', 'beard', 'body', 'brows', 'lips', 'makeup', 'lashes']) {
+    if (given.body?.weight_kg != null && given.body.bmi == null) delete person.body.bmi;
+    for (const k of Object.keys(given)) {
+        if (['sex', 'age', 'tone', 'have', 'mixed', 'build', 'mix'].includes(k)) continue;
         if (given[k] !== undefined) person[k] = given[k] && typeof given[k] === 'object' && typeof person[k] === 'object' ? { ...person[k], ...given[k] } : given[k];
     }
     return person;

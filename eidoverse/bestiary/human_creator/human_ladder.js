@@ -82,7 +82,8 @@ function lipsMeter(mesh, rows, U) {
 }
 
 const halls = new WeakMap();
-function enter(scene, look) {
+
+export function hallOf(scene) {
     let all = halls.get(scene);
     if (!all) {
         halls.set(scene, (all = new Set()));
@@ -92,9 +93,19 @@ function enter(scene, look) {
             for (const f of all) if (!f(renderer, s, camera)) all.delete(f);
         };
     }
-    all.add(look);
+    return all;
+}
+const enter = (scene, look) => { hallOf(scene).add(look); };
+
+let Switched = null;
+function switched(o) {
+    const l = o.layers;
+    Switched ??= class extends l.constructor { test(layers) { return !this.off && super.test(layers); } };
+    if (!(l instanceof Switched)) { Object.setPrototypeOf(l, Switched.prototype); l.off = false; }
+    return l;
 }
 
+const butOneFace = (list, face, print) => !!face && [face[1], face[2]].some((v) => { const a = list.slice(); a[face[0]] = v; return printOf(a) === print; });
 export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
     if (opts.detail === false) return null;
     let B;
@@ -105,15 +116,15 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
     vscene.traverse((o) => {
         if (!o.isMesh || !o.geometry?.index || o.userData?.bestiaryCoat) return;
         const name = o.name.replace(/_(ao_share|mesh)$/, '');
-        if (name === 'teeth' || name === 'tongue') teeth.push([o, o.layers.mask]);
-        if (name === 'gums') gums.push([o, o.layers.mask]);
-        if (name === 'mouth_lining') lining.push([o, o.layers.mask]);
-        if (WET.test(name)) wet.push([o, o.layers.mask]);
+        if (name === 'teeth' || name === 'tongue') teeth.push(switched(o));
+        if (name === 'gums') gums.push(switched(o));
+        if (name === 'mouth_lining') lining.push(switched(o));
+        if (WET.test(name)) wet.push(switched(o));
         const own = o.geometry.index, m = B.man.base[name];
         if (o.userData.levels) return;
         if (!m) return;
 
-        if (o.geometry.attributes.position.count !== m[0] || own.count !== m[1] || printOf(own.array) !== m[2]) {
+        if (o.geometry.attributes.position.count !== m[0] || own.count !== m[1] || (printOf(own.array) !== m[2] && !butOneFace(own.array, o.geometry.userData.nasalFace, m[2]))) {
             if (!o.name.endsWith('_ao_share')) report.push(`levels: ${name} is not the mesh the lists were made from: it keeps its own triangles`);
             return;
         }
@@ -131,7 +142,7 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
         if (camera.isOrthographicCamera) return T / Math.max(1e-6, (camera.top - camera.bottom) / (camera.zoom || 1));
         let d = Infinity;
         for (const j of joints) d = Math.min(d, at.setFromMatrixPosition(j.matrixWorld).distanceTo(cam));
-        return 0.5 * T / (Math.max(0.05, d) * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) / (camera.zoom || 1));
+        return 0.5 * T / (Math.max(0.05, d) * Math.abs(Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / (camera.zoom || 1));
     }
     function levelAt(size, was) {
         const A = LADDER.at;
@@ -170,7 +181,7 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
 
     const wear = (o) => { const L = o.userData.levels, lists = [null, ...L.slice(1), L.at(-1)], w = worn.find((q) => q[0] === o); if (w) { w[1] = L[0]; w[2] = lists; } else { const n = [o, L[0], lists]; worn.push(n); hook(n); } };
     const leave = (o) => { const i = worn.findIndex((q) => q[0] === o); if (i >= 0) worn.splice(i, 1); };
-    const on = (list, yes) => { for (const [o, mask] of list) o.layers.mask = yes ? mask : 0; };
+    const on = (list, yes) => { for (const l of list) l.off = !yes; };
 
     function open() {
         if (!st.known) {
@@ -193,16 +204,13 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
         on(wet, early || k <= LADDER.eyesTo);
     }
 
-    const masks = new WeakMap();
     function coats(renderer, scene, camera) {
         if (scene.overrideMaterial?.isShadowPassMaterial) return;
         for (const c of [h.coatCtl, ...Object.values(h.faceHair || {})]) {
             if (!c?.lodUpdate || !c.meshes?.length) continue;
             c.lodUpdate(renderer, camera, c.meshes[0]);
             for (const m of c.meshes) for (const o of [m, m.userData.coatPrepass]) {
-                if (!o) continue;
-                if (!masks.has(o)) masks.set(o, o.layers.mask);
-                o.layers.mask = m.geometry.drawRange.count > 0 ? masks.get(o) : 0;
+                if (o) switched(o).off = !(m.geometry.drawRange.count > 0);
             }
         }
     }
@@ -229,7 +237,7 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
         let n = 0;
         vscene.traverse((o) => {
 
-            if (!o.isMesh || !o.geometry?.index || o.geometry.attributes._rootdata || o.name.endsWith('_ao_share') || !o.layers.mask || !o.visible) return;
+            if (!o.isMesh || !o.geometry?.index || o.geometry.attributes._rootdata || o.name.endsWith('_ao_share') || !o.layers.mask || o.layers.off || !o.visible) return;
             const w = worn.find((q) => q[0] === o);
             n += ((w && w[2][st.level]) || o.geometry.index).count / 3;
         });

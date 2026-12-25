@@ -312,25 +312,35 @@ export function speechOf(api, { vrm, face, joints, seed = 1, now = () => 0 }) {
         out.fill(0); out[G.jaw] = 6.6 * x * (1 - 0.45 * rd); out[G.open] = 8.2 * x * (1 - 0.45 * rd); out[G.round] = 0.85 * rd * x; out[G.wide] = 0.6 * (1 - rd) * w(1.13, 3) * x; out[G.low] = 0.5 * w(1.9, 4); const shut = top > 0.12 ? 1 - ease(0.10, 0.30, a / top) : 0; out[G.shut] = shut; out[G.press] = 0.8 * shut; return out;
     }
 
+    const fade = () => (act || forever ? 1 : state.talk === mouth ? mouth.amount : 0);
+
     function body() {
         const hum = vrm.humanoid, at = (n) => vrm.scene.getObjectByName(n), T = globalThis.THREE; if (!hum || turnHead) return; turnHead = true; const q = new T.Quaternion(), e = new T.Euler(), orig = hum.update.bind(hum), kept = (n) => { const o = at(n); return o ? { o, was: o.quaternion.clone(), mine: null } : null; };
         const neck = ['neck_01', 'neck_02'].map(kept).filter(Boolean), head = kept('head'), chest = kept('spine_05') || kept('spine_04'), clav = [['L', 1], ['R', -1]].map(([s, x]) => [kept(`clavicle_${s}`), x]).filter(([k]) => k), all = [...neck, head, chest, ...clav.map(([k]) => k)].filter(Boolean); if (!head) return;
         const back = (k) => { if (k.mine && k.o.quaternion.equals(k.mine)) k.o.quaternion.copy(k.was); k.mine = null; }, turn = (k, x, y, z) => { k.was.copy(k.o.quaternion); k.o.quaternion.premultiply(q.setFromEuler(e.set(x, y, z))); (k.mine ||= new T.Quaternion()).copy(k.o.quaternion); };
         hum.update = (...a) => {
-            for (const k of all) back(k); orig(...a); if (!act && !forever) return; const rad = Math.PI / 180, n = v[G.nod] * rad, y = v[G.turn] * rad, z = v[G.tilt] * rad, b = v[G.breath]; if (!(Math.abs(n) + Math.abs(y) + Math.abs(z) + b > 1e-5)) return;
+
+            for (const k of all) back(k); orig(...a); const w = fade(); if (!(w > 0)) return; const rad = Math.PI / 180, n = w * v[G.nod] * rad, y = w * v[G.turn] * rad, z = w * v[G.tilt] * rad, b = w * v[G.breath]; if (!(Math.abs(n) + Math.abs(y) + Math.abs(z) + b > 1e-5)) return;
             const s = neck.length ? 0.55 / neck.length : 0, h = neck.length ? 0.45 : 1; for (const k of neck) turn(k, s * n, s * y, s * z); turn(head, h * n + 0.4 * b * rad, h * y, h * z);
             if (b > 1e-4) { if (chest) turn(chest, -1.0 * b * rad, 0, 0); for (const [k, x] of clav) turn(k, 0, 0, x * 1.5 * b * rad); }
         };
     }
+
+    const OVER = 0.18; let over = null; const cut = () => { if (state.talk === mouth && mouth.amount > 0.01) over = { t0: clock, a: mouth.amount, v: Float32Array.from(v) }; };
     const stop = () => { act = null; forever = false; }, off = () => { if (state.talk === mouth) state.talk = null; mouth.rest(); v.fill(0); };
     api.rereadMouth = () => mouth.reread();
     api.say = (o, more) => {
-        if (o == null || o === false) { stop(); return api; } if (typeof o === 'string') o = { text: o, ...more }; held = null; forever = false; body();
-        if (o.visemes) old(o.visemes, o); else if (o.phones || o.text != null) start(o); else if (o.envelope) { const t0 = o.t0 ?? now(), f = typeof o.envelope === 'function' ? o.envelope : null; act = { t0, until: o.duration ? t0 + o.duration : Infinity, live: f || ((t) => o.envelope(t)), abs: true }; } else babble(o.t0 ?? now(), o.duration ?? 3, o); return api;
+        if (o == null || o === false) { stop(); return api; } if (typeof o === 'string') o = { text: o, ...more }; const was = act; cut(); held = null; forever = false; body();
+        if (o.visemes) old(o.visemes, o); else if (o.phones || o.text != null) start(o); else if (o.envelope) {
+
+            const t0 = o.t0 ?? now(), f = typeof o.envelope === 'function' ? o.envelope : null, long = f ? 0 : o.duration ?? o.seconds ?? (o.envelope.values?.length || 0) / (o.envelope.fps || 30), E = f ? null : sampled(o.envelope, long);
+            const me = act = { t0, until: f ? (o.duration ? t0 + o.duration : Infinity) : t0 + long, live: f || ((t) => E[Math.floor((t - me.t0) * HZ)] ?? 0), abs: true };
+        } else babble(o.t0 ?? now(), o.duration ?? 3, o);
+        if (act === was) over = null; else if (act) act.asked = o.t0 == null; return api;
     };
     const babble = (t0, seconds, o = {}) => { const W = [], n = Math.max(1, Math.round(seconds * 2.7)); let i = Math.floor(hash(k, seed) * BABBLE.length); for (let j = 0; j < n; j++) W.push(BABBLE[(i + j) % BABBLE.length] + (j % 9 === 8 && j < n - 1 ? ',' : '')); start({ ...o, text: W.join(' '), seconds, t0 }); };
     api.setTalkEnvelope = (fn) => { held = null; forever = false; act = fn ? { t0: 0, until: Infinity, live: fn } : null; return api; };
-    Object.defineProperty(api, 'talking', { configurable: true, enumerable: true, get: () => forever || (!!act && (act.live ? true : now() <= act.until)), set: (x) => { if (x) { body(); forever = true; babble(now(), 7 + 4 * hash(k, seed)); } else stop(); } });
+    Object.defineProperty(api, 'talking', { configurable: true, enumerable: true, get: () => forever || (!!act && (act.live ? true : now() <= act.until)), set: (x) => { if (x) { if (forever && act) return; cut(); body(); forever = true; babble(now(), 7 + 4 * hash(k, seed)); } else stop(); } });
 
     Object.defineProperty(api, 'speech', { configurable: true, get: () => act });
     api.holdSound = (name, { part = 0, amount = 1 } = {}) => {
@@ -348,8 +358,11 @@ export function speechOf(api, { vrm, face, joints, seed = 1, now = () => 0 }) {
         },
     };
     let gone = 0;
-    return {
-        mouth,
+    const blend = (t) => {
+        if (!over) return; const w = 1 - ease(over.t0, over.t0 + OVER, t); if (!(w > 0) || t < over.t0 || held) { over = null; return; }
+        for (let i = 0; i < N; i++) v[i] += w * (over.v[i] - v[i]); mouth.amount = state.talk === mouth ? mouth.amount + w * (over.a - mouth.amount) : w * over.a; gone = mouth.amount; state.talk = mouth;
+    };
+    const speak = {
         step(t) {
             mouth.clock = clock = t; if (held) return; if (!act) { if (state.talk === mouth) { gone = Math.max(0, gone - 0.12); if (gone > 0) mouth.amount = gone; else off(); } return; }
             let u = t - act.t0; if (act.live) { follow(act.live, t, v); const a = act.t0 ? ease(0, 0.12, u) : 1; mouth.amount = a; gone = a; state.talk = mouth; if (t > act.until) act = null; return; }
@@ -357,7 +370,18 @@ export function speechOf(api, { vrm, face, joints, seed = 1, now = () => 0 }) {
             if (u < -PRE) { off(); return; } act.plan.at(u, v); const a = ease(-PRE, -PRE + 0.12, u) * (1 - ease(act.plan.seconds + POST - 0.2, act.plan.seconds + POST, u)); mouth.amount = a; gone = a; state.talk = mouth;
             if (v[G.open] * a > 2) vrm.__mouthMoved = true;
 
-            const g = state.glance; if (g && !(state.focusPoint?.weight > 0)) { g[0] += v[G.lookX]; g[1] += v[G.lookY]; }
+            const g = state.glance; if (g && !(state.focusPoint?.weight > 0) && !(vrm.lookAt?.autoUpdate && vrm.lookAt.target)) { g[0] += v[G.lookX]; g[1] += v[G.lookY]; }
+        },
+    };
+    return {
+        mouth,
+
+        late(by) { if (act?.asked) { act.t0 += by; act.until += by; } },
+        step(t) {
+            if (act) act.asked = false;
+            speak.step(t); blend(t);
+
+            const f = turnHead === true ? fade() : 0, D = Math.PI / 180; if (f > 0) state.headTurn = [f * D * (v[G.nod] - 0.6 * v[G.breath]), f * D * v[G.turn], f * D * v[G.tilt]]; else if (state.headTurn) state.headTurn = null;
         },
     };
 }

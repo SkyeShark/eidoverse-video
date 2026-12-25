@@ -346,9 +346,10 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
       return clamp((hang-30)/30,0,1);
     return (softOpening(hang-30)-softOpening(hang-60))/30;
   }
-  let openRad = armOpenDeg * DEG;
 
-  vrm.scene.userData.armDrivers = { setOpenDeg(deg) { openRad = (+deg || 0) * DEG; lim?.refit(); }, get openDeg() { return openRad / DEG; }, limits: lim };
+  let ownDeg = armOpenDeg, clothDeg = +vrm.scene.userData.armCloth || 0, openRad = (ownDeg + clothDeg) * DEG;
+
+  vrm.scene.userData.armDrivers = { setOpenDeg(deg) { ownDeg = +deg || 0; openRad = (ownDeg + clothDeg) * DEG; lim?.refit(); }, setClothDeg(deg) { deg = +deg || 0; if (deg === clothDeg) return; clothDeg = deg; openRad = (ownDeg + clothDeg) * DEG; }, get openDeg() { return ownDeg; }, get clothDeg() { return clothDeg; }, limits: lim };
 
   const sexOf = sex || spec.sex || null;
   if (due(2)) yield;
@@ -1745,6 +1746,7 @@ function shoulderWeights(skin,sex,ease) {
     [5690,367,2,0.1238,-0.0981,.018,0],
     [5691,368,2,0.1238,-0.0981,.018,0]
   ];
+  let mine=w.version;
   const sides={};
   for (const sd of ['L','R']) {
     const list=[];
@@ -1769,13 +1771,15 @@ function shoulderWeights(skin,sex,ease) {
     const h=g*ease(elev,112,147)*(1-ease(Math.abs(plane),7,47))*(1-ease(elev,156,174));
     if (side.g===g && side.h===h) return;
     side.g=g;side.h=h;
+
+    if(w.version!==mine && !w.updateRanges.length) w.addUpdateRange(0,w.array.length);
     const pending=w.updateRanges.some(r=>r.start===4*side.list[0].i && r.count===4);
     for(const {i,a,row} of side.list) {
       const y=g*row[3]+h*row[5], z=g*row[4]+h*row[6], d=g*(row[7]||0);
       w.setXYZW(i,a[0]-y-z-d,a[1]+y,a[2]+z,a[3]+d);
       if(!pending) w.addUpdateRange(4*i,4);
     }
-    w.needsUpdate=true;
+    w.needsUpdate=true; mine=w.version;
   };
 }
 

@@ -385,6 +385,12 @@ export class FaceSolver {
         const preset = this.presets[idn.preset || this.defaultPreset];
         if (!preset) throw new Error(`[face solver] no preset '${idn.preset}' (have: ${Object.keys(this.presets).join(', ')})`);
 
+        if (idn.lay) {
+            const { lay, pulls, sliders, ...own } = idn, { corner_drop, ...asked } = sliders, r = this.solve({ ...own, sliders: { corner_drop } });
+            for (let k = 0; k < K; k++) r.c[k] = r.c[k] + lay[k];
+            return this.solve({ coeffs: r.c, ancestry0: r.weights, ancestry: r.weights, sliders: asked, pulls, creature, ranges: idn.mix });
+        }
+
         let c, w, w0;
         if (idn.coeffs != null) {
             if (idn.coeffs.length !== K) throw new Error(`[face solver] coeffs: ${idn.coeffs.length} numbers for ${K}`);
@@ -419,7 +425,8 @@ export class FaceSolver {
 
         const parts = idn.blend ? sharesOf(idn.blend) : null;
         if (parts) {
-            const D = idn.blend.with.map((d) => ({ c: this.solve({ preset: d.preset, seed: d.seed, ancestry: d.ancestry, sliders: d.sliders, mix: d.mix ?? idn.mix, creature }).c, w: this.weights(d.ancestry, preset.w0), s: 0 }));
+
+            const D = idn.blend.with.map((d) => ({ c: this.solve({ preset: d.preset, seed: d.seed, ancestry: d.ancestry, sliders: d.sliders, mix: d.mix ?? (mix ? { face: mix.face, own: mix.own } : null), creature }).c, w: this.weights(d.ancestry, preset.w0), s: 0 }));
             D.forEach((d, i) => { for (const l of parts) d.s += l[i] / parts.length; });
             c = blendFaces(this.sex, c, D.map((d) => d.c), parts); w = w.map((x, a) => D.reduce((q, d) => q + d.s * (d.w[a] - x), x));
         }
@@ -431,13 +438,13 @@ export class FaceSolver {
 
         { const b = this.bodyMove(body); for (let k = 0; k < K; k++) c[k] = c[k] + b[k]; }
 
-        const sl = idn.sliders || {}, clamped = [];
+        const sl = idn.sliders || {}, clamped = [], wide = idn.ranges ? mixOf(idn.ranges) : mix;
         if (sl.vertex_to_menton != null) {
             const L = this.lin.vertex_to_menton;
             let s = 0.0;
             for (let i = 0; i < K; i++) s += (c[i] - this.c0[i]) * L.row[i];
             const now = L.v0 + s;
-            const [v, cl] = this.clamp('vertex_to_menton', sl.vertex_to_menton, w, creature, now, mix);
+            const [v, cl] = this.clamp('vertex_to_menton', sl.vertex_to_menton, w, creature, now, wide);
             if (cl) clamped.push('vertex_to_menton');
             const f = v - now;
             for (let k = 0; k < K; k++) c[k] = c[k] + this.S[k] * f;
@@ -463,7 +470,7 @@ export class FaceSolver {
         for (let j = 0; j < this.snames.length; j++) {
             const name = this.snames[j];
             if (sl[name] == null) continue;
-            const [v, cl] = this.clamp(name, sl[name], w, creature, t[j], mix);
+            const [v, cl] = this.clamp(name, sl[name], w, creature, t[j], wide);
             if (cl) clamped.push(name);
             t[j] = v;
             anySet = true;
@@ -538,9 +545,11 @@ const MINE = ['sliders', 'ancestry', 'age', 'preset', 'seed', 'body', 'creature'
 
 export function coeffs(face, ctx) {
     if (!face || !MINE.some((k) => face[k] != null)) return null;
-    const r = solver(ctx.sex).solve(face);
     if (ctx) { ctx.faceCarriesBody = face.body != null; ctx.faceAge = face.age ?? null; }
-    return r.c;
+
+    const lay = ctx?.body && Object.entries(face.sliders || {}).some(([k, v]) => v != null && k !== 'corner_drop') ? coupling(ctx.body, ctx) : null;
+    if (lay) ctx.faceCarriesBody = true;
+    return solver(ctx.sex).solve(lay ? { ...face, lay } : face).c;
 }
 
 const ONCE = [40.0, 55.0];

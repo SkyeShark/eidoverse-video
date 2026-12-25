@@ -87,12 +87,12 @@ export function bindHumanPreview({ createHuman, HUMAN_SLOTS, IDENTITY_SLOTS, eye
             throw new Error('Candidate asset slots were replaced');
         }
 
-        const {
-            hair = sex === 'F' ? { style: 'longGuard', arc: true } :
-                (steadyCrop ? { style: 'crop', look: { ditherWalk: 0 } } : { style: 'crop' }),
-            skinMaps = skinSource(sex),
-            browMotion = true,
-        } = opts;
+        const cut = sex === 'F' ? { style: 'longGuard', arc: true } :
+            (steadyCrop ? { style: 'crop', look: { ditherWalk: 0 } } : { style: 'crop' });
+        const { skinMaps = skinSource(sex), browMotion = true } = opts;
+
+        const said = opts.hair, bare = said && typeof said === 'object' && said.style == null && said.bytes == null;
+        const hair = said === undefined ? cut : bare ? { ...cut, ...said, style: cut.style, ...(cut.look || said.look ? { look: { ...cut.look, ...said.look } } : {}) } : said;
         const h = await createHuman({ ...opts, sex, auto, hair, skinMaps, browMotion });
 
         const fallback = h.report.find(line => /^(identity: .*left out|skin maps: none)/.test(line));

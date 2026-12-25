@@ -76,11 +76,12 @@ export function sayNumber(n) {
 }
 const year = (n) => { const a = Math.floor(n / 100), b = n % 100; return a % 10 === 0 && b < 10 ? sayNumber(n) : `${sayNumber(a)} ${b === 0 ? 'hundred' : b < 10 ? `oh ${ONES[b]}` : sayNumber(b)}`; };
 const NTH = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth' }, nth = (n) => sayNumber(n).replace(/([a-z]+)$/, (w) => NTH[w] || (w.endsWith('y') ? `${w.slice(0, -1)}ieth` : `${w}th`));
-const SHORT = { 'mr.': 'mister', 'mrs.': 'missis', 'ms.': 'miz', 'dr.': 'doctor', 'st.': 'saint', 'vs.': 'versus', 'etc.': 'etcetera', 'e.g.': 'for example', 'i.e.': 'that is', '&': 'and', '+': 'plus', '=': 'equals', '@': 'at', '%': 'percent' };
+
+const SHORT = { __proto__: null, 'mr.': 'mister', 'mrs.': 'missis', 'ms.': 'miz', 'dr.': 'doctor', 'st.': 'saint', 'vs.': 'versus', 'etc.': 'etcetera', 'e.g.': 'for example', 'i.e.': 'that is', '&': 'and', '+': 'plus', '=': 'equals', '@': 'at', '%': 'percent' };
 const NAMES = { A: 'EY1', B: 'B IY1', C: 'S IY1', D: 'D IY1', E: 'IY1', F: 'EH1 F', G: 'JH IY1', H: 'EY1 CH', I: 'AY1', J: 'JH EY1', K: 'K EY1', L: 'EH1 L', M: 'EH1 M', N: 'EH1 N', O: 'OW1', P: 'P IY1', Q: 'K Y UW1', R: 'AA1 R', S: 'EH1 S', T: 'T IY1', U: 'Y UW1', V: 'V IY1', W: 'D AH1 B AX L Y UW', X: 'EH1 K S', Y: 'W AY1', Z: 'Z IY1' };
 function plain(text) {
 
-    text = ` ${text} `.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').replace(/\u00e6/gi, 'ae').replace(/\u00f8/gi, 'o').replace(/\bwww\./gi, 'WWW dot ').replace(/\.(com|org|net|io|ai|dev|gov|edu)\b/gi, ' dot $1').replace(/\b(?:[A-Za-z]\.){2,}/g, (m) => (SHORT[m.toLowerCase()] ? m : `${m.replace(/\./g, '').toUpperCase()} `));
+    text = ` ${text} `.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').replace(/\u00e6/gi, 'ae').replace(/\u00f8/gi, 'o').replace(/\bwww\./gi, 'WWW dot ').replace(/\.(com|org|net|io|ai|dev|gov|edu)\b/gi, ' dot $1').replace(/\b(?:[A-Za-z]\.){2,}/g, (m) => (SHORT[m.toLowerCase()] ? m : `\u0002${m.replace(/\./g, '').toUpperCase()} `));
     return text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d"()[\]{}*_~#]/g, ' ').replace(/[\u2014\u2013]| - |--+/g, ' , ').replace(/\u2026|\.\.\.+/g, ' . ')
         .replace(/\$\s?([\d,]+)(?:\.(\d\d))?/g, (_, a, c) => `${a} dollars${c ? ` and ${+c} cents` : ''}`).replace(/\b(\d{1,3}(?:,\d{3})+)(\.\d+)?/g, (_, a, b) => (b ? a.replace(/,/g, '') + b : sayNumber(+a.replace(/,/g, '')))).replace(/(\d+)%/g, '$1 percent').replace(/\b(\d{1,2}):(\d\d)\b/g, (_, h, m) => `${h} ${m === '00' ? "o'clock" : +m < 10 ? `oh ${+m}` : +m}`)
         .replace(/\b(\d+)(?:st|nd|rd|th)\b/gi, (_, n) => nth(+n)).replace(/(\d+)\.(\d+)/g, (_, a, b) => `${sayNumber(+a)} point ${[...b].map((c) => ONES[+c]).join(' ')}`).replace(/\b(1[1-9]\d\d|20[1-9]\d)\b/g, (n) => year(+n)).replace(/\d+/g, (n) => ` ${sayNumber(+n)} `);
@@ -94,12 +95,13 @@ function stressed(word, s) {
     return s.map((x, i) => (i === v[k] ? `${x}1` : v.length > 1 && /^(AE|AA|AH|EH)$/.test(x) && s[i + 1] !== 'R' ? 'AX' : x));
 }
 const cache = new Map();
+const hiss = /^(S|Z|SH|ZH|CH|JH)$/, dull = /^(P|T|K|F|TH)$/, plural = (a) => { const z = a.at(-1); return [...a, ...(hiss.test(z) ? ['IH', 'Z'] : dull.test(z) ? ['S'] : ['Z'])]; };
 
 export function wordSounds(w) {
     const W = w.toUpperCase(); if (cache.has(W)) return cache.get(W); let s = WORDS[W];
     if (!s) {
 
-        const hiss = /^(S|Z|SH|ZH|CH|JH)$/, dull = /^(P|T|K|F|TH)$/, plural = (a) => { const z = a.at(-1); return [...a, ...(hiss.test(z) ? ['IH', 'Z'] : dull.test(z) ? ['S'] : ['Z'])]; }, past = (a) => { const z = a.at(-1); return [...a, ...(/^[TD]$/.test(z) ? ['IH', 'D'] : dull.test(z) || hiss.test(z) && /^(S|SH|CH)$/.test(z) ? ['T'] : ['D'])]; };
+        const past = (a) => { const z = a.at(-1); return [...a, ...(/^[TD]$/.test(z) ? ['IH', 'D'] : dull.test(z) || hiss.test(z) && /^(S|SH|CH)$/.test(z) ? ['T'] : ['D'])]; };
         const of = (x) => (x.length > 2 && x !== 'THE' ? WORDS[x] : null), m = (re) => re.exec(W)?.[1]; let b;
         if ((b = m(/^(.+)'S$/))) s = plural(wordSounds(b)); else if ((b = m(/^(.+)S'$/))) s = plural(wordSounds(b)); else if ((b = m(/^(.+)'LL$/))) s = [...wordSounds(b), 'L']; else if ((b = m(/^(.+)'VE$/))) s = [...wordSounds(b), 'V']; else if ((b = m(/^(.+)'RE$/))) s = [...wordSounds(b), 'R']; else if ((b = m(/^(.+)'D$/))) s = [...wordSounds(b), 'D']; else if ((b = m(/^(.+)N'T$/))) s = [...wordSounds(b), 'AX', 'N', 'T'];
         else if ((b = m(/^(.+)S$/)) && of(b)) s = plural(of(b)); else if ((b = m(/^(.+)ES$/)) && of(b)) s = plural(of(b)); else if ((b = m(/^(.+)D$/)) && /E$/.test(b) && of(b)) s = past(of(b)); else if ((b = m(/^(.+)ED$/)) && of(b)) s = past(of(b)); else if ((b = m(/^(.+)ING$/)) && (of(b) || of(`${b}E`))) s = [...(of(`${b}E`) || of(b)), 'IH', 'NG']; else if ((b = m(/^(.+)LY$/)) && of(b)) s = [...of(b), 'L', 'IY'];
@@ -108,11 +110,30 @@ export function wordSounds(w) {
     s = stressed(W, s); if (cache.size > 4000) cache.clear(); cache.set(W, s); return s;
 }
 
+const SMALL = new Set(('am an as at be by do go he hi if in is it me my no of oh on or so to up us we ha ho ya yo ye ace act add age ago aid aim air all and ant any ape arc are ark arm art ash ask ate awe axe bad bag ban bar bat bay bed bee beg bet bid big bin bit bow box boy bud bug bun bus but buy bye '
+    + 'cab can cap car cat cop cot cow cry cub cue cup cut dad dam day den did die dig dim din dip dog dot dry due dug dye ear eat egg ego elf end era eve eye fan far fat fed fee few fig fin fit fix flu fly foe fog for fox fry fun fur gap gas gay gel gem get gif god got gum gun gut guy gym had ham has hat hay hen her hey hid him hip his hit '
+    + 'hop hot how hug hum hut ice icy ill ink inn ion its ivy jam jar jaw jet job jog joy jug key kid kin kit lab lad lap law lay led leg let lid lie lip lit log lot low mad man map mat may men met mix mob mom mud mug mum nap net new nod nor not now nun nut oak odd off oil old one opt orb ore our out owe owl own pad pal pan par pat paw pay '
+    + 'pea peg pen pet pie pig pin pit pod pop pot pro pub pug put ram ran rat raw ray red rib rid rim rob rod rom rot row rub rug rum run rye sad sag sat saw say sea see set sew sex she shy sim sin sip sir sit six ski sky sly sob son sow soy spa spy sue sum sun tag tan tap tar tax tea ten the thy tie tin tip toe ton too top toy try tub tug two '
+    + 'use van vet via vow wag war was wax way web wed wet who why wig win wit woe wok won yam yes yet you zip zoo aww boo duh eww gee hah nah oof pew tsk yay yup yum max min mid sub ups ads tab zap nip hog lag nag rag wry con cod dub fad gag hub jab mop nil rig sap sis tot tux vat vex zen hex fir').toUpperCase().split(' '));
+const SPELLED = /^(AI|API|ID|IP|IQ|UI|UK|UN|EU|EV|UV|AC|CIA|CEO|CFO|COO|CTO|CIO|DIY|ICU|IOU|IPO|UFO|ETA|USA|UAE|AKA|FAQ|ISO|GPA|MBA|NBA|RIP|VIP|SUV|UCLA|ACLU|AARP|ASAP|YMCA|YWCA)$/, BESIDE = /^(US|IT|OR|WHO|ER|AM)$/;
+const SAYABLE = (() => { const on = '(?:B[LR]?|C(?:HR?|L|R)?|D[RW]?|F[LR]?|G[HLNR]?|H|J|K[LNR]?|L|M|N|P[HLRS]?|QU|RH?|S(?:C[HR]?|HR?|K|L|M|N|P[LR]?|QU|TR?|W)?|T(?:HR?|R|W)?|V|W[HR]?|X|Y|Z)';
+    const off = '(?:BB?|CK?|CT|DD?|FF?|FT|FTH|GG?|GH|GHT|GN|H|K|L[BDFKLMPT]?|LTH|LCH|M[BNP]?|MPH|N[DGKNTX]?|NTH|NCH|PP?|PT|R[BCDFGKLMNPRT]?|RCH|RLD|RSH|RST|RTH|S[HKMPST]?|TT?|TCH|TH|TZ|V|W[DKLN]?|X|XT|XTH|ZZ?)'; return new RegExp(`^${on}?[AEIOUY]{1,4}(?:${off}?${on}?[AEIOUY]{1,4})*${off}?S?$`); })();
+const COUNTED = new Set([...ONES, ...TENS, 'hundred', 'thousand', 'million', 'billion']);
+
+function letterByLetter(w, was, shout) {
+    if (SPELLED.test(w) || (BESIDE.test(w) && was && (/^(the|a|an)$/.test(was) || (/^(US|IT)$/.test(w) && /^(my|your|our|their)$/.test(was)) || (/^(US|AM)$/.test(w) && COUNTED.has(was))))) return true;
+    return !(WORDS[w] || SMALL.has(w)) && ((w.length < 4 && !shout) || !SAYABLE.test(w));
+}
+
 export function soundsOf(text) {
     const out = [], shout = !/[a-z]/.test(text); for (const raw of plain(String(text)).split(/\s+/)) {
         if (!raw) continue; const low = raw.toLowerCase(); let list = SHORT[low] ? SHORT[low].split(' ').map((w) => [w, null]) : null, sign = '';
         if (!list) { const m = /^([,.;:!?/'-]*)(.*?)([,.;:!?/'-]*)$/.exec(raw), tail = m[3].replace(/^'/, ''); sign = /[.!?]/.exec(tail)?.[0] || (/[,;:]/.test(tail) ? ',' : ''); if (!m[2]) { if (out.length && (sign || /[,.;:!?]/.test(raw))) out.at(-1).after = out.at(-1).after || (/[.!?]/.exec(raw)?.[0] ?? ','); continue; }
-            list = m[2].split(/[-/]/).filter(Boolean).flatMap((w) => (SHORT[w.toLowerCase()] ? SHORT[w.toLowerCase()].split(' ').map((q) => [q, null]) : !shout && /^[A-Z]{2,5}$/.test(w) && w !== 'OK' && !/^[^AEIOU]?[AEIOU][^AEIOU][AEIOU]+$/.test(w) ? [...w].map((c) => [c, NAMES[c].split(' ')]) : [[w.replace(/[^A-Za-z']/g, ''), null]])); }
+            let was = out.at(-1)?.after ? '' : out.at(-1)?.word;
+            list = m[2].split(/[-/]/).filter(Boolean).flatMap((w) => {
+                const dots = w[0] === '\u0002', [, big, s] = /^\u0002?([A-Z]{1,5})('?s)?$/.exec(w) || [], one = SHORT[w.toLowerCase()] ? SHORT[w.toLowerCase()].split(' ').map((q) => [q, null]) : big && (dots || letterByLetter(big, was, shout)) ? [...big].map((c, i) => [c, i === big.length - 1 && s ? plural(NAMES[c].split(' ')) : NAMES[c].split(' ')]) : [[w.replace(/[^A-Za-z']/g, ''), null]];
+                was = one.at(-1)?.[0].toLowerCase(); return one;
+            }); }
         list = list.filter(([w]) => w); list.forEach(([w, s], i) => out.push({ word: w.toLowerCase(), sounds: s || wordSounds(w), weak: !s && WEAK.has(w.toLowerCase().replace(/'.*$/, '')) && !/n't$/i.test(w), after: i === list.length - 1 ? sign : '' }));
     }
 

@@ -370,7 +370,7 @@ export function* kneePadSteps(vrm, opts = {}) {
       out.push({ side: g.sd, written: nw, no_room: room, rback_mm: +(1000 * rback).toFixed(1),
         rim_mm: rim > 0 ? +(1000 * rim).toFixed(1) : null, rim_lift_mm: +rimLift.toFixed(2), rim_w: +rimW.toFixed(3) });
     }
-    if (wrote) { si.needsUpdate = true; sw.needsUpdate = true; }
+    if (wrote) { sw.clearUpdateRanges?.(); si.needsUpdate = true; sw.needsUpdate = true; }
     return out;
   }
 

@@ -4,6 +4,7 @@ import { hairTypeLook, hairColourLook, HAIR_COLOURS, HAIR_PIGMENTS, COAT_LOOK, l
 import { fileBytes } from './gltf_cache.js';
 import { hairOnSkin } from './human_look.js';
 import { due, through, whole, Tables, fixed } from './human_slices.js';
+import { tooLate } from './human_slices.js';
 
 const W = 'work/bestiary';
 export const BROW_SLOTS = {
@@ -1619,18 +1620,21 @@ export function* faceHairSteps(ctx) {
         reseat, reseatSteps,
 
         setBrows: (o) => whole(ctl.setBrowsSteps(o)),
+        get still() { return still; },
         * setBrowsSteps(o) {
             const q = browOptions(o);
             if (q === false) return null;
-            firstWear=false;
+            while (still) yield still;
             const api = ctx.api?.(), t0 = performance.now();
             let swapped = null;
 
-            if(q.shape)natural=!!o.own;
-            plainPrint=natural;
-            if (q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape)) swapped = yield swapBrows(q.shape, api);
-            for (const k of Object.keys(BROW_RANGE)) if (q[k] != null) st.brows[k] = q[k];
-            if (q.colour !== undefined) st.brows.colour = q.colour;
+            const late = tooLate(), on = () => { if (!late()) return false; firstWear=false; if(q.shape)natural=!!o.own; plainPrint=natural; return true; };
+
+            const no = ++words, other = q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape);
+            if (other) swapped = yield swapBrows(q.shape, api, on);
+            else { on(); if (q.shape) swaps++; }
+            if (swapped === null && other && Object.keys(q).length === 1 && !o.underlay) return null;
+            for (const k of [...Object.keys(BROW_RANGE), 'colour']) if ((k === 'colour' ? q[k] !== undefined : q[k] != null) && !(said[k] > no)) { st.brows[k] = q[k]; said[k] = no; }
             if (o && typeof o === 'object' && o.underlay) {
 
                 const ul = ctx.browUl?.();
@@ -1649,7 +1653,9 @@ export function* faceHairSteps(ctx) {
         * setLashesSteps(o) {
             const q = lashOptions(o);
             if (q === false) return null;
+            while (still) yield still;
             const t0 = performance.now();
+            tooLate()();
             for (const k of Object.keys(LASH_RANGE)) if (q[k] != null) st.lashes[k] = q[k];
             for (const lid of ['upper', 'lower']) if (q[lid]) st.lashes[lid] = { ...st.lashes[lid], ...q[lid] };
             if (q.colour !== undefined) st.lashes.colour = q.colour;
@@ -1660,24 +1666,30 @@ export function* faceHairSteps(ctx) {
         },
     };
 
-    async function swapBrows(shape, api) {
-        const idst = api?._identity || null;
-        const cur = idst ? { body: { ...(idst.cur?.body || {}) }, face: idst.cur?.face || null } : null;
-        const had = cur && (Object.keys(cur.body).length || cur.face);
-        if (had) await api.setIdentity({ body: null, face: null });
+    let still = null, swaps = 0, words = 0; const said = {};
+    async function swapBrows(shape, api, on) {
+        const mine = ++swaps;
         const cg = await loadCoat(fileBytes(coatPath('brows', ctx.sex, shape)));
-        const old = ctx.faceCoats.brows, oldCg = ctx.faceHair.brows?.cg || null;
+        if (mine !== swaps) return null;
         const man = cg.userData?.bestiary?.coat || cg.parser?.json?.extras?.bestiary?.coat || {};
-        ctx.faceHair.brows = { cg, man };
-        const nw = await ctx.attach('brows', cg);
+        const nw = await ctx.attach('brows', cg, man);
+        if (mine !== swaps || !on()) { nw?.dispose?.(); return null; }
+        let free; still = new Promise((r) => { free = r; }); try {
+        const oldCg = ctx.faceHair.brows?.cg || null; ctx.faceHair.brows = { cg, man };
+        const idst = api?._identity || null, old = ctx.faceCoats.brows, mix = idst?.cur?.mix ?? null;
+        const cur = idst ? { body: { ...(idst.cur?.body || {}) }, face: idst.cur?.face || null, ...(mix != null ? { mix } : {}) } : null;
+        const had = cur && (Object.keys(cur.body).length || cur.face || mix != null);
+        const put = ctx.asSheIs || ((id) => api.setIdentity(id, { same: true }));
+        if (had) await put({ body: null, face: null, ...(mix != null ? { mix: null } : {}) });
         if (old?.lodForce != null) nw.force(old.lodForce);
         old?.dispose?.();
         dropCoat(old, oldCg);
-        ctx.faceCoats.brows = nw;
+        ctx.faceCoats.brows = nw; st.brows.shape = shape;
         if (idst) idst.coats = null;
         await whole(tables('brows'));
-        if (had) await api.setIdentity(cur);
+        if (had) await put(cur);
         return shape;
+        } finally { still = null; free(); }
     }
     return ctl;
 }

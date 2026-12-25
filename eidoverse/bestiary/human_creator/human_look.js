@@ -158,7 +158,10 @@ export const MAKEUPS = {
     evening: { shadow: 'smoky', liner: { colour: 'black', wing: 1, lower: 0.65 }, blush: { colour: 'rose', amount: 0.17 } },
     gold: { shadow: 'gold', liner: { colour: 'black', wing: 0.8, lower: 0.25 }, blush: { colour: 'terracotta', amount: 0.18 } },
 };
+
+const numbered = (v) => (typeof v === 'string' && /^\s*#[0-9a-f]{6}\s*$/i.test(v) ? parseInt(v.trim().slice(1), 16) : v);
 function paintOf(what, v, table) {
+    v = numbered(v);
     if (v == null || v === 'none' || v === false) return null;
     if (typeof v === 'number') return { colour: linOfHex(v), amount: 0.6 };
     if (typeof v === 'string') {
@@ -181,6 +184,7 @@ export function makeupOf(m) {
     return out.shadow || out.liner || out.blush ? out : null;
 }
 function lipsOf(l) {
+    l = numbered(l);
     if (l == null) return {};
     if (typeof l === 'number') return { lipstick: linOfHex(l), lipstickAmount: 0.95, lipGloss: 0.3 };
     if (typeof l === 'string') {
@@ -197,9 +201,11 @@ function lipsOf(l) {
     if (l.melanin != null) out.lipMel = l.melanin;
     return out;
 }
+const RING = [0.80, 0.45];
 function eyesOf(e) {
+    e = numbered(e);
     if (e == null) return {};
-    if (typeof e === 'number') return { iris: e, irisInner: [1.0, 1.0, 1.0] };
+    if (typeof e === 'number') return { iris: e, irisInner: [1.0, 1.0, 1.0], irisLimbal: RING };
     if (typeof e === 'string') {
         const p = EYE_COLOURS[slug(e)];
         if (!p) throw new Error(`[Bestiary] human eyes '${e}' (have: ${Object.keys(EYE_COLOURS).join(', ')}; or a colour)`);
@@ -208,7 +214,7 @@ function eyesOf(e) {
 
     if (e.left != null || e.right != null) { const L = eyesOf(e.left ?? e.right), Q = eyesOf(e.right ?? e.left); return { ...L, irisR: Q.iris, irisInnerR: Q.irisInner }; }
     const base = e.colour != null || e.color != null ? eyesOf(e.colour ?? e.color)
-        : (typeof e.iris === 'string' ? eyesOf(e.iris) : (e.iris != null ? { iris: e.iris, irisInner: [1.0, 1.0, 1.0] } : {}));
+        : (typeof e.iris === 'string' ? eyesOf(e.iris) : (e.iris != null ? { iris: e.iris, irisInner: [1.0, 1.0, 1.0], irisLimbal: RING } : {}));
     const out = { ...base };
     if (e.irisInner != null) out.irisInner = e.irisInner;
     if (e.limbal != null) out.irisLimbal = e.limbal;
@@ -217,12 +223,12 @@ function eyesOf(e) {
 
 export function lookIdentity(opts, ctx) {
     const id = {};
-    const sk = opts.skin;
+    const sk = numbered(opts.skin);
     const so = typeof sk === 'number' ? (sk >= 1 && sk <= SKIN_TONES.length ? { tone: sk } : { hex: sk })
         : typeof sk === 'string' ? parseSkinString(sk) : (sk || {});
     let blood0 = null, yellow = 0.0;
     if (so.hex != null) {
-        const s = hexToSkin(so.hex, ctx.lut, ctx.K);
+        const s = hexToSkin(numbered(so.hex), ctx.lut, ctx.K);
         Object.assign(id, { melanin: s.melanin, blood: s.blood, tint: s.tint });
         blood0 = s.blood;
         ctx.report?.push(`skin 0x${so.hex.toString(16)}: the nearest living skin, melanin ${s.melanin.toFixed(4)} blood ${s.blood.toFixed(5)} yellow ${s.yellow.toFixed(2)} (dE ${s.dE.toFixed(1)}${s.beyond ? ', beyond human: + tint' : ''})`);

@@ -1,11 +1,13 @@
-let until = Infinity;
+let until = Infinity, running = null;
 
 export const due = (needs = 0) => until !== Infinity && performance.now() + needs >= until;
 
-function stretch(it, how, x, end) {
-    const was = until;
-    until = end;
-    try { return it[how](x); } finally { until = was; }
+export const tooLate = () => { const p = running?.change ? running : null; return () => { if (p?.signal?.aborted) return false; if (p) p.signal = null; return true; }; };
+
+function stretch(it, how, x, end, pace = null) {
+    const was = until, who = running;
+    until = end; running = pace;
+    try { return it[how](x); } finally { until = was; running = who; }
 }
 
 export function through(it) {
@@ -50,7 +52,7 @@ export async function sliced(it, pace) {
     try {
         for (;;) {
             await pace.rest();
-            const r = stretch(it, how, x, pace.end);
+            const r = stretch(it, how, x, pace.end, pace);
             if (r.done) { done = true; return r.value; }
             how = 'next'; x = undefined;
 

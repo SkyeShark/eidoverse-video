@@ -20,6 +20,8 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
     for (const nm of Object.keys(J)) acc[nm] = { r: new THREE.Vector3(), t: new THREE.Vector3() };
     let last = {}, jawOff = false, glanceBound = false;
 
+    const lining = vrm.scene.userData.liningTurn = { L: [0, 0, 0], R: [0, 0, 0] };
+
     const GD = face.gaze_deg || null;
     const gaze = GD ? { get out() { return GD.out || 25; }, get up() { return GD.up || 22; }, get down() { return GD.down || 25; } } : null;
     let lastGaze = null;
@@ -108,6 +110,11 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 };
                 lashes.now.value.set(close(w.eyeBlinkLeft),close(w.eyeBlinkRight),
                     level(w.eyeLookDownLeft),level(w.eyeLookDownRight));
+                if(lashes.lift){
+                    lashes.liftPrev.value.copy(lashes.lift.value);
+                    const drawn=(c,b)=>{ const t=Math.min(1,Math.max(0,b||0)/.6); return Math.min(1,Math.max(0,c||0))*(1-t*t*(3-2*t)); };
+                    lashes.lift.value.set(drawn(w.eyeLookUpLeft,w.eyeBlinkLeft),drawn(w.eyeLookUpRight,w.eyeBlinkRight),drawn(w.eyeWideLeft,w.eyeBlinkLeft),drawn(w.eyeWideRight,w.eyeBlinkRight));
+                }
             }
 
             const contactL=Math.min(1,Math.max(0,w.eyeBlinkLeft||0));
@@ -127,6 +134,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
             const asked = vrm.scene.userData.smileLift, own = 0.6 * Math.min(1, Math.max(0, Math.min(w.mouthSmileLeft || 0, w.mouthSmileRight || 0))), liftNow = asked > 0 ? asked : own;
             const held = Math.min(1, Math.max(0, liftNow)); if (held) for (const S of ['Left', 'Right']) if (w[`mouthSmile${S}`]) w[`mouthSmile${S}`] *= 1 - 0.38 * held;
             for (const a of Object.values(acc)) { a.r.set(0, 0, 0); a.t.set(0, 0, 0); }
+            for (const [q, b] of [[lining.L, contactL], [lining.R, contactR]]) { const t = Math.min(1, b / .6); q[0] = q[1] = 0; q[2] = t * t * (3 - 2 * t); }
 
             const lowerRate=(amount,turn,shut)=>{
                 const s=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
@@ -161,6 +169,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                         share*=1-(k[0].endsWith('_L')?contactL:contactR);
                     }
                     if (k[1] === 'rot') a.r.addScaledVector(tmp.fromArray(k[2]), (k[3] * share * Math.PI) / 180);
+                    if (k[1] === 'rot' && k[0].startsWith('lid_') && !c.startsWith('eyeBlink')) lining[side][top ? 0 : 1] += (k[2][0] * k[3] * share * Math.PI) / 180;
                     else a.t.addScaledVector(tmp.fromArray(k[2]), x * (down && !top ? 1-.8*close : 1) * .001);
                 }
             }
@@ -427,6 +436,9 @@ function pointOfRegard168(vrm, gaze) {
     if (!gaze || !apply?.rangeMapHorizontalInner || !nh || !head ||
         !eyes.every(([raw,n])=>raw && n && raw.parent===head && Math.abs(raw.quaternion.w)>.99999)) return ()=>null;
     const q=new Quaternion(), t=new Vector3(), ray=new Vector3(), e=new Euler(0,0,0,'YXZ');
+
+    const p=new Quaternion(), s=new Quaternion(), se=new Euler(), under=hum.getNormalizedBoneNode('upperChest')||hum.getNormalizedBoneNode('chest');
+    const spoken=()=>{ const h=state.headTurn; if(h&&under) q.premultiply(under.getWorldQuaternion(p).invert()).premultiply(s.setFromEuler(se.set(h[0],h[1],h[2]))).premultiply(p.invert()); };
     let solve=null;
     const limits = [[apply.rangeMapHorizontalInner,apply.rangeMapHorizontalOuter],
                     [apply.rangeMapHorizontalOuter,apply.rangeMapHorizontalInner],
@@ -454,7 +466,7 @@ function pointOfRegard168(vrm, gaze) {
             if (la.applier===driver) {la.applier=apply; la.yaw=yaw;}
             return null;
         }
-        nh.getWorldQuaternion(q).invert();
+        nh.getWorldQuaternion(q); spoken(); q.invert();
         t.fromArray(f.offset).applyQuaternion(q);
         if (eyes.some(([raw])=>t.z<=raw.position.z)) {
             if (la.applier===driver) {la.applier=apply; la.yaw=yaw;}

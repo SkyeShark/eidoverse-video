@@ -1,6 +1,7 @@
 const THREE = globalThis.THREE;
 
 import { sameTexts } from './human_kind.js';
+import { hallOf } from './human_ladder.js';
 export const CPU = {
     kinds: true,
     walk: true,
@@ -17,22 +18,28 @@ export const CPU = {
 export function walker(root, meet = () => {}) {
     const plain = THREE.Object3D.prototype.updateMatrixWorld, local = THREE.Object3D.prototype.updateMatrix, skinned = THREE.SkinnedMesh.prototype.updateMatrixWorld;
     let n = 0, first = 0, stale = true, node = [], up = null, kind = null, loc = [], wor = [], pos = [], rot = [], scl = [], was = null, at = null, hit = null, lead = null, touch = () => {};
-    const heard = new WeakSet(), again = () => { stale = true; };
+    const heard = new Set(), again = () => { stale = true; };
     const J = new Float64Array(12).fill(NaN);
     const st = { walks: 0, mended: 0, spared: 0, quiet: 0, idle: false, things: 0, inside: 0, asked: 0 };
     let quiet = 0;
 
+    const apart = new Set();
+
+    const deaf = (o) => { heard.delete(o); o.removeEventListener('childadded', again); o.removeEventListener('childremoved', again); };
+
     function list() {
-        node = []; const ups = [], kinds = [];
+        node = []; apart.clear(); const ups = [], kinds = [];
         const add = (o, a) => {
             if (!heard.has(o)) { heard.add(o); o.addEventListener('childadded', again); o.addEventListener('childremoved', again); meet(o); }
 
             const f = o.updateMatrixWorld, k = f === skinned ? 1 : f !== plain ? 2 : o.updateMatrix !== local ? 3 : 0, i = node.push(o) - 1;
             ups.push(a); kinds.push(k);
             if (k !== 2) for (const c of o.children) add(c, i);
+            else if (o.children.length) apart.add(o);
         };
         if (!heard.has(root)) { heard.add(root); root.addEventListener('childadded', again); root.addEventListener('childremoved', again); }
         for (const c of root.children) add(c, -1);
+        if (heard.size > node.length + 1) { const now = new Set(node); for (const o of heard) if (o !== root && !now.has(o)) deaf(o); }
         n = st.things = node.length;
 
         const at0 = new Map(node.map((o, i) => [o, i])), need = new Uint8Array(n), want = (o) => { for (let i = at0.get(o); i !== undefined && i >= 0 && !need[i]; i = ups[i]) need[i] = 1; };
@@ -147,7 +154,8 @@ export function walker(root, meet = () => {}) {
     };
     let turn = 0;
     return {
-        state: st, hush, mend,
+        state: st, hush, mend, apart,
+        gone() { for (const o of [...heard]) deaf(o); },
         hold() { quiet = 1; st.idle = false; st.inside = 0; st.asked++; },
         go() { quiet = 0; },
         settle() { quiet = 0; if (!here()) run(); st.idle = true; },
@@ -167,6 +175,7 @@ function enter(scene, guest) {
     let all = halls.get(scene);
     if (!all) {
         halls.set(scene, (all = new Set()));
+        hallOf(scene);
         const b = scene.onBeforeRender, a = scene.onAfterRender, F = new THREE.Frustum(), M = new THREE.Matrix4();
         let asked = false;
 
@@ -191,13 +200,13 @@ function gatherer(root, W, h, on, st, P, bones) {
     function make() {
         const L = W.list, kept = new Set();
         made = L;
-        for (const o of L) if (draws(o)) for (let p = o; p && p !== root; p = p.parent) { if (kept.has(p)) break; kept.add(p); }
+        for (const o of L) if (draws(o) || W.apart.has(o)) for (let p = o; p && p !== root; p = p.parent) { if (kept.has(p)) break; kept.add(p); }
         skins = L.filter((o) => o.isSkinnedMesh && !Array.isArray(o.material)).map((o) => ({ o, m: null }));
-        nodes = [root, ...kept].filter((o) => o.children.length).map((o) => ({
+        nodes = [root, ...kept].filter((o) => o.children.length && !W.apart.has(o)).map((o) => ({
             o, real: o.children, short: [], n: 0,
 
             kids: o.children.filter((x) => kept.has(x)).map((x) => {
-                const m = []; let keep = false; x.traverse((y) => { if (y.isMesh) m.push(y); else if (draws(y)) keep = true; });
+                const m = []; let keep = false; x.traverse((y) => { if (y.isMesh) m.push(y); else if (draws(y)) keep = true; if (W.apart.has(y)) keep = true; });
 
                 const first = x.userData?.coatPrepass === true ? L.find((y) => y.userData?.coatPrepass === x) : null, face = !!first && Object.values(h.faceHair || {}).some((c) => c?.meshes?.includes(first));
                 return { x, m, keep, alone: x.isMesh && m.length === 1, twin: x.name.endsWith('_ao_share'), first, face };
@@ -244,7 +253,8 @@ function gatherer(root, W, h, on, st, P, bones) {
                 const S = q.short; S.length = 0;
                 for (const k of q.kids) {
                     if (!k.keep) {
-                        if (k.alone && k.x.layers.mask === 0) continue;
+
+                        if (k.alone && (k.x.layers.mask === 0 || k.x.layers.off) && !Object.hasOwn(k.x.layers, 'test')) continue;
                         if (k.twin && !ao) continue;
                         if (k.first && (k.face ? level >= 2 : level >= 3 && k.first.material.depthWrite === true)) continue;
                         if (shade && !every) { let c = false; for (const m of k.m) if (m.castShadow && !(level >= 2 && m.userData.globe_mm)) { c = true; break; } if (!c) continue; }
@@ -267,6 +277,9 @@ function ball(root, W, h) {
     let at = [], far = [], guests = [], open = false;
     const S = new THREE.Sphere(), p = new THREE.Vector3(), q = new THREE.Vector3(), X = new Float64Array(6);
 
+    const round = (o) => { const g = o.boundingSphere !== undefined ? o : o.geometry; if (g.boundingSphere === null) g.computeBoundingSphere(); return g.boundingSphere; };
+    const made = new Set(W.list);
+
     function measure() {
         const mark = new Map(), way = new Map(), reach = new Map();
         for (const n of MARKS) { const o = root.getObjectByName(n); if (o) { mark.set(o, true); reach.set(o, 0); } }
@@ -278,9 +291,11 @@ function ball(root, W, h) {
         };
         const seen = new Set();
         for (const o of W.list) {
+            if (W.apart.has(o)) open = true;
             if (!o.isMesh) { if (draws(o)) open = true; continue; }
             const g = o.geometry, P = g?.attributes?.position;
             if (!P) continue;
+            if (!o.isSkinnedMesh && o.frustumCulled === false && !made.has(o)) open = true;
             if (o.isSkinnedMesh) {
                 const key = g.uuid + o.skeleton.uuid; if (seen.has(key)) continue; seen.add(key);
                 const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = o.skeleton.bones, n = bones.length, best = new Float64Array(n), c = new Float64Array(3 * n), m = new THREE.Matrix4();
@@ -291,7 +306,7 @@ function ball(root, W, h) {
                 }
                 for (let i = 0; i < n; i++) if (best[i] >= 0) { const [a, l] = lead(bones[i]); if (a) reach.set(a, Math.max(reach.get(a), l + Math.sqrt(best[i]))); else open = true; }
             } else {
-                if (g.boundingSphere === null) g.computeBoundingSphere();
+                round(o);
                 guests.push(o);
             }
         }
@@ -305,11 +320,11 @@ function ball(root, W, h) {
         X[0] = X[1] = X[2] = Infinity; X[3] = X[4] = X[5] = -Infinity;
         const add = (x, y, z, r) => { X[0] = Math.min(X[0], x - r); X[1] = Math.min(X[1], y - r); X[2] = Math.min(X[2], z - r); X[3] = Math.max(X[3], x + r); X[4] = Math.max(X[4], y + r); X[5] = Math.max(X[5], z + r); };
         for (let i = 0; i < at.length; i++) add(at[i][12], at[i][13], at[i][14], k * far[i]);
-        for (const o of guests) { q.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld); add(q.x, q.y, q.z, o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis()); }
+        for (const o of guests) { const b = round(o); q.copy(b.center).applyMatrix4(o.matrixWorld); add(q.x, q.y, q.z, b.radius * o.matrixWorld.getMaxScaleOnAxis()); }
         const c = S.center.set((X[0] + X[3]) / 2, (X[1] + X[4]) / 2, (X[2] + X[5]) / 2);
         let R = 0;
         for (let i = 0; i < at.length; i++) R = Math.max(R, Math.hypot(at[i][12] - c.x, at[i][13] - c.y, at[i][14] - c.z) + k * far[i]);
-        for (const o of guests) { q.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld); R = Math.max(R, q.distanceTo(c) + o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis()); }
+        for (const o of guests) { const b = round(o); q.copy(b.center).applyMatrix4(o.matrixWorld); R = Math.max(R, q.distanceTo(c) + b.radius * o.matrixWorld.getMaxScaleOnAxis()); }
         S.radius = R;
         return S;
     }
@@ -391,7 +406,7 @@ function pacer(h, root, W, st, S) {
             const d = last === null ? 0 : t - last, seen = st.seen;
             last = t; st.seen = null; watch = false;
             const hers = !away || asLeft();
-            if (!(d > 0) || d > 0.1 || seen === null || !hers || !root.parent) { if (!hers) calm = -PACE.touched; home(); whole(); return false; }
+            if (!(d > 0) || d > 0.1 || seen === null || !hers || !root.parent || W.apart.size) { if (!hers) calm = -PACE.touched; home(); whole(); return false; }
             dt = dt ? dt + 0.1 * (d - dt) : d;
             calm = seen >= 2 ? calm + 1 : Math.min(calm, 0);
             to = calm > PACE.calm + turn ? Math.max(0, (busy() ? PACE.busy : seen === 2 ? PACE.mid : PACE.far) - dt) : 0;
@@ -445,7 +460,7 @@ function palettes(W, motion) {
         if (motion) for (const o of L) if (o.isSkinnedMesh) trueMotion(o.skeleton, o);
         n = inv.length; U = new Float32Array(16 * n); A = new Float32Array(16 * n); B = new Float32Array(16 * n);
         for (const q of hers.values()) for (let i = 0; i < q.idx.length;) { let k = 1; while (i + k < q.idx.length && q.idx[i + k] === q.idx[i] + k) k++; q.runs.push([U.subarray(16 * q.idx[i], 16 * (q.idx[i] + k)), 16 * i]); i += k; }
-        made = -1; fresh = true;
+        made = -1; fresh = true; f = -1;
     }
     function work(P) {
         for (let c = 0; c < n; c++) {
@@ -480,7 +495,7 @@ function palettes(W, motion) {
     return {
 
         keep() { if (L !== W.list) list(); [A, B] = [B, A]; work(B); const r = !fresh; fresh = false; return r; },
-        lead(x) { f = x; made = -1; },
+        lead(x) { f = fresh ? -1 : x; made = -1; },
         look() { if (L !== W.list) list(); },
         anew() { wrong = true; },
         get size() { return n; },
@@ -595,7 +610,7 @@ function share(m, who = null) {
     if (!m?.isNodeMaterial) return;
     let t = told.get(m);
     if (!t) {
-        told.set(m, (t = { who, now: null, off: false }));
+        told.set(m, (t = { who: who && new WeakRef(who), now: null, off: false }));
         const place = m.setupPosition, key = m.customProgramCacheKey, own = (k, f) => Object.defineProperty(m, k, { configurable: true, writable: true, enumerable: false, value: f });
         own('setupPosition', function (builder) {
             if (CPU.kinds) sameTexts(builder.renderer);
@@ -603,11 +618,13 @@ function share(m, who = null) {
             if (light.has(builder.object?.skeleton)) { const had = !!listener(builder.geometry), end = builder.buildUpdateNodes; builder.buildUpdateNodes = function () { end.call(this); slim(this, had); }; }
             return place.call(this, builder);
         });
-        own('customProgramCacheKey', function () { const s = t.off ? null : t.now ?? t.who; return key.call(this) + (s ? `|bones ${bonesOf.get(s)?.id}` : ''); });
-    } else if (who && t.who !== who && !t.off) { t.off = true; m.needsUpdate = true; }
+        own('customProgramCacheKey', function () { const s = t.off ? null : t.now ?? t.who?.deref(); return key.call(this) + (s ? `|bones ${bonesOf.get(s)?.id}` : ''); });
+    } else if (who && t.who?.deref() !== who && !t.off) { t.off = true; m.needsUpdate = true; }
 }
 
+const steady = new WeakSet();
 function steadyShade(o, bones) {
+    if (steady.has(o)) return; steady.add(o);
     const was = o.onBeforeShadow, after = o.onAfterShadow;
     let mine = null;
     if (bones) o.onAfterShadow = function (renderer, object, camera, light, geometry, shade, group) { const t = told.get(shade); if (t) t.now = null; after.call(this, renderer, object, camera, light, geometry, shade, group); };
@@ -654,6 +671,7 @@ export function installCpu(h, { vscene, opts = {} }) {
         settle: W ? W.settle : nothing,
 
         done: !G ? nothing : (t) => { let r = vscene; while (r.parent) r = r.parent; G.home(r); S?.look(); P?.done(t); },
+        gone: W ? W.gone : nothing,
         walker: W,
     };
     Object.defineProperty(h, 'cpu', { get: () => api, enumerable: false });

@@ -504,6 +504,8 @@ function* stancePlantSteps(vrm, ctrl, opts = {}) {
   };
 
   plant.rebind = () => {
+
+    const sc = vrm.scene.getWorldScale(new THREE.Vector3()).y, size = Math.abs(sc - 1) < 1e-9 ? 1 : sc;
     for (const g of F) {
       for (const p of g.pts) {
         const pos = p.m.geometry.attributes.position;
@@ -513,7 +515,7 @@ function* stancePlantSteps(vrm, ctrl, opts = {}) {
       g.rest = ya != null && yb != null ? ya - yb : null;
       g.thigh.updateWorldMatrix(true, true);
       const pK = g.shin.getWorldPosition(new THREE.Vector3());
-      g.len = g.thigh.getWorldPosition(new THREE.Vector3()).distanceTo(pK) + pK.distanceTo(g.foot.getWorldPosition(new THREE.Vector3()));
+      g.len = (g.thigh.getWorldPosition(new THREE.Vector3()).distanceTo(pK) + pK.distanceTo(g.foot.getWorldPosition(new THREE.Vector3()))) / size;
     }
     plant.info.rest_pitch_mm = { L: feet.L.rest != null ? +(1000 * feet.L.rest).toFixed(2) : null, R: feet.R.rest != null ? +(1000 * feet.R.rest).toFixed(2) : null };
   };

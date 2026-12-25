@@ -289,21 +289,27 @@ export function* beardSteps(ctx, first) {
     if (beardOptions(wish, sex, ctx.seed).style !== 'none') return yield* growBeard(ctx, wish, head, base);
 
     if (U.skinBeard) U.skinBeard.value = 0;
-    let real = null;
+    let real = null, growing = null;
     const bare = {
         set: (o) => whole(bare.setSteps(o)),
         * setSteps(o) {
-            if (real) return yield* real.setSteps(o);
+            while (growing) yield growing;
+            if (real?.state.said.opt) return yield* real.setSteps(o);
+            const had = { ...wish }; let done = false, grown; growing = new Promise((r) => { grown = r; });
             Object.assign(wish, typeof o === 'string' ? { style: o } : o || {});
-            if (beardOptions(wish, sex, ctx.seed).style !== 'none') real = yield* growBeard(ctx, wish, head, base);
+            try {
+                if (beardOptions(wish, sex, ctx.seed).style !== 'none') { if (real) yield* real.setSteps({ ...wish }); else real = yield* growBeard(ctx, wish, head, base, (api) => { real = api; }); }
+                done = true;
+            } finally { if (!done) { for (const k of Object.keys(wish)) delete wish[k]; Object.assign(wish, had); } growing = null; grown(); }
             return bare.worn;
         },
-        colour() { real?.colour(); }, reseat() { return real?.reseat() ?? null; }, * reseatSteps() { return real ? yield* real.reseatSteps() : null; }, update() { real?.update(); },
-        get worn() { return real ? real.worn : { style: 'none', triangles: 0 }; },
+        colour() { real?.colour(); }, reseat() { return real?.reseat() ?? null; }, * reseatSteps(only) { return real ? yield* real.reseatSteps(only) : null; }, update() { real?.update(); },
+        get state() { return real?.state; },
+        get worn() { return real?.state.said.opt ? real.worn : { style: 'none', triangles: 0 }; },
     };
     return bare;
 }
-function* growBeard(ctx, first, head, base) {
+function* growBeard(ctx, first, head, base, born = null) {
     const { sex, vscene, U, report } = ctx, own = BEARD_SLOTS.sexes.includes(sex), from = own ? sex : BEARD_SLOTS.sexes[0];
     let pack, seat = null;
     try {
@@ -319,14 +325,18 @@ function* growBeard(ctx, first, head, base) {
     if (U.skinBeard) U.skinBeard.value = 0;
     const st = { opt: null, coat: null, T: null, zones: null, drawn: 0, seated: null, said: [] };
 
+    let building = null;
     function* needCards() {
+        while (building) yield building;
         if (st.coat) return st.coat;
+
+        let hung = null, ready = false, built; building = new Promise((r) => { built = r; }); try {
         const cg = yield loadCoat(yield* fileSteps(BEARD_SLOTS.cards(from)));
         ctx.rideMissing?.(cg, ctx.have);
         st.zones = chinFirst(base.P, pack.meta.chart);
         if (due(3)) yield;
         st.coat = yield attachCoat({ group: vscene, gltf: ctx.gltf, uniforms: null }, cg, { look: cardLook(), skinLayer: false,
-            temporalAA: globalThis._taa === true, receiveAO: false, auto: false, whip: {} });
+            temporalAA: globalThis._taa === true, receiveAO: false, auto: false, whip: {} }).then((c) => { hung = c; for (const m of c.meshes) m.visible = false; return c; });
         const mesh = st.coat.meshes[0]; if (seat || mesh.skeleton !== head.skeleton) mesh.bind(head.skeleton, head.bindMatrix);
         const g = mesh.geometry, man = st.coat.manifest, cd = man.beard.cards, fo = man.beard.form;
         mesh.castShadow = true; mesh.receiveShadow = true;
@@ -362,7 +372,8 @@ function* growBeard(ctx, first, head, base) {
         if (due(1)) yield;
         wearForm(mesh, man);
         report.push(`beard: the form ${fo.triangles} triangles, ${nc} cards (${(st.T.index0.length / 3) - fo.triangles}); one mesh; every vertex on its own foot of skin_HEAD`);
-        return st.coat;
+        ready = true; return st.coat;
+        } finally { if (!ready) { hung?.dispose(); st.coat = st.T = null; } building = null; built(); }
     }
 
     function wearForm(mesh, man) {
@@ -415,12 +426,13 @@ function* growBeard(ctx, first, head, base) {
     }
 
     const reseat = () => through(reseatSteps());
-    function* reseatSteps() {
+    function* reseatSteps(only = false) {
         const T = st.T;
         if (!T || !st.opt?.cards) return null;
         const t0 = performance.now(), P = hg.attributes.position.array, N = hg.attributes.normal.array, pa = pack.arr, k = st.opt.mm / T.mm0, o = new Float64Array(12);
         const pos = T.g.attributes.position.array, nor = T.g.attributes.normal.array, tan = T.g.attributes.tangent.array, ctr = T.g.attributes._furcenter || T.g.attributes.furCenter;
         const root = new Float64Array(3 * T.nr);
+        if (!only) {
         for (let c = 0; c < T.nr; c++) {
             if (!(c & 255) && due()) yield;
             footFrame(P, N, pa.root_v, pa.root_b, c, o);
@@ -445,6 +457,7 @@ function* growBeard(ctx, first, head, base) {
         for (const a of ['position', 'normal', 'tangent']) T.g.attributes[a].needsUpdate = true;
         ctr.needsUpdate = true;
         if (T.k !== k) { yield* writeWeights(k); T.k = k; }
+        }
 
         const d = head.morphTargetDictionary || {}, mp = hg.morphAttributes?.position || [], have = SMILE.filter((nm) => mp[d[nm]]);
         const s = clamp(k), out = [];
@@ -558,11 +571,19 @@ function* growBeard(ctx, first, head, base) {
         B.dark.value = clamp((0.62 - Math.sqrt(Math.max(lum, 0))) / 0.45) * (1 - Math.pow(g, 1.6)) * (1 - 0.62 * sm(0.16, 0.55, U.melanin?.value ?? 0.1));
         st.coat?.look(cardLook());
     }
+    let on = null, turn = 0;
     const api = {
         state: st,
 
         set: (o) => whole(api.setSteps(o)),
+
         * setSteps(o) {
+            const mine = ++turn; let done = false;
+            try { const r = yield* api.changeSteps(o); done = true; return r; } finally {
+                if (!done && mine === turn) { const was = on; st.said.opt = null; through(api.changeSteps(was ? { ...was } : { style: 'none' })); st.said.opt = on = was; }
+            }
+        },
+        * changeSteps(o) {
             const was = st.said.opt || {};
             const w = o == null ? {} : { ...was, ...(typeof o === 'string' ? { style: o } : o) };
             if (w.style !== was.style && !(typeof o === 'object' && o?.length_mm != null)) delete w.length_mm;
@@ -574,13 +595,14 @@ function* growBeard(ctx, first, head, base) {
             B.full.value = S.full; B.patch.value = S.patch; B.ph.value = S.ph; B.cheek.value.set(...S.cheek); B.own.value.set(...S.own);
             if (S.cards) {
                 yield* needCards();
+                if (st.opt !== S) return api.worn;
                 if (due(1)) yield;
                 const d = writeIndex();
                 yield* reseatSteps();
                 report.push(`beard '${S.style}': ${S.mm} mm, ${d.triangles} triangles (the form ${d.form}, ${d.cards} cards), one draw; ${st.seated?.targets ?? 0} smile targets`);
             }
             if (st.coat) for (const m of st.coat.meshes) m.visible = !!S.cards;
-            colour();
+            colour(); on = w;
             return api.worn;
         },
         colour, reseat, reseatSteps,
@@ -593,6 +615,7 @@ function* growBeard(ctx, first, head, base) {
         },
         get worn() { const S = st.opt; return S && { style: S.style, length_mm: S.mm, density: S.full, colour: S.colour, tint: tintNow(), grey: greyNow(), line_mm: S.cheek, patches: S.patch, own: S.own, triangles: S.cards ? st.drawn : 0 }; },
     };
+    born?.(api);
     yield* api.setSteps(first);
     return api;
 }

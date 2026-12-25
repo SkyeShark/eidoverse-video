@@ -6,7 +6,7 @@ import { lifeOf } from './human_life.js';
 import { underCloth } from './human_suit.js';
 import { addSpeechControls, speechOf } from './human_speech.js';
 import { letGo } from './gltf_cache.js';
-import { due, whole, sliced, Pace, Tables } from './human_slices.js';
+import { due, whole, sliced, Pace, Tables, tooLate } from './human_slices.js';
 import { updateBrowFold } from './brow_motion.js';
 import { humanDriversSteps } from './human_drivers.js';
 import { skinShapes } from './arm_drivers.js';
@@ -19,7 +19,7 @@ import { vrmSpine } from './spine.js';
 import * as HS from './human_skin.js';
 import { setOldSkin, hasOldSkin, stanceAt, gaitOf } from './human_age.js';
 import { garmentMaterial } from './garment_material.js';
-import { hairOver } from './human_over.js';
+import { hairOver, clothForHair } from './human_over.js';
 import { closet, nothing, wardrobe } from './human_clothes.js';
 import { SPECIES, manifestOf } from './species.js';
 import { installLadder } from './human_ladder.js';
@@ -27,7 +27,7 @@ import { parseShared, fileBytes, fileSteps } from './gltf_cache.js';
 import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf, skinLightness } from './human_look.js';
 import * as FB from './human_brows.js';
 import * as BEARD from './human_beard.js';
-import { mixOf } from './human_mix.js';
+import { mixOf, buildNamed } from './human_mix.js';
 import { installCpu } from './human_cpu.js';
 
 const W = 'work/bestiary';
@@ -151,7 +151,7 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
 });
 
 for (const x of ['F', 'M']) Object.assign(HUMAN_SLOTS.realistic[x], Object.fromEntries([['wavy', 'long'], ['wavy_shoulder', 'shoulder'], ['wavy_bob', 'bob']]
-    .map(([name, cut]) => [name, `${W}/human_creator/hair9/curtain/assets/coat_human_wavy_${cut}_${x}.glb`])));
+    .map(([name, cut]) => [name, `${W}/human_creator/hair12/assets/coat_human_wavy_${cut}_${x}.glb`])));
 
 for (const x of ['F', 'M']) for (const name of ['box_braids', 'locs', 'cornrows']) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/hair9/assets/coat_human_${name}_${x}.glb`;
 
@@ -427,17 +427,25 @@ function* unseen(it, so) {
 }
 function* building(opts, pace, so) {
 
-    (yield import('./human_identity.js')).adultsOnly(opts.age, opts.body?.age, opts.face?.age, opts.skin?.age);
+    const { adultsOnly, agesIn } = yield import('./human_identity.js'); adultsOnly(...agesIn(opts));
     const sex = /^m/i.test(opts.sex || '') ? 'M' : 'F';
     opts = { ...opts };
-    const defaultLashes=opts.lashes===undefined;
-    if (opts.lashes === undefined) opts.lashes = {
-        upper:{ curl:sex==='F'?18:14, length:sex==='F'?1.20:1.08, density:1.43 },
-        lower:{ density:1.28, length:1.12 }
+
+    if (opts.build != null) {
+        const b = buildNamed(opts.build, sex); opts.mix ??= b.mix;
+        if (opts.body?.weight_kg != null && opts.body.bmi == null) delete b.body.bmi;
+        if (opts.body !== null && Object.keys(b.body).length) opts.body = { ...b.body, ...(opts.body || {}) };
+    }
+
+    const some = (o) => o === true || (o != null && typeof o === 'object' && !o.bytes);
+    const defaultLashes=opts.lashes===undefined || some(opts.lashes);
+    if (defaultLashes) opts.lashes = { ...opts.lashes,
+        upper:{ curl:sex==='F'?18:14, length:sex==='F'?1.20:1.08, density:1.43, ...opts.lashes?.upper },
+        lower:{ density:1.28, length:1.12, ...opts.lashes?.lower }
     };
-    const defaultBrow=opts.brows===undefined;
-    if (opts.brows === undefined) opts.brows = {density:sex==='F'?1.18:1.07,
-        underlay:{near:sex==='F'?1.19:1.13, gain:sex==='F'?1.72:1.52}};
+    const defaultBrow=opts.brows===undefined || (some(opts.brows) && opts.brows.shape == null);
+    if (defaultBrow) opts.brows = {density:sex==='F'?1.18:1.07, ...opts.brows,
+        underlay:{near:sex==='F'?1.19:1.13, gain:sex==='F'?1.72:1.52, ...opts.brows?.underlay}};
     if (nothing(opts.outfit)) opts.outfit = null;
     const sewn = wardrobe(sex, opts.outfit);
     const outfitOpt = sewn ? { top: sewn[0].kind } : typeof opts.outfit === 'string' ? { top: opts.outfit } : (opts.outfit || null);
@@ -500,7 +508,9 @@ function* building(opts, pace, so) {
     for (const k of ['freckles', 'moles', 'mottle', 'flush', 'wet', 'lip']) if (skinO[k] != null) id[k] = skinO[k];
 
     const lipOf = (m) => { const t = mixOf(m)?.lips ?? 0; return sex === 'M' ? 0.6 + 0.4 * t : 1 - 0.4 * t; };
-    if (opts.mix != null && skinO.lip == null) id.lip = lipOf(opts.face?.mix ?? opts.mix);
+    let skinYears = null;
+    const lipNamed = [skinO.lip, opts.lips?.level, skinO.lips?.level].some((x) => x != null);
+    if (opts.mix != null && !lipNamed) id.lip = lipOf(opts.face?.mix ?? opts.mix);
 
     const ageOpt = opts.age != null && Number.isFinite(+opts.age) ? +opts.age : null;
     Object.assign(id, HS.skinOptions(skinO, ageOpt != null ? { ...opts, body: { ...(opts.body || {}), age: ageOpt } } : opts));
@@ -723,6 +733,7 @@ function* building(opts, pace, so) {
     }
     so.leave = () => {
         stop();
+        globalThis._controllerVrms?.delete(vscene);
         if (vscene.parent) { vscene.removeFromParent(); put(stood); }
         vscene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); });
     };
@@ -829,7 +840,7 @@ function* building(opts, pace, so) {
             { look: real ? realHair.coatLook(look) : look, skinLayer: false, longForehead, temporalAA: globalThis._taa === true,
                 auto: false,
 
-                overCloth: real && !!man.springs,
+                overCloth: real && man.springs ? clothForHair() : null,
                 ...(real ? { receiveAO: false, ...(hairO.whip === false ? {} : { whip: typeof hairO.whip === 'object' ? hairO.whip : {} }),
                     ...(hairO.attach || {}) } : {}),
                 ...(hairO.springs && typeof hairO.springs === 'object' ? { springs: hairO.springs } : {}) });
@@ -920,11 +931,12 @@ function* building(opts, pace, so) {
                 const tab = fh.man.lash2.cards, n=ranges.count;
                 const nv=ranges.getX(n-1)+ranges.getY(n-1);
 
-                const table=new Float32Array(nv*8);
-                const lever=new THREE.InterleavedBuffer(table,8);
+                const table=new Float32Array(nv*8), packed=new Float32Array(nv*17);
+                const lever=new THREE.InterleavedBuffer(packed,17);
                 const attr=new THREE.InterleavedBufferAttribute(lever,4,0);
                 const relief=new THREE.InterleavedBufferAttribute(lever,4,4);
                 blinkLash={attr,now:THREE.uniform(new THREE.Vector4(0,0,0,0)),prev:THREE.uniform(new THREE.Vector4(0,0,0,0))};
+                Object.assign(blinkLash,{hold:[.25,.85],lift:THREE.uniform(new THREE.Vector4(0,0,0,0)),liftPrev:THREE.uniform(new THREE.Vector4(0,0,0,0)),press:[8,11,14].map(o=>new THREE.InterleavedBufferAttribute(lever,3,o))});
                 blinkLash.stockFan=defaultLashes && !!fh.man.lash2.upperShadow &&
                     ((sex==='F' && n===518) || (sex==='M' && n===465));
                 if(blinkLash.stockFan){
@@ -1060,6 +1072,7 @@ function* building(opts, pace, so) {
                             }
                         }
                     }
+                    const press=geo.userData.lashPress; for(let v=0;v<nv;v++){ for(let c=0;c<8;c++)packed[17*v+c]=table[8*v+c]; for(let c=0;c<9;c++)packed[17*v+8+c]=press?press[9*v+c]:0; }
                     attr.needsUpdate=true;
                 };
             }
@@ -1072,10 +1085,20 @@ function* building(opts, pace, so) {
             if (due(1)) yield;
             if(blinkLash) {
                 const g=ctl.meshes[0].geometry;
+                {
+                    const REACH=.0026, APART=.00027, tab=fh.man.lash2.cards, rows=yield fh.cg.parser.getDependency('accessor',fh.man.anchors.card_vertices), pos=g.attributes.position, gone=new Map();
+                    for(const lid of [1,3]){
+                        const L=[]; for(let k=0;k<rows.count;k++) if(tab.lid[k]===lid){ const i=rows.getX(k); L.push({k,i,n:rows.getY(k),at:[0,1,2].map(d=>.5*(pos.getComponent(i,d)+pos.getComponent(i+1,d)))}); }
+                        L.sort((a,b)=>Math.abs(a.at[0])-Math.abs(b.at[0])); const far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]), end=L.at(-1); if(!end)continue; let last=null;
+                        for(const c of L){ if(far(c.at,end.at)<REACH&&last&&Math.hypot(c.at[0]-last.at[0],c.at[1]-last.at[1])<APART){ for(let v=c.i;v<c.i+c.n;v++)gone.set(v,c.i); } else last=c; }
+                    }
+                    const ix=g.index; if(gone.size&&ix){ for(let t=0;t<ix.count;t+=3){ const a=gone.get(ix.getX(t)); if(a!==undefined)for(let c=0;c<3;c++)ix.setX(t+c,a); } ix.needsUpdate=true; }
+                }
                 blinkLash.rebuild(g);
                 g.userData.lashLever=()=>blinkLash.rebuild(g);
                 g.setAttribute('_lashlever',blinkLash.attr);
                 g.setAttribute('_lashrelief',blinkLash.relief);
+                ['_lashrest','_lashup','_lashwide'].forEach((n,k)=>g.setAttribute(n,blinkLash.press[k]));
                 const slots=new Set(Object.values(g.attributes).map(a=>a.data||a)).size;
                 if(slots>8)throw Error('Too many lash vertex buffers');
             }
@@ -1106,10 +1129,12 @@ function* building(opts, pace, so) {
                 sexNatural: BROW_NATURAL[sex], api: () => apiNow, skinL: () => skinLightness(lutBytes.albedo, HS.K, U),
 
                 age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt,
-                attach: async (part, cg) => {
+
+                asSheIs: (id) => change(identity(id, { same: true })),
+                attach: async (part, cg, man = faceHair[part].man) => {
                     rideMissingJoints(cg, have);
                     const ctl = await attachCoat({ group: vscene, gltf, uniforms: null }, cg,
-                        { look: browLashLook(faceHair[part].man, faceNatural, sex), skinLayer: false, temporalAA: globalThis._taa === true,
+                        { look: browLashLook(man, faceNatural, sex), skinLayer: false, temporalAA: globalThis._taa === true,
                             receiveAO: false, auto: false });
                     for (const m of ctl.meshes) { m.castShadow = part === 'lashes' && lashO.cast === true; m.receiveShadow = true; }
                     return ctl;
@@ -1136,8 +1161,10 @@ function* building(opts, pace, so) {
 
     const wearer = { sockets, gltf, group: vscene };
     const worn = {};
+
+    const lent = new Set(), lend = (acc) => { acc?.scene?.traverse?.((q) => { for (const x of [q.geometry, q.skeleton, ...[].concat(q.material || [])]) if (x) lent.add(x); }); return acc; };
     async function wearProp(name, o = {}) {
-        const acc = await accessory(name, o.bytes ? { bytes: o.bytes } : {});
+        const acc = lend(await accessory(name, o.bytes ? { bytes: o.bytes } : {}));
         const h = wear(wearer, acc, o);
         if (name === 'peaked_cap') {
             let raw = null;
@@ -1165,8 +1192,8 @@ function* building(opts, pace, so) {
     }
 
     let ctrl = null, loco = null, spine = null, slab = null, gait = null;
-    const idleWant = opts.idles ?? { blink: true };
-    let lastT = null;
+    const idleWant = opts.idles && typeof opts.idles === 'object' ? { blink: true, ...opts.idles } : opts.idles ?? { blink: true };
+    let lastT = null, first = false, facing = null; const gestures = new Set();
     const last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
 
     const vpose = { p: new THREE.Vector3(), r: new THREE.Euler() };
@@ -1176,20 +1203,34 @@ function* building(opts, pace, so) {
     const worldPose = () => {
         group.updateWorldMatrix(true, false);
         group.matrixWorld.decompose(tmpP, tmpQ, tmpS);
-        const e = new THREE.Euler().setFromQuaternion(tmpQ, 'YXZ');
-        return { p: tmpP.clone(), heading: e.y };
+        const e = new THREE.Euler().setFromQuaternion(tmpQ, 'YXZ'), z = group.matrixWorld.elements;
+        return { p: tmpP.clone(), heading: uneven() ? Math.atan2(z[8], z[10]) : e.y };
     };
 
     const tmpL = new THREE.Matrix4();
-    const setGroupWorld = (M) => {
+
+    const uneven = () => { const s = group.parent?.getWorldScale(tmpS); if (!s) return false; const a = Math.abs(s.x), b = Math.abs(s.y), c = Math.abs(s.z); return Math.max(a, b, c) > (1 + 1e-6) * Math.min(a, b, c); };
+    const solid = (o) => { o.updateWorldMatrix(true, false); return Math.abs(o.matrixWorld.determinant()) > 0; };
+    const setGroupWorld = (M, own = null) => {
         if (group.parent) {
             group.parent.updateWorldMatrix(true, false);
             tmpL.copy(group.parent.matrixWorld).invert().multiply(M);
         } else tmpL.copy(M);
         tmpL.decompose(group.position, group.quaternion, group.scale);
+        if (uneven()) { const l = tmpL.elements, z = new THREE.Vector3(l[8], l[9], l[10]).normalize(), x = new THREE.Vector3(l[4], l[5], l[6]).cross(z).normalize(); group.quaternion.setFromRotationMatrix(tmpL.makeBasis(x, z.clone().cross(x), z)); }
+        if (own && !(group.scale.distanceTo(own) <= 1e-9 * own.length())) group.scale.copy(own);
         group.updateMatrixWorld(true);
     };
-    let visTrack = null;
+
+    const sizeNow = () => { const s = group.scale.clone(), p = group.parent?.getWorldScale(tmpS); return p && Math.max(Math.abs(p.x - 1), Math.abs(p.y - 1), Math.abs(p.z - 1)) > 1e-9 ? s.multiply(p) : s; };
+    let visTrack = null, onHead = null;
+    const headAnchor = () => {
+        const raw = vrm.humanoid.getRawBoneNode('head'), sk = vscene.getObjectByName('skin_HEAD')?.skeleton, i = sk ? sk.bones.indexOf(raw) : -1;
+        if (!raw || i < 0) return vrm.humanoid.getNormalizedBoneNode('head');
+        if (!onHead) { onHead = new THREE.Object3D(); onHead.name = 'anchor_head'; raw.add(onHead); }
+        sk.boneInverses[i].decompose(new THREE.Vector3(), onHead.quaternion, new THREE.Vector3());
+        return onHead;
+    };
     let ladder = null;
     let cpu = null;
     let voice = null;
@@ -1206,6 +1247,9 @@ function* building(opts, pace, so) {
 
         * _start(o = {}) {
             if (ctrl) return api;
+
+            const own0 = group.scale.clone(), nowhere = group.parent && !solid(group.parent) ? group.parent : null, there = nowhere && [group.position.clone(), group.quaternion.clone()]; if (nowhere) nowhere.remove(group);
+            if (!solid(group)) group.scale.setScalar(1);
             const wp = worldPose();
             const pos = o.position || opts.position || [wp.p.x, wp.p.y, wp.p.z];
             const heading = o.heading ?? opts.heading ?? wp.heading;
@@ -1220,16 +1264,16 @@ function* building(opts, pace, so) {
                 coll = [slab];
             }
 
-            const sc0 = group.scale.clone();
+            const sc0 = sizeNow();
             setGroupWorld(new THREE.Matrix4());
-            stop = () => { try { ctrl?.world?.free?.(); } catch (_) {                          } slab?.geometry.dispose(); slab?.material.dispose(); };
+            stop = () => { if (nowhere && !group.parent) nowhere.add(group); try { ctrl?.world?.free?.(); } catch (_) {                          } slab?.geometry.dispose(); slab?.material.dispose(); };
             if (due(9)) yield;
             const shod = clothes?.barefoot();
             ctrl = yield globalThis.EidoverseRobotController.create(vrm, null, {}, {
                 collisionMeshes: coll, startPosition: [pos[0], gy, pos[2]], startHeading: heading, skipVrmOptimize: true,
                 footLock: true,
                 ...(o.walkSpeed != null || opts.walkSpeed != null ? { walkSpeed: o.walkSpeed ?? opts.walkSpeed } : {}),
-            });
+            }).then((c) => (ctrl = c));
             shod?.();
 
             if (c3) ctrl.onPreVrmUpdate = (hdt) => { keepArmPose(vrm); applyGraftDOF(vrm, handStats, hdt); };
@@ -1244,18 +1288,18 @@ function* building(opts, pace, so) {
             if (due(4)) yield;
 
             loco = vrmLocomotion(ctrl, { radius: opts.arriveRadius ?? 0.05 });
-            spine = vrmSpine(vrm, ctrl, loco, { seed: opts.seed ?? 1 });
+            spine = vrmSpine(vrm, ctrl, loco, { seed: opts.seed ?? opts.face?.seed ?? 1 });
 
-            gait = opts.gait === false ? null : gaitOf(ctrl, vrm, sex, () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, o.walkSpeed ?? opts.walkSpeed ?? null);
+            gait = gaitOf(ctrl, vrm, sex, () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, o.walkSpeed ?? opts.walkSpeed ?? null, () => apiNow?.identity?.leg_ratio, opts.gait === false);
             if (idleWant) spine.idles(idleWant);
 
             vscene.updateMatrixWorld(true);
             vpose.p.copy(vscene.position); vpose.r.copy(vscene.rotation);
             tmpM.compose(vscene.position, vscene.quaternion, sc0);
             vscene.position.set(0, 0, 0); vscene.quaternion.identity();
-            setGroupWorld(tmpM);
+            setGroupWorld(tmpM, own0); if (nowhere) { group.position.copy(there[0]); group.quaternion.copy(there[1]); nowhere.add(group); }
             const wp2 = worldPose();
-            last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())); last.set = true;
+            last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())).normalize(); last.set = true; if (nowhere) last.p.setScalar(Infinity);
             return api;
         },
 
@@ -1266,6 +1310,7 @@ function* building(opts, pace, so) {
         setHeading(a, o = {}) {
             if (!ctrl) return null;
             if (o.step) return loco.controls.setHeading(a);
+            loco.controls.steer?.(a);
             ctrl.heading = a;
             return null;
         },
@@ -1275,7 +1320,8 @@ function* building(opts, pace, so) {
             return p ?? null;
         },
         moving() { return !!loco?.controls.moving(); },
-        anchor(n) { return spine?.anchor(n) ?? ({ head: vrm.humanoid.getNormalizedBoneNode('head'), hips: vrm.humanoid.getNormalizedBoneNode('hips') }[n] || null); },
+
+        anchor(n, which) { if (n === 'head' && which !== 'normalized') return headAnchor(); return spine?.anchor(n) ?? ({ head: vrm.humanoid.getNormalizedBoneNode('head'), hips: vrm.humanoid.getNormalizedBoneNode('hips') }[n] || null); },
         parts(n) { const out = []; vscene.traverse((o) => { if (o.name === n || o.material?.userData?.bestiary === n) out.push(o); }); return out; },
         say(o) {
             if (o && typeof o === 'object' && o.visemes) {
@@ -1290,14 +1336,17 @@ function* building(opts, pace, so) {
         set talking(v) { if (spine) spine.talking = v; if (!v) visTrack = null; },
         setTalkEnvelope(fn) { spine?.setTalkEnvelope(fn); return api; },
         get hasJaw() { return true; },
-        idles(o) { if (o != null) life.set(o === true ? true : o.glance ?? life.amount); const r = spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; return o == null ? { ...r, glance: life.amount } : r; },
+
+        idles(o) { if (o != null) life.set(typeof o === 'object' ? o.glance ?? life.amount : o); const r = spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; return o == null ? { ...r, glance: life.amount } : r; },
         fly() { console.warn('[Bestiary] human fly(): the human walks (the controller has no flight)'); },
         land() {},
         get flying() { return false; },
-        emote(name, dur = 2) { return ctrl?.forceAction(name, dur); },
-        express(what, o) { life.express(what, o, lastT ?? 0); return api; },
-        wear(acc, o = {}) { return wear(wearer, acc, o); },
+
+        emote(name, dur = 2) { const cc = ctrl?.charCtrl; if (cc && (cc._emoteFacingY == null || cc._emoteFacingY === facing)) cc._emoteFacingY = facing = cc._heading; if (ctrl) gestures.add(name); return ctrl?.forceAction(name, dur); },
+        express(what, o) { life.express(what, o, o?.t0 ?? lastT ?? 0); return api; },
+        wear(acc, o = {}) { return wear(wearer, lend(acc), o); },
         palette(p = {}) {
+            adultsOnly(...agesIn(p));
             if (p.makeup !== undefined) wearMakeup(p.makeup);
 
             if (p.skin != null || p.lips != null || p.eyes != null) {
@@ -1307,7 +1356,7 @@ function* building(opts, pace, so) {
                 if (lk.melanin != null && lk.tint == null) lk.tint = 0xffffff;
                 applyLook(U, lk);
                 if (lk.melanin != null || lk.blood != null) {
-                    const d = lookDerived({ melanin: U.melanin.value, blood: U.blood.value }, { K: HS.K, lut: lutBytes.albedo });
+                    const d = lookDerived({ melanin: U.melanin.value, blood: U.blood.value }, { K: HS.K, lut: lutBytes.albedo }); if (opts.naturalHair !== undefined) d.naturalHair = id.naturalHair;
                     applyLook(U, d);
                     id.naturalHair = d.naturalHair;
                     lookFaceHair(toneHair());
@@ -1357,6 +1406,8 @@ function* building(opts, pace, so) {
             return { centre: c, radius: r };
         },
         update(t) {
+
+            if (first) { first = false; const by = t - (lastT ?? 0); if (by > 0) { life.late(by); voice?.late?.(by); } }
             if (cpu?.skip(t)) return;
             const dt = lastT == null ? 1 / 30 : Math.min(0.1, Math.max(1e-4, t - lastT));
             lastT = t;
@@ -1364,9 +1415,10 @@ function* building(opts, pace, so) {
             life.step(t);
             voice?.step(t);
             if (ctrl) {
+                if (!solid(group)) return;
 
                 const wp = worldPose();
-                const q = group.getWorldQuaternion(new THREE.Quaternion());
+                const q = group.getWorldQuaternion(new THREE.Quaternion()).normalize();
 
                 const dxz = Math.hypot(wp.p.x - last.p.x, wp.p.z - last.p.z), dy = Math.abs(wp.p.y - last.p.y);
                 if (last.set && (dxz > 1e-4 || dy > 0.05 || q.angleTo(last.q) > 1e-4)) {
@@ -1375,9 +1427,11 @@ function* building(opts, pace, so) {
                     if (cc._bodyYTarget != null) cc._bodyYTarget += wp.p.y - f.y;
                     cc._lastX = wp.p.x; cc._lastZ = wp.p.z;
                     f.set(wp.p.x, wp.p.y, wp.p.z);
+
+                    if (dy > 0.05) for (const g of Object.values(ctrl._footLock?.S?.legs || {})) { g.ground = null; g.planted = false; g.corr?.set(0, 0); }
                     ctrl.heading = wp.heading;
                 }
-                const sc = group.scale.clone();
+                const own = group.scale.clone(), sc = sizeNow();
                 cpu?.hold(ctrl);
                 setGroupWorld(new THREE.Matrix4());
                 cpu?.go();
@@ -1397,6 +1451,11 @@ function* building(opts, pace, so) {
                 if (c3) restoreArmPose(vrm);
                 gait?.step(dt);
                 ctrl.update(t, dt);
+
+                if (gestures.size && ctrl.state !== 'performing') {
+                    const cc = ctrl.charCtrl; if (ctrl.state !== 'seated' && gestures.has(cc?._activeEmote)) cc.stopEmote?.();
+                    if (cc && cc._emoteFacingY === facing) cc._emoteFacingY = null; facing = null; gestures.clear();
+                }
                 vscene.updateMatrixWorld(true);
 
                 if (opts.afterPose) { opts.afterPose(api, t); vscene.updateMatrixWorld(true); }
@@ -1406,11 +1465,11 @@ function* building(opts, pace, so) {
                 tmpM.compose(vscene.position, vscene.quaternion, sc);
                 vscene.position.set(0, 0, 0); vscene.quaternion.identity();
                 cpu?.hold();
-                setGroupWorld(tmpM);
+                setGroupWorld(tmpM, own);
                 cpu?.settle();
                 if (clothes?.lift) { vscene.position.y = clothes.lift; vscene.updateMatrixWorld(true); }
                 const wp2 = worldPose();
-                last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())); last.set = true;
+                last.p.copy(wp2.p); last.q.copy(group.getWorldQuaternion(new THREE.Quaternion())).normalize(); last.set = true;
             } else {
 
                 if (c3) applyGraftDOF(vrm, handStats, dt);
@@ -1443,7 +1502,7 @@ function* building(opts, pace, so) {
                 }
             }
 
-            if (hairSprings && !(coat.lod?.screen > 0 && coat.lod.screen < hairSpringsFar)) { over?.update(); hairSprings.step(t); }
+            { const far = coat?.lod?.screen > 0 && coat.lod.screen < (hairSpringsFar ?? 0); over?.update(far); if (hairSprings && !far) hairSprings.step(t); }
             if (coat) coat.update();
 
             for (const c of Object.values(faceCoats)) c.update();
@@ -1467,17 +1526,26 @@ function* building(opts, pace, so) {
         : { isArm, side, hip: nb(`${s}UpperLeg`), knee: nb(`${s}LowerLeg`), ankle: nb(`${s}Foot`), foot: nb(`${s}Toes`) || nb(`${s}Foot`) };
     api.limbs = [limb(true, -1, 'right'), limb(true, 1, 'left'), limb(false, -1, 'right'), limb(false, 1, 'left')];
 
-    let identity = function* (id, o) { return yield* (ID || (yield import('./human_identity.js'))).identitySteps(api,
-        { gltf, vrm, sex, human, faceEval, mcal, top, robotHand, faceHair, opts, springGrid }, id, o); };
+    let person = ID;
 
-    const change = (it, how) => (how?.slices ? sliced(asItWas(it, true), new Pace(how.slices)) : whole(asItWas(it)));
+    let identity = function* (id, o) {
+        const under = cloth?.on; if (under) cloth.set(false);
+        try { return yield* person.identitySteps(api,
+            { gltf, vrm, sex, human, faceEval, mcal, top, robotHand, faceHair, opts, springGrid }, id, o); } finally { if (under) cloth.set(under); }
+    };
+
+    const change = (it, how) => (how?.slices ? sliced(asItWas(it, true), Object.assign(new Pace(how.slices), { change: true })) : whole(asItWas(it)));
 
     const asItWas = function* (it, inSlices = false) {
         const mesh = vscene.getObjectByName('skin_BODY'), a = mesh?.geometry?.attributes.position, list = a?.array instanceof Float32Array ? a.array.slice() : null, version = a?.version;
-        const r = yield* it;
+
+        const lists = inSlices ? new Map() : null, every = (f) => vscene.traverse((o) => { const g = o.geometry; if (g) for (const q of [...Object.values(g.attributes), g.index]) if (q) f(q.data ?? q); });
+        if (lists) every((q) => lists.set(q, q.version));
+        const r = yield* it; tooLate()();
+        if (lists) { every((q) => { if (lists.get(q) !== q.version) { q.clearUpdateRanges?.(); q.needsUpdate = true; } }); yield* settled(); return r; }
         let same = !!list && a.array.length === list.length;
         for (let i = 0; same && i < list.length; i++) same = a.array[i] === list[i];
-        if (same) a.version = version; else if (inSlices) yield* settled();
+        if (same) a.version = version;
         return r;
     };
 
@@ -1501,6 +1569,8 @@ function* building(opts, pace, so) {
     const followed = (r) => { if (r) faceEval?.rescan?.(); cloth?.again(); }, hairsFollow = () => followed(api.carryHairs?.());
     hairsFollow();
     const follow = function* () { followed(api._identity?.carryHairs ? yield* api._identity.carryHairs() : null); };
+
+    api._shapesFitted = function* () { faceEval?.rescan?.(); yield* follow(); if (due(1)) yield; if (beard) yield* beard.reseatSteps(true); };
     api.setBrows = (o, how) => change((function* () { const r = fb ? yield* fb.setBrowsSteps(o) : null; yield* follow(); return r; })(), how);
     api.setLashes = (o, how) => change((function* () { return fb ? yield* fb.setLashesSteps(o) : null; })(), how);
     Object.defineProperty(api, 'brows', { get: () => (fb ? fb.brows : null), enumerable: true });
@@ -1524,10 +1594,11 @@ function* building(opts, pace, so) {
             if (beard) { const b = yield* beard.reseatSteps(); if (b && r && typeof r === 'object') r.beardSeated = b; beard.colour(); }
             if (due(1)) yield;
 
-            if (idn && idn.body && idn.body.age != null && Number.isFinite(+idn.body.age) && skinO.age == null) {
-                HS.applySkinOptions(U, { age: +idn.body.age });
+            const years = idn?.body?.age ?? (lastT != null && api.identity?.body?.age == null ? idn?.face?.age : null);
+            if (years != null && Number.isFinite(+years) && skinO.age == null && +years !== skinYears && !o?.same) {
+                HS.applySkinOptions(U, { age: skinYears = +years });
             }
-            if (idn && idn.mix !== undefined && skinO.lip == null && U.lip) { U.lip.value = lipOf(idn.face?.mix ?? idn.mix); U.lip.byCaller = true; }
+            if (idn && idn.mix !== undefined && !lipNamed && U.lip) { U.lip.value = lipOf(idn.face?.mix ?? idn.mix); U.lip.byCaller = true; }
 
             if (idn && 'face' in idn) HS.applySkinOptions(U, { face: idn.face || null });
             return r;
@@ -1537,8 +1608,8 @@ function* building(opts, pace, so) {
         const setId1 = identity;
         realHair.api = api;
         identity = function* (idn, o) {
-            const r = yield* setId1(idn, o);
-            if (coat && idn && 'body' in idn && (idn.body == null || 'age' in idn.body) && !('grey' in realHair.over)) coat.look(realHair.coatLook(realHair.worn()));
+            const thin = realHair.thinned(), r = yield* setId1(idn, o);
+            if (coat && idn && (realHair.thinned() !== thin || ('body' in idn && (idn.body == null || 'age' in idn.body))) && !('grey' in realHair.over)) coat.look(realHair.coatLook(realHair.worn()));
             return r;
         };
     }
@@ -1546,10 +1617,21 @@ function* building(opts, pace, so) {
 
         const setId2 = identity;
         identity = function* (idn, o) {
+
+            adultsOnly(...agesIn(idn));
+            if (!person) yield import('./human_identity.js').then((m) => { person = m; });
+            yield* person.readFirst(faceHair);
+            while (!o?.same && fb?.still) yield fb.still;
             if (idn && idn.age != null) {
                 const { age, ...rest } = idn, y = Number(age), face = rest.face !== undefined ? rest.face : api.identity?.face;
                 if (!Number.isFinite(y)) throw new Error(`[Bestiary] human age '${age}'`);
+                skinYears = null;
                 idn = { ...rest, body: { ...(rest.body || {}), age: y }, ...(face && typeof face === 'object' && !face.coeffs ? { face: { ...face, age: y } } : {}) };
+            }
+
+            else if (!o?.same && idn?.face && typeof idn.face === 'object' && idn.face.age == null && !idn.face.coeffs) {
+                const y = idn.body === null ? null : idn.body?.age ?? api.identity?.body?.age;
+                if (y != null) idn = { ...idn, face: { ...idn.face, age: +y } };
             }
             const r = yield* setId2(idn, o);
             for (const f of api._shaped) { if (due(2)) yield; f(); }
@@ -1611,13 +1693,20 @@ function* building(opts, pace, so) {
         const list = globalThis._autoCreatures, at = list ? list.indexOf(auto) : -1;
         if (at >= 0) list.splice(at, 1);
         const theirs = [U.ownLines?.map, U.ownNeck?.map, browUnder?.map, coat?.uniforms?.look?.greyZones];
-        group.removeFromParent();
-        group.traverse((o) => {
-            o.geometry?.dispose();
-            for (const m of [].concat(o.material || [])) m.dispose?.();
-            if (o.isSkinnedMesh) o.skeleton?.dispose();
+
+        theirs.push(...Object.values(lut), U.makeup?.map, beard?.state?.zones);
+        vscene.traverse((o) => { const s = o.userData.coatSources; if (s) theirs.push(s.pack, s.attributes, s.tip, s.src?.map, s.src?.emissiveMap, s.src?.normalMap, s.src?.userData?.coatCoverageR8); });
+        for (const c of [coat, beard?.state?.coat, ...Object.values(faceCoats)]) theirs.push(...Object.values(c?.packs || {}), ...Object.values(c?.tips || {}));
+        cpu?.gone();
+        globalThis._controllerVrms?.delete(vscene);
+        const hers = opts.group ? vscene : group;
+        hers.removeFromParent();
+        hers.traverse((o) => {
+            if (!lent.has(o.geometry)) o.geometry?.dispose();
+            for (const m of [].concat(o.material || [])) if (!lent.has(m)) m.dispose?.();
+            if (o.isSkinnedMesh && !lent.has(o.skeleton)) o.skeleton?.dispose();
         });
-        for (const x of theirs) if (x?.isTexture) x.dispose();
+        for (const x of new Set(theirs)) if (x?.isTexture) x.dispose();
         slab?.geometry.dispose(); slab?.material.dispose();
         const mixer = ctrl?.charCtrl?._mixer;
         if (mixer) { mixer.stopAllAction(); mixer.uncacheRoot(mixer.getRoot()); }
@@ -1627,6 +1716,7 @@ function* building(opts, pace, so) {
     };
     if (due(2)) yield;
     api.update(0);
+    first = !!pace;
     for (const r of report) console.log(`[bestiary human] ${r}`);
 
     if (pace) yield;

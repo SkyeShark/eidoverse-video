@@ -1,12 +1,13 @@
 import { parseShared, fileBytes } from './gltf_cache.js';
 import { due, through, fixed } from './human_slices.js';
 import { cleanLegTubes } from './human_drivers.js';
+import { planOf, layered, jointsOf, fleshOf, waistIn, overWaist, overShoes, afterJoints, offThighs, pushedByLap, layDown, pushedByRings, hemsOver } from './human_layers.js';
 
 const HC = 'work/bestiary/human_creator', A = `${HC}/clothes/assets`, cut = (kind, lane = kind, sexes = 'FM') => Object.fromEntries([...sexes].map((s) => [s, `${HC}/cl_${lane}/assets/${kind}_${s}.glb`]));
 export const CLOTHES = { tee: cut('tee', 'longsleeve'), jeans: cut('jeans'), shirt: cut('shirt'), hoodie: cut('hoodie'), jumper: cut('jumper'), dress: cut('dress', 'dress', 'F'), sneakers: cut('sneakers'), socks: cut('socks', 'sneakers'), boots: cut('boots'),
     longsleeve: cut('longsleeve'), sweatshirt: cut('sweatshirt'), chinos: cut('chinos'), skirt: cut('skirt', 'skirt', 'F'), denimjacket: cut('denimjacket'),
     rainshell: cut('rainshell'), ribtop: cut('ribtop'), courier: cut('courier'), strapboots: cut('strapboots') };
-const HERE = ["tee_F", "tee_M", "sneakers_F", "sneakers_M", "socks_F", "socks_M", "jeans_F", "jeans_M"];
+const HERE = ["tee_F", "tee_M", "sneakers_F", "sneakers_M", "socks_F", "socks_M", "jeans_F", "jeans_M", "longsleeve_F", "longsleeve_M", "hoodie_F", "hoodie_M", "strapboots_F", "strapboots_M"];
 for (const [k, by] of Object.entries(CLOTHES)) for (const s of Object.keys(by)) if (!HERE.includes(`${k}_${s}`)) delete by[s];
 
 export const DYES = { tee: 0x3a6ea8, jeans: 0x34486b, shirt: 0xc9d6e6, hoodie: 0x8b8f96, jumper: 0xd8ccb6, dress: 0x7c2f3a, sneakers: 0xe6e2d8, socks: 0xefeeea, boots: 0x5b3a26, longsleeve: 0x2b3a55, sweatshirt: 0x6f7f6a, chinos: 0xb8a583, skirt: 0x3a3f4a, denimjacket: 0x4a628a,
@@ -106,27 +107,30 @@ function inverse(M) {
 }
 
 export function overThighs(T, C) {
-    const { Fn, positionLocal, attribute, mix } = T;
-    return Fn(() => {
-        const p = positionLocal.toVar(), low = attribute('_pit', 'vec4').z;
-        for (const [a, b] of [[C[0], C[1]], [C[2], C[3]]]) { const ba = b.xyz.sub(a.xyz), t = p.sub(a.xyz).dot(ba).div(ba.dot(ba).max(1e-6)).clamp(0, 1), v = p.sub(a.xyz.add(ba.mul(t))), d = v.length().max(1e-5); p.addAssign(v.div(d).mul(mix(a.w, b.w, t).sub(d).max(0).mul(low))); }
+    const { Fn, positionLocal, positionPrevious, attribute } = T; waistIn(T, C);
+    return afterJoints(T, Fn((_, builder) => {
+        const p = positionLocal.toVar(), low = attribute('_pit', 'vec4').z; offThighs(T, C, p, low);
+
+        overWaist(T, C, p); if (builder.needsPreviousData?.()) positionPrevious.assign(positionPrevious.add(p.sub(positionLocal)));
         return p;
-    })();
+    })());
 }
 
 export function overLegs(T, C) {
-    const { Fn, positionLocal, attribute, mix } = T;
-    return Fn(() => {
+    const { Fn, positionLocal, positionPrevious, attribute, mix } = T;
+    return afterJoints(T, Fn((_, builder) => {
         const p = positionLocal.toVar(), low = attribute('_pit', 'vec4').z;
         for (const o of [0, 4]) for (let q = 0; q < 3; q++) { const a = C[o + q], b = C[o + q + 1], ba = b.xyz.sub(a.xyz), t = p.sub(a.xyz).dot(ba).div(ba.dot(ba).max(1e-6)).clamp(0, 1), v = p.sub(a.xyz.add(ba.mul(t))), d = v.length().max(1e-5); p.addAssign(v.div(d).mul(mix(a.w, b.w, t).sub(d).max(0).mul(low))); }
+        if (builder.needsPreviousData?.()) positionPrevious.assign(positionPrevious.add(p.sub(positionLocal)));
         return p;
-    })();
+    })());
 }
 
 export function pushedByThighs(mesh, P) {
     const U = mesh.material.userData.garment.uniforms, C = (U.legs ?? U.thighs ?? []).map((u) => u.value), low = mesh.geometry.attributes._pit, S = U.legs ? [0, 1, 2, 4, 5, 6].map((k) => [C[k], C[k + 1]]) : C.length ? [[C[0], C[1]], [C[2], C[3]]] : [];
+    if (!U.legs && U.thighs?.lap) return pushedByRings(mesh, pushedByLap(mesh, P));
     for (let i = 0; i < low.count; i++) { const w = low.getZ(i); if (w > 0) for (const [a, b] of S) { const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, q = 3 * i, t = Math.min(1, Math.max(0, ((P[q] - a.x) * bx + (P[q + 1] - a.y) * by + (P[q + 2] - a.z) * bz) / Math.max(1e-6, bx * bx + by * by + bz * bz))), x = P[q] - a.x - bx * t, y = P[q + 1] - a.y - by * t, z = P[q + 2] - a.z - bz * t, d = Math.max(1e-5, Math.hypot(x, y, z)), s = Math.max(0, a.w + (b.w - a.w) * t - d) * w / d; P[q] += x * s; P[q + 1] += y * s; P[q + 2] += z * s; } }
-    return P;
+    return pushedByRings(mesh, P);
 }
 
 const HEM = [['thigh_', 'calf_', 0.20], ['thigh_', 'calf_', 0.52]], SKIRT = [['thigh_', 'calf_', 0.16], ['thigh_', 'calf_', 0.60], ['calf_', 'foot_', 0.03], ['calf_', 'foot_', 0.45]];
@@ -134,21 +138,29 @@ function legsUnder(mesh, body, room = 0.006) {
     const T = globalThis.THREE, G = mesh.material.userData.garment.uniforms, U = G.legs ?? G.thighs; if (!U) return null;
     const ends = G.legs ? SKIRT : HEM, sk = body.skeleton, at = (n) => sk.bones.findIndex((b) => b.name === n), si = body.geometry.attributes.skinIndex, sw = body.geometry.attributes.skinWeight, M = new T.Matrix4(), I = new T.Matrix4(), v = new T.Vector3();
     const pts = {}; for (const s of ['L', 'R']) for (const part of new Set(ends.map((e) => e[0]))) { const own = new Set(sk.bones.flatMap((b, i) => (b.name.startsWith(part.slice(0, -1)) && b.name.endsWith('_' + s) ? [i] : []))), l = pts[part + s] = []; for (let i = 0; i < si.count; i++) { let w = 0; for (let c = 0; c < 4; c++) if (own.has(si.getComponent(i, c))) w += sw.getComponent(i, c); if (w > 0.55) l.push(i); } }
-    const places = ['L', 'R'].flatMap((s, k) => ends.map(([a, b, f], e) => ({ bone: at(a + s), next: at(b + s), f, pts: pts[a + s], u: U[ends.length * k + e], end: new T.Vector4() }))), rest = (i) => M.copy(sk.boneInverses[i]).invert().elements.slice(12, 15);
-    const fit = () => { const P = body.geometry.attributes.position; for (const L of places) { const H = rest(L.bone), K = rest(L.next), f = L.f;
+    const places = ['L', 'R'].flatMap((s, k) => ends.map(([a, b, f], e) => ({ bone: at(a + s), next: at(b + s), f, part: a + s, pts: pts[a + s], u: U[ends.length * k + e], end: new T.Vector4() }))), rest = (i) => M.copy(sk.boneInverses[i]).invert().elements.slice(12, 15);
+
+    const legOf = (cut, part) => ((cut.legs ??= {})[part] ??= (() => { const own = new Set(sk.bones.flatMap((b, i) => (b.name.startsWith(part.slice(0, -2)) && b.name.endsWith(part.slice(-2)) ? [i] : []))), l = []; for (let i = 0; i < cut.n; i++) { if (cut.bound.inner[i]) continue; let w = 0; for (let c = 0; c < 4; c++) if (own.has(cut.skinIndex.getComponent(i, c))) w += cut.skinWeight.getComponent(i, c); if (w > 0.55) l.push(i); } return l; })());
+    let lies = false; const hip = at('pelvis'), fit = (below = null, under = 0) => { lies = !!below; const P = below ? below.r.pos : body.geometry.attributes.position, air = below ? 0.003 + 0.004 * under : room; for (const L of places) { const H = rest(L.bone), K = rest(L.next), f = L.f;
         const y = H[1] + (K[1] - H[1]) * f, cx = H[0] + (K[0] - H[0]) * f, cz = H[2] + (K[2] - H[2]) * f, out = Math.sign(H[0]), S = [0, 0, 0, 0, 0, 0, 0, 0, 0]; let n = 0;
 
-        for (const i of L.pts) { if (Math.abs(P.getY(i) - y) > 0.02) continue; const x = P.getX(i) - cx, z = P.getZ(i) - cz; if (x * out < -0.03) continue; const q = x * x + z * z; S[0] += x * x; S[1] += x * z; S[2] += x; S[3] += z * z; S[4] += z; S[5] += q * x; S[6] += q * z; S[7] += q; n++; }
+        for (const i of below ? legOf(below.cut, L.part) : L.pts) { if (Math.abs(P.getY(i) - y) > 0.02) continue; const x = P.getX(i) - cx, z = P.getZ(i) - cz; if (x * out < -0.03) continue; const q = x * x + z * z; S[0] += x * x; S[1] += x * z; S[2] += x; S[3] += z * z; S[4] += z; S[5] += q * x; S[6] += q * z; S[7] += q; n++; }
         if (n < 12) { L.end.set(cx, y, cz, 0); continue; }
         const m = [[S[0], S[1], S[2], S[5]], [S[1], S[3], S[4], S[6]], [S[2], S[4], n, S[7]]]; for (let c = 0; c < 3; c++) { const d = m[c][c] || 1e-12; for (let j = c; j < 4; j++) m[c][j] /= d; for (let r = 0; r < 3; r++) if (r !== c) { const g = m[r][c]; for (let j = c; j < 4; j++) m[r][j] -= g * m[c][j]; } }
-        const a = m[0][3] / 2, b = m[1][3] / 2, r = Math.sqrt(Math.max(1e-6, m[2][3] + a * a + b * b)); L.end.set(cx + a, y, cz + b, Math.min(0.16, r) + room); } };
-    const move = () => { I.copy(mesh.matrixWorld).invert(); for (const L of places) { const b = sk.bones[L.bone]; b.updateWorldMatrix(true, false); M.multiplyMatrices(b.matrixWorld, sk.boneInverses[L.bone]).premultiply(I); v.set(L.end.x, L.end.y, L.end.z).applyMatrix4(M); L.u.value.set(v.x, v.y, v.z, L.end.w); } };
+        const a = m[0][3] / 2, b = m[1][3] / 2, r = Math.sqrt(Math.max(1e-6, m[2][3] + a * a + b * b)); L.end.set(cx + a, y, cz + b, Math.min(0.16, r) + air); } };
+    const move = () => { mesh.updateWorldMatrix(true, false); I.copy(mesh.matrixWorld).invert();
+        for (const L of places) { const b = sk.bones[L.bone]; b.updateWorldMatrix(true, false); M.multiplyMatrices(b.matrixWorld, sk.boneInverses[L.bone]).premultiply(I); v.set(L.end.x, L.end.y, L.end.z).applyMatrix4(M); L.u.value.set(v.x, v.y, v.z, L.end.w); }
+        if (U.lap) layDown(U, lies ? M.multiplyMatrices(sk.bones[hip].matrixWorld, sk.boneInverses[hip]).premultiply(I).elements : null); };
     fit(); return { fit, move, places };
 }
 
 export function nearer(T, by) {
-    const { cameraProjectionMatrix: P, positionView: v, vec4, float } = T; return P.mul(vec4(v.mul(float(1).sub(by.div(v.length().max(0.2)).mul(float(1).sub(P.element(3).element(3))))), 1));
+    const { cameraProjectionMatrix: P, positionView: v, vec4, float } = T; return P.mul(vec4(v.mul(float(1).sub(by.sub(sunk(T)).div(v.length().max(0.2)).mul(float(1).sub(P.element(3).element(3))))), 1));
 }
+
+const sunk = (T) => T.Fn((_, builder) => (builder.hasGeometryAttribute('_sink') ? T.attribute('_sink', 'vec2').x : T.float(0)))();
+
+const shaded = (T) => afterJoints(T, T.Fn((_, builder) => { const p = T.positionLocal; return builder.hasGeometryAttribute('_sink') ? p.add(T.modelWorldMatrixInverse.mul(T.vec4(T.cameraWorldMatrix.mul(T.vec4(0, 0, -1, 0)).xyz, 0)).xyz.mul(T.attribute('_sink', 'vec2').x)) : p; })());
 
 function settle(g, body, room = 0.006) {
     const P = g.r.pos.array, P0 = g.r.pos0, B = body.pos.array, B0 = body.pos0, N = body.nrm.array, N0 = body.nrm0, { K, idx, wid, nw } = g, need = new Float32Array(nw), way = new Float32Array(3 * nw), loose = g.cut.bound.skirt?.loose;
@@ -174,50 +186,17 @@ const layerOf = (g) => g.cut.own.layer ?? 3, cell = (a, b, c) => ((a + 512) * 10
 
 function cells(P, C, not = null) { const m = new Map(); for (let i = 0; i < P.length / 3; i++) { if (not?.(i)) continue; const k = cell(Math.floor(P[3 * i] / C), Math.floor(P[3 * i + 1] / C), Math.floor(P[3 * i + 2] / C)), l = m.get(k); if (l) l.push(i); else m.set(k, [i]); } return m; }
 
-const GAP = 0.0028;
-
-const airOver = (h) => (layerOf(h) >= 2 ? 0.008 : 0.0045);
-
-const folder = (g) => g.path.slice(0, g.path.lastIndexOf('/')), pair = (sock, shoe) => layerOf(sock) === 0 && layerOf(shoe) === 1 && folder(sock) === folder(shoe);
-function over(worn) {
-    for (let o = 1; o < worn.length; o++) {
-        const g = worn[o], P = g.r.pos.array, need = new Float32Array(g.nw), way = new Float32Array(3 * g.nw); let hit = false;
-        for (const h of worn.slice(0, o)) {
-            if (layerOf(h) >= layerOf(g) || pair(h, g)) continue; const Q = h.r.pos.array, N = h.r.nrm.array, near = through(nearestOf(g.cut, h.cut)), air = airOver(h);
-            for (let i = 0; i < g.r.n; i++) { const v = 3 * near[i]; if (v < 0) continue; const a = P[3 * i] - Q[v], b = P[3 * i + 1] - Q[v + 1], c = P[3 * i + 2] - Q[v + 2], d = a * N[v] + b * N[v + 1] + c * N[v + 2], side = a * a + b * b + c * c - d * d; if (d >= air || d < -0.035 || side > 2.6e-4) continue;
-                const q = g.wid[i], k = air - d; if (k > need[q]) { need[q] = k; way[3 * q] = N[v]; way[3 * q + 1] = N[v + 1]; way[3 * q + 2] = N[v + 2]; hit = true; } }
-        }
-        if (hit) { spread(g, need, way); g.r.pos.needsUpdate = true; g.r.moved = true; g.carrier.apply(true); }
-    }
-}
-
-function* nearestOf(a, b) {
-    a.near ??= new Map(); if (a.near.has(b)) return a.near.get(b);
-    const C = 0.035, P = a.pos0, Q = b.pos0, inner = b.bound?.inner, grid = cells(Q, C, inner ? (i) => inner[i] : (i) => b.pit.getW(i) > 0.5), out = new Int32Array(a.n).fill(-1);
-    for (let i = 0; i < a.n; i++) { if (!(i & 255) && due()) yield; const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], u = Math.floor(x / C), v = Math.floor(y / C), w = Math.floor(z / C); let best = C * C;
-        for (let e = -1; e < 2; e++) for (let f = -1; f < 2; f++) for (let k = -1; k < 2; k++) for (const s of grid.get(cell(u + e, v + f, w + k)) ?? []) { const d = (Q[3 * s] - x) ** 2 + (Q[3 * s + 1] - y) ** 2 + (Q[3 * s + 2] - z) ** 2; if (d < best) { best = d; out[i] = s; } } }
-    a.near.set(b, out); return out;
-}
-
-const deep = new Map();
-function* under(inner, outers) {
-    const id = `${inner.path} < ${outers.map((o) => o.path).join()}`; if (!outers.length) return inner.lists; if (deep.has(id)) return deep.get(id);
-    const P = inner.pos0, N = inner.nrm0, n = inner.n, C = 0.03, room = (inner.own.layer ?? 3) === 2 ? 0.15 : 0.05, bare = new Uint8Array(n).fill(1);
-    for (const { pos0: Q, pit } of outers) { const grid = cells(Q, C, (i) => pit.getW(i) > 0.5);
-        for (let i = 0; i < n; i++) { if (!(i & 127) && due()) yield; if (!bare[i]) continue; const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], a = Math.floor(x / C), b = Math.floor(y / C), c = Math.floor(z / C);
-            for (let e = -2; e < 3 && bare[i]; e++) for (let f = -2; f < 3 && bare[i]; f++) for (let k = -2; k < 3 && bare[i]; k++) for (const q of grid.get(cell(a + e, b + f, c + k)) ?? []) { const u = Q[3 * q] - x, v = Q[3 * q + 1] - y, w = Q[3 * q + 2] - z, d = u * N[3 * i] + v * N[3 * i + 1] + w * N[3 * i + 2]; if (d > -0.035 && d < 0.05 && u * u + v * v + w * w - d * d < (d < -0.006 ? 3.2e-4 : 1.8e-4)) { bare[i] = 0; break; } } } }
-    const open = new Map(); for (let i = 0; i < n; i++) if (bare[i]) { const k = cell(Math.floor(P[3 * i] / room), Math.floor(P[3 * i + 1] / room), Math.floor(P[3 * i + 2] / room)), l = open.get(k); if (l) l.push(i); else open.set(k, [i]); }
-    const hid = new Uint8Array(n); for (let i = 0; i < n; i++) { if (!(i & 255) && due()) yield; if (bare[i]) continue; const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2], a = Math.floor(x / room), b = Math.floor(y / room), c = Math.floor(z / room); let free = false;
-        for (let e = -1; e < 2 && !free; e++) for (let f = -1; f < 2 && !free; f++) for (let k = -1; k < 2 && !free; k++) for (const v of open.get(cell(a + e, b + f, c + k)) ?? []) if ((P[3 * v] - x) ** 2 + (P[3 * v + 1] - y) ** 2 + (P[3 * v + 2] - z) ** 2 < room * room) { free = true; break; } hid[i] = free ? 0 : 1; }
-    const lists = inner.lists.map((ix) => without(ix, n, (v) => hid[v]));
-    deep.set(id, lists); return lists;
-}
-
 function without(ix, points, hid) { const S = ix.array, k = []; for (let t = 0; t < S.length; t += 3) if (!(hid(S[t]) && hid(S[t + 1]) && hid(S[t + 2]))) k.push(S[t], S[t + 1], S[t + 2]); if (!k.length) k.push(S[0], S[0], S[0]); return new globalThis.THREE.BufferAttribute(points > 65535 ? Uint32Array.from(k) : Uint16Array.from(k), 1); }
 
 const thinned = new Map(), THIN = new WeakSet();
 function covers(body) {
-    const all = body.geometry.index.count, points = body.geometry.attributes.position.count, draws = []; let who = '', bits = null, afar = null;
+    const all = body.geometry.index.count, points = body.geometry.attributes.position.count, draws = []; let who = '', bits = null, afar = null, flesh = null, low = null, seen = -1;
+
+    const pressed = (P) => {
+        if (!flesh || P === low || P.isInterleavedBufferAttribute) return P; if (low?.array.length !== P.array.length) { low = new globalThis.THREE.BufferAttribute(new Float32Array(P.array.length), 3); seen = -1; }
+        if (seen !== P.version) { seen = P.version; const L = low.array, N = body.geometry.attributes.normal, { ids, by } = flesh; L.set(P.array); for (let k = 0; k < ids.length; k++) { const v = ids[k], s = by[k]; L[3 * v] -= s * N.getX(v); L[3 * v + 1] -= s * N.getY(v); L[3 * v + 2] -= s * N.getZ(v); } low.needsUpdate = true; }
+        return low;
+    };
     const thin = (a) => {
         if (!bits || THIN.has(a)) return a;
         const key = `${who} ${a.count}`; if (!thinned.has(key)) { const from = a.count < 0.3 * all ? afar : bits, l = without(a, points, (v) => (from[v >> 3] >> (v & 7)) & 1); THIN.add(l); thinned.set(key, l); }
@@ -225,12 +204,12 @@ function covers(body) {
     };
 
     const hook = (o) => { const before = o.onBeforeRender, after = o.onAfterRender, kept = []; draws.push([o, kept]);
-        o.onBeforeRender = function (r, s, c, geometry, m, g) { kept.push(geometry.index); geometry.index = thin(geometry.index); before.call(this, r, s, c, geometry, m, g); };
-        o.onAfterRender = function (r, s, c, geometry, m, g) { after.call(this, r, s, c, geometry, m, g); if (kept.length) geometry.index = kept.pop(); }; };
+        o.onBeforeRender = function (r, s, c, geometry, m, g) { kept.push([geometry.index, geometry.attributes.position]); geometry.index = thin(geometry.index); geometry.attributes.position = pressed(geometry.attributes.position); before.call(this, r, s, c, geometry, m, g); };
+        o.onAfterRender = function (r, s, c, geometry, m, g) { after.call(this, r, s, c, geometry, m, g); if (kept.length) [geometry.index, geometry.attributes.position] = kept.pop(); }; };
     hook(body);
     return { hook, set(cuts) { const join = (k) => { if (!cuts.length) return null; const u = new Uint8Array(cuts[0][k].length); for (const f of cuts) for (let i = 0; i < u.length; i++) u[i] |= f[k][i]; return u; }; who = cuts.map((c) => c.path).sort().join(); bits = join('bits'); afar = join('far'); return thin(body.geometry.index).count; },
 
-        whole() { for (const [, kept] of draws) if (kept.length) { body.geometry.index = kept[0]; kept.length = 0; } }, forget(o) { const i = draws.findIndex((d) => d[0] === o); if (i > 0) draws.splice(i, 1); } };
+        whole() { for (const [, kept] of draws) if (kept.length) { [body.geometry.index, body.geometry.attributes.position] = kept[0]; kept.length = 0; } }, press(f) { flesh = f; seen = -1; }, forget(o) { const i = draws.findIndex((d) => d[0] === o); if (i > 0) draws.splice(i, 1); } };
 }
 
 export function shade(T, by) { const { positionWorld, normalWorldGeometry, frontFacing, select, float } = T; return positionWorld.add(normalWorldGeometry.mul(select(frontFacing, float(by), float(-by)))); }
@@ -250,7 +229,7 @@ async function cutFrom(kind, path, body) {
     const g = src.geometry, A = g.attributes, n = A.position.count, si = A.skinIndex, at = new Uint16Array(4 * n), list = (a) => Float32Array.from({ length: 3 * n }, (_, i) => a.getComponent((i / 3) | 0, i % 3)), get = (i) => gltf.parser.getDependency('accessor', i);
     for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) at[4 * i + q] = ids[si.getComponent(i, q)];
     const [bits, far, ...levels] = await Promise.all([own.hides.bits, own.hides.far, ...own.levels].map(get)), skinIndex = new T.Uint16BufferAttribute(at, 4);
-    const c = { kind, path, own, n, pos0: list(A.position), nrm0: list(A.normal), uv: A.uv, pit: A._pit, skinIndex, skinWeight: A.skinWeight, lists: [g.index, ...levels.slice(1)], morph: { ...g.morphAttributes }, bits: bits.array, far: far.array, page: await pageOf(path, gltf, own.page), fabric: await fabricOf(own.fabric ?? 'jersey'), near: null, bound: null, skirt: false };
+    const c = { kind, path, own, n, pos0: list(A.position), nrm0: list(A.normal), uv: A.uv, pit: A._pit, skinIndex, skinWeight: A.skinWeight, lists: [g.index, ...levels.slice(1)], morph: { ...g.morphAttributes }, bits: bits.array, far: far.array, page: await pageOf(path, gltf, own.page), fabric: await fabricOf(own.fabric ?? 'jersey'), bound: null, skirt: false };
 
     { const m = c.fabric.make({ page: c.page, tile: c.fabric.tile, garment: own, dye: 0, name: 'a look', kit: { matte, nearer, overThighs, overLegs, calm } }); c.skirt = !!(own.skirt || m.userData.garment?.uniforms?.legs); m.dispose(); }
 
@@ -327,10 +306,12 @@ function* boundTo(cut, b) {
 
 function made(cut, dye, body) {
     const T = globalThis.THREE, { kind, own } = cut, geo = new T.BufferGeometry(), pos = new T.BufferAttribute(cut.pos0.slice(), 3), nrm = new T.BufferAttribute(cut.nrm0.slice(), 3), layer = own.layer ?? 3;
-    for (const [k, a] of [['position', pos], ['normal', nrm], ['uv', cut.uv], ['_pit', cut.pit], ['skinIndex', cut.skinIndex], ['skinWeight', cut.skinWeight]]) geo.setAttribute(k, a); geo.setIndex(cut.lists[0]); geo.morphAttributes = { ...cut.morph }; geo.morphTargetsRelative = true;
+    for (const [k, a] of [['position', pos], ['normal', nrm], ['uv', cut.uv], ['_pit', cut.pit], ['skinIndex', cut.skinIndex], ['skinWeight', cut.skinWeight]]) geo.setAttribute(k, a); geo.setAttribute('_sink', new T.BufferAttribute(new Float32Array(2 * cut.n), 2)); geo.setIndex(cut.lists[0]);
+     geo.morphAttributes = { ...cut.morph }; geo.morphTargetsRelative = true;
     const mat = cut.fabric.make({ page: cut.page, tile: cut.fabric.tile, garment: own, dye, name: `cloth_${kind}`, kit: { matte, nearer, overThighs, overLegs, calm } }), mesh = new T.SkinnedMesh(geo, mat), U = mat.userData.garment.uniforms;
-    mesh.name = `garment_${kind}`; mesh.userData.sewn = true; mesh.userData.layer = layer; mesh.userData.levels = cut.lists; mesh.bind(body.skeleton, body.bindMatrix); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (U.nearer) U.nearer.value = NEARER[layer] ?? 0.009;
-    mat.receivedShadowPositionNode ??= shade(T, SHADE[layer] ?? 0.004);
+    mesh.name = `garment_${kind}`; mesh.userData.sewn = true; mesh.userData.layer = layer; if (layer === 2 && !cut.skirt && !mat.positionNode) mat.positionNode = overShoes(T, U);
+    mesh.userData.levels = cut.lists; mesh.bind(body.skeleton, body.bindMatrix); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (U.nearer) U.nearer.value = NEARER[layer] ?? 0.009;
+    mat.receivedShadowPositionNode ??= shade(T, SHADE[layer] ?? 0.004); mat.castShadowPositionNode ??= shaded(T);
     if (own.sway) { mesh.morphTargetInfluences = new Array(geo.morphAttributes.position.length).fill(0); mesh.userData.sway = sway(mesh, own.sway); }
     const legs = legsUnder(mesh, body); if (legs) mesh.userData.thighs = legs;
     const { K, idx, wt, far, wid, nw, start, nbr, cnt } = cut.bound, r = { mesh, geo, n: cut.n, pos, pos0: cut.pos0, nrm, nrm0: cut.nrm0, tan: null, tan0: null, moved: false };
@@ -361,13 +342,17 @@ function place(g, b) {
     r.pos.needsUpdate = true; r.moved = b.moved; g.carrier.apply(b.moved); r.geo.boundingBox = r.geo.boundingSphere = null;
 }
 
+export const ARM_ROOM = { tee: 3.5, longsleeve: 3, shirt: 3, sweatshirt: 4, hoodie: 4.5, jumper: 4.5, denimjacket: 5, rainshell: 5 };
+function armRoom(h, on) { const U = h.vrm?.scene?.userData; if (!U) return; U.armCloth = Math.max(0, ...on.map((g) => g.cut.own.arms ?? ARM_ROOM[g.kind] ?? 0)); U.armDrivers?.setClothDeg?.(U.armCloth); }
+
 export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f) => f(), hair = null }) {
-    const skin = covers(body), S = { on: [], coming: [], lift: 0 }; for (const o of body.parent.children) if (o !== body && o.isMesh && o.geometry === body.geometry) skin.hook(o);
+    const skin = covers(body), base = jointsOf(body), S = { on: [], coming: [], lift: 0, plan: null, hems: null };
+    for (const o of body.parent.children) if (o !== body && o.isMesh && o.geometry === body.geometry) skin.hook(o);
     let asked = 0, gone = false, rest = null, laid = null;
 
     const record = () => h._identity?.recOf('skin_BODY') ?? (rest ??= (({ position: pos, normal: nrm }) => ({ mesh: body, n: pos.count, pos, nrm, pos0: pos.array.slice(), nrm0: nrm.array.slice(), moved: false }))(body.geometry.attributes));
 
-    const lay = () => { const b = record(); for (const g of S.on) { place(g, b); g.mesh.userData.thighs?.fit(); } over(S.on); laid = Float32Array.from(b.pos.array); hair?.wear(S.on); };
+    const lay = () => { const b = record(); for (const g of S.on) { place(g, b); g.mesh.userData.thighs?.fit(layerOf(g) > 2 ? S.on.find((x) => layerOf(x) === 2 && !x.cut.skirt) : null, S.on.filter((x) => layerOf(x) > 2 && layerOf(x) < layerOf(g)).length); } layered(S.on, S.plan, body, b); S.hems = hemsOver(S.on, body, base, S.plan); skin.press(fleshOf(S.plan, body)); laid = Float32Array.from(b.pos.array); hair?.wear(S.on); };
 
     const follow = () => { if (!S.on.length) return; const B = record().pos.array; if (laid?.length === B.length) { let i = 0; while (i < B.length && B[i] === laid[i]) i++; if (i === B.length) return; } lay(); };
     const free = (g) => { g.mesh.removeFromParent(); g.mesh.geometry.dispose(); g.mesh.material.dispose(); };
@@ -378,7 +363,7 @@ export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f)
 
     const barefoot = () => { const l = S.on.map((g) => [g.mesh, g.mesh.parent]); for (const [m] of l) m.removeFromParent(); return () => { for (const [m, p] of l) if (!m.parent) p?.add(m); }; };
 
-    const update = () => { skin.whole(); for (const g of S.on) { g.mesh.userData.sway?.(); g.mesh.userData.thighs?.move(); } };
+    const update = () => { skin.whole(); for (const g of S.on) { g.mesh.userData.sway?.(); g.mesh.userData.thighs?.move(); } S.hems?.(); };
     function* steps(o, { ready = null, seen = null } = {}) {
         const list = listFor(sex, o), me = ++asked, next = [], fresh = [], late = () => gone || me !== asked; let there = false;
         try {
@@ -388,8 +373,7 @@ export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f)
             const cut = yield cutOf(w.kind, w.path, body); if (due(3)) yield; yield* asBuilt(() => boundTo(cut, record())); if (due(8)) yield; if (late()) return false;
             const g = made(cut, w.dye, body); next.push([g, w.dye]); fresh.push(g);
         }
-        next.sort((a, b) => layerOf(a[0]) - layerOf(b[0])); const lists = [];
-        for (const [g] of next) { const outers = next.map((x) => x[0]).filter((x) => layerOf(x) > layerOf(g)).map((x) => x.cut); for (const c of outers) yield* nearestOf(c, g.cut); lists.push(yield* under(g.cut, outers)); if (due(2)) yield; }
+        next.sort((a, b) => layerOf(a[0]) - layerOf(b[0])); const plan = yield* asBuilt(() => planOf(next.map((x) => x[0].cut), record(), base)), lists = plan.each.map((e) => e.lists);
         if (hair) yield* hair.ready(next.map((x) => x[0]));
         if (late()) return false;
         if (ready && fresh.length) {
@@ -399,11 +383,12 @@ export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f)
 
         const off = S.on.filter((g) => !next.some((x) => x[0] === g)), tint = ([g, colour]) => { const s = said.get(g.kind); g.mesh.material.userData.garment.uniforms.dye.value.set(s?.[0] === me ? s[1] : colour); };
         if (!off.length && !fresh.length) { there = true; next.forEach(tint); shine(o); seen?.([], []); return wears() ?? {}; }
-        S.on = next.map((x) => x[0]); S.coming = []; there = true;
+        S.on = next.map((x) => x[0]); S.plan = plan; S.coming = []; there = true;
         for (const g of fresh) if (!g.mesh.parent) body.parent.add(g.mesh);
         shine(o);
-        next.forEach(([g, colour], i) => { g.mesh.geometry.setIndex(lists[i][0]); g.mesh.userData.levels = lists[i]; tint([g, colour]); names[g.kind] = g.mesh.material; ladder()?.wear(g.mesh); });
-        S.lift = Math.max(0, ...S.on.map((g) => g.cut.own.lift ?? 0)); const drawn = skin.set(S.on.map((g) => g.cut));
+        next.forEach(([g, colour], i) => { const k = g.mesh.geometry.attributes._sink, { sink: d, high: u } = plan.each[i]; for (let v = 0; v < k.count; v++) { k.array[2 * v] = d ? d[v] : 0; k.array[2 * v + 1] = u ? u[v] : 0; } k.needsUpdate = true; g.mesh.geometry.setIndex(lists[i][0]); g.mesh.userData.levels = lists[i]; tint([g, colour]); names[g.kind] = g.mesh.material; ladder()?.wear(g.mesh); });
+        S.lift = Math.max(0, ...S.on.map((g) => g.cut.own.lift ?? 0)); armRoom(h, S.on);
+        const drawn = skin.set(plan.skin ? [plan.skin] : S.on.map((g) => g.cut));
         asBuilt(lay); update(); hair?.again();
         for (const g of off) { ladder()?.leave(g.mesh); if (names[g.kind] === g.mesh.material) delete names[g.kind]; }
         seen?.(fresh.map((g) => g.mesh), off.map((g) => g.mesh));
@@ -412,5 +397,5 @@ export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f)
         return wears() ?? {};
         } finally { if (!there) { for (const g of fresh) free(g); S.coming = []; } }
     }
-    return { steps, dye, wears, update, follow, barefoot, covers: skin.hook, uncovers: skin.forget, kit: { nearer, overThighs, overLegs, shade: (T, o) => shade(T, SHADE[o.userData.layer] ?? 0.004) }, get lift() { return S.lift; }, get say() { return S.say ?? ''; }, get meshes() { return S.on.map((g) => g.mesh); }, get coming() { return S.coming.map((g) => g.mesh); }, dispose() { gone = true; asked++; } };
+    return { steps, dye, wears, update, follow, barefoot, covers: skin.hook, uncovers: skin.forget, kit: { nearer, overThighs, overLegs, shaded, shade: (T, o) => shade(T, SHADE[o.userData.layer] ?? 0.004) }, get lift() { return S.lift; }, get say() { return S.say ?? ''; }, get meshes() { return S.on.map((g) => g.mesh); }, get coming() { return S.coming.map((g) => g.mesh); }, dispose() { gone = true; asked++; } };
 }

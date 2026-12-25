@@ -556,7 +556,7 @@ function wearMonocle(creature, acc, opts) {
         aW.add(eW).multiplyScalar(0.5);
         const dist = camW.setFromMatrixPosition(camera.matrixWorld).distanceTo(aW);
         const pw = pitch * sW.setFromMatrixScale(holder.matrixWorld).x;
-        lv.px = pw * lv.H * (camera.zoom ?? 1) / (2 * Math.max(dist, 1e-9) * Math.tan(camera.fov * Math.PI / 360));
+        lv.px = pw * lv.H * (camera.zoom ?? 1) / (2 * Math.max(dist, 1e-9) * Math.abs(Math.tan(camera.fov * Math.PI / 360)));
         setLevel(lv.px >= LOD.fine ? 0 : lv.px >= LOD.tube ? 1 : 2);
     };
     const P = Array.from({ length: N + 1 }, () => new THREE.Vector3());
