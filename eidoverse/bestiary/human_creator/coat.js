@@ -2362,16 +2362,18 @@ export function coatPosition(m, mesh, CU, opts = {}) {
     }
 
     const over = opts.overCloth ?? null, flat = over && offPosed ? THREE.step(fd.w.sub(1.0), 1e-3) : null;
-    const word = !over ? null : (flat ? over.last(THREE.mix(C0, Ps, flat), THREE.mix(off.length().add(over.round), float(over.keeps), flat)) : over.last(Ps, float(over.keeps))).toVar();
+    const wide = flat ? off.length().toVar() : null, askedFirst = () => { wide?.toStack(); };
+    const word = !over ? null : (flat ? over.last(THREE.mix(C0, Ps, flat), THREE.mix(wide.add(over.round), float(over.keeps), flat)) : over.last(Ps, float(over.keeps))).toVar();
     const outOf = word ? N.mul(word.xyz.dot(Ns)).add(T.mul(word.xyz.dot(Ts))).add(B.mul(word.xyz.dot(Bs))) : null;
 
     const pos = word ? centre.add(off.mul(scale)).add(disp).add(outOf) : centre.add(off.mul(scale)).add(disp);
 
     if (opts.motionVectors === false) {
-        m.positionNode = word ? THREE.Fn(() => { over.share.assign(word.w); return pos; })() : pos;
+        m.positionNode = word ? THREE.Fn(() => { askedFirst(); over.share.assign(word.w); return pos; })() : pos;
     } else {
         const nBones = mesh.skeleton?.bones?.length || 0;
         m.positionNode = THREE.Fn((builder) => {
+            askedFirst();
             if (nBones > 0 && builder.needsPreviousData()) {
                 const prevBones = THREE.referenceBuffer('skeleton.previousBoneMatrices', 'mat4', nBones);
                 const Cp0 = sk.getSkinnedPosition(prevBones, centre);
@@ -2403,7 +2405,7 @@ export function coatPosition(m, mesh, CU, opts = {}) {
     if (over) mesh.userData.overCloth = over;
 
     m.castShadowPositionNode = offPosed ? centre.add(off).add(disp) : P;
-    if (word) { const p = m.castShadowPositionNode; m.castShadowPositionNode = THREE.Fn(() => { over.share.assign(word.w); return p.add(outOf); })(); }
+    if (word) { const p = m.castShadowPositionNode; m.castShadowPositionNode = THREE.Fn(() => { askedFirst(); over.share.assign(word.w); return p.add(outOf); })(); }
 
     if (m.coatAOMaterial) {
         m.coatAOMaterial.positionNode = m.positionNode;
