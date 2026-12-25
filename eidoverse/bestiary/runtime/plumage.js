@@ -78,6 +78,7 @@ export function setAir(U, k) {
     for (const o of U.meshes) {
         const D = o.morphTargetDictionary;
         if (D?.sleek !== undefined) o.morphTargetInfluences[D.sleek] = k;
+        if (D?.legs !== undefined) o.morphTargetInfluences[D.legs] = k;
         if (D?.open !== undefined) o.morphTargetInfluences[D.open] = k;        // (a bird that flies sets this one by the wing's fold: bird_flight.js)
     }
 }

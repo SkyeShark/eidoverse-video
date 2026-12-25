@@ -1400,11 +1400,27 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     };
     ['speed', 'turn', 'walkTo', 'setHeading'].forEach(wrapCall);
     const at = (o) => o?.at ?? ctl.now;
+    // A WORD INSTEAD OF DEGREES: tail('up' | 'level' | 'low'): where the line from the tail's root to its last joint shall point, degrees above the horizon (rec.tailWords may say otherwise; of a dock with long hair, more than eight pieces, only the
+    // dock rises). The number that brings it there is looked for on his own joints as he stands: a tail has three to ten pieces and its own rest, so -30 lifts a wolf's by 80 degrees and a bighorn's by 44, and an elephant's joints point the other way.
+    // A plain number means what it always did: degrees laid on top, minus lifts it in nearly all.
+    const tailWord = (w, t) => {
+        const tl = rec.tail || [], to = rec.tailWords?.[w] ?? (tl.length > 8 ? { up: -25, level: -45, low: -82 } : { up: 55, level: 0, low: -82 })[w];
+        if (to == null) { console.warn(`[Bestiary] tail('${w}')? 'up', 'level', 'low', or degrees`); return told('tail', t, 0); }
+        if (tl.length < 2) return 0;
+        const po = poseAt(t), tw = mixGait(carriageAt(t), 'tail', tl.length), m = po.tailBends * R, P = tl.map((n) => J(n)), d = new V3(), bent = (x) => { const a = Math.abs(x) / m; return a < 0.6 ? x : Math.sign(x) * m * (0.6 + 0.4 * Math.tanh((a - 0.6) / 0.4)); };
+        let best = 0, miss = 1e9;
+        for (let x = -60; x <= 60; x += 2) {
+            const D = new Q(), p = new V3(); let asked = 0, turned = 0;
+            for (let i = 0; i + 1 < P.length; i++) { asked += ((po.tail[i] || 0) + tw[i] + x * (i < 2 ? 1 : 0.4)) * R; const q = bent(asked - turned); turned += q; D.multiply(K.local(P[i], ZAX, q)); p.add(d.copy(P[i + 1].p0).sub(P[i].p0).applyQuaternion(D)); }
+            const off = Math.abs(Math.atan2(p.y, -p.z) / R - to) + 0.15 * Math.abs(x); if (off < miss) { miss = off; best = x; }
+        }
+        return best;
+    };
     const animal = {
         // (pose() gives back the seconds until he is there; takes() says them without telling him: lying down and getting up take the time his size needs)
         pose: (n, o = {}) => { tell(at(o), { pose: n, in: 1.2, ...o }); return lists.pose.at(-1).d; }, takes: (n, o = {}) => { let v = 'stand'; for (const e of lists.pose) if (e.t <= at(o)) v = e.v; return timeOf(v, n, o.in ?? 1.2); },
         look: (y, p = 0, o = {}) => tell(at(o), { look: [y, p], in: 0.5, ...o }), ears: (e, o = {}) => tell(at(o), { ears: e, ...o }),
-        chew: (on = true, o = {}) => tell(at(o), { chew: on ? 1 : 0, ...o }), lids: (x, o = {}) => tell(at(o), { lids: x, ...o }), tail: (x, o = {}) => tell(at(o), { tail: x, ...o }), mouth: (x, o = {}) => tell(at(o), { mouth: x, ...o }),
+        chew: (on = true, o = {}) => tell(at(o), { chew: on ? 1 : 0, ...o }), lids: (x, o = {}) => tell(at(o), { lids: x, ...o }), tail: (x, o = {}) => tell(at(o), { tail: typeof x === 'string' ? tailWord(x, at(o)) : x, ...o }), mouth: (x, o = {}) => tell(at(o), { mouth: x, ...o }),
         snarl: (x, o = {}) => tell(at(o), { snarl: x, ...o }), tongue: (out, aside = 0, o = {}) => tell(at(o), { tongue: [out, aside], ...o }), wash: (on = true, o = {}) => tell(at(o), { wash: on ? 1 : 0, ...o }), hold: (on = true, o = {}) => tell(at(o), { hold: on ? 1 : 0, ...o }), sniff: (on = true, o = {}) => tell(at(o), { sniff: +on, ...o }), trunk: nose ? (v, o = {}) => nose.say(at(o), v, o.in ?? 1.2) : undefined,
         bite: (o = {}) => { const t = at(o), w = o.wide ?? 24; tell(t, { mouth: w, snarl: 0.8, in: 0.16 }); tell(t + 0.24, { mouth: 0, in: 0.10 }); tell(t + 0.5, { snarl: 0, in: 0.4 }); },
         // (with rec.mouth, a beast of prey: the head goes back, the jaw comes slowly to its end, stays, and falls shut; the eyes close over it)

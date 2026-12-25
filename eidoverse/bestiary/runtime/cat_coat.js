@@ -176,6 +176,7 @@ export async function catCoat(gltf, o) {
     }
     let job = 0;
     function wear(n = {}) {
+        if (typeof n === 'string') n = { coat: n };                                             // (fur('black') as in create({ fur: 'black' }))
         const name = n.coat !== undefined ? n.coat : null;
         if (name !== null) { if (!book.coats[name]) throw new Error(`cat_coat: no coat '${name}'; there are ${Object.keys(book.coats).join(', ')}`); now = { ...book.base, ...book.coats[name], coat: name }; }
         for (const k of Object.keys(book.base)) if (typeof n[k] === typeof book.base[k]) now[k] = n[k];

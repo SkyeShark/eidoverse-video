@@ -56,6 +56,7 @@ export async function toneCoat(gltf, o) {
         return { a, m };
     }
     async function wear(n = {}) {
+        if (typeof n === 'string') n = { coat: n };                                             // (fur('black') as in create({ fur: 'black' }))
         const coat = n.coat ?? book.own, c = book.coats[coat], much = n.much ?? 1;
         if (!c) throw new Error(`tone_coat: no coat '${coat}'; there are ${Object.keys(book.coats).join(', ')}`);
         for (const P of pages) {

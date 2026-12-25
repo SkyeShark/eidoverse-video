@@ -319,6 +319,8 @@ export function catLife(quad, opts = {}) {
 
     // ------------------------------------------------------------------------------------------------ FACES (rests.faces.<name>: { joint: [fold, side, twist degrees round its own axes, and a way in mm of the resting head] }): lips, tongue, jaw, lids, brow, ears, nose together
     const FA = L_.faces || {}, JAW = rec.jaw ?? 'jaw';
+    // A FACE MAY CARRY NECK AND HEAD TOO (rows with their names, on top of what the stance says): in a wide yawn she puts her neck forward and her head back, so that the chin comes free of her breast. (Sitting, the lower jaw would go 20 mm into it.) Then all that hangs on the neck goes along
+    const carried = new Set(under); { const h = K.at.get(NN[0]); K.list.forEach((j, i) => { for (let k = i; k >= 0; k = K.list[k].parent) if (k === h) { carried.add(i); break; } }); }
     // degrees the jaw stands open by now
     const jawTurn = () => { if (!K.has(JAW)) return 0; const j = J(JAW), q = par(JAW).D.clone().invert().multiply(j.D), a = new V3(0, 0, 1).applyQuaternion(j.q0); return 2 * Math.atan2(Math.sign(q.w || 1) * (q.x * a.x + q.y * a.y + q.z * a.z), Math.abs(q.w)) / R; };
     function faces(t, lick = 0, own = null) {
@@ -337,7 +339,7 @@ export function catLife(quad, opts = {}) {
         if (!sum.size) return;
         // (parents first: what hangs on a turned joint goes along)
         const went = new Map();
-        for (const i of [...under].sort((a, b) => a - b)) {
+        for (const i of [...(NN.some((n) => sum.has(n)) ? carried : under)].sort((a, b) => a - b)) {
             const j = K.list[i], u = K.list[j.parent], g = went.get(j.parent), was = j.D.clone(), D = j.own ? (g ? g.clone().multiply(j.D) : j.D.clone()) : u.D.clone(), sh = j.shift ? (g ? j.shift.clone().applyQuaternion(g) : j.shift.clone()) : new V3(), a = sum.get(j.name);
             if (a) { const m = j.name.endsWith('_R') ? -1 : 1; D.multiply(j.q0.clone().multiply(qz(a[0] * R)).multiply(qy(m * a[1] * R)).multiply(qx(m * a[2] * R)).multiply(j.q0.clone().invert())); sh.add(new V3(m * (a[3] ?? 0), a[4] ?? 0, a[5] ?? 0).multiplyScalar(MM).applyQuaternion(u.D)); }
             j.own = D; j.shift = sh; K.place(i); went.set(i, D.clone().multiply(was.invert()));

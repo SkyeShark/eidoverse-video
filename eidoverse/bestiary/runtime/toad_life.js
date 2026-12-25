@@ -139,6 +139,15 @@ export function toadMotion(gltf, bones, group, sp, opts = {}) {
     const soft = new Map();                                                                                          // jaw, tongue, lids, eyes, throat, flanks: parts of drawn poses, each by its share
     function lay(name, k, only) { if (k <= 0) return; for (const [n, j] of Object.entries(P[name] || {})) { if (only && !only.test(n)) continue; let o = soft.get(n); if (!o) soft.set(n, (o = { q: new Qt(), t: new V3() })); if (j.q) o.q.multiply(new Qt().slerp(new Qt(...j.q), k)); if (j.t) o.t.addScaledVector(new V3(...j.t), k); } }
     const shift = (n, x, y, z) => { let o = soft.get(n); if (!o) soft.set(n, (o = { q: new Qt(), t: new V3() })); o.t.add(new V3(x, y, z)); };
+    /** the tongue does not swing round like a door (it would go up through the upper jaw): it ROLLS. Its root rises and goes over, its free part lies folded back until the root is over the lip, then it flies out and is drawn long; home the same way. h: 0 at home .. 1 shot out */
+    const ROLLS = ['tongue_0', 'tongue_1', 'tongue_2', 'tongue_3'], BACK = [0, 0, 95, 50];
+    function roll(h) {
+        if (h <= 0) return; const go = ss(0, 0.58, h), out = ss(0.52, 0.96, h), curl = bump(0.02, 0.32, 0.46, 0.86, h), long = ss(0.55, 1, h), small = 1 - 0.30 * bump(0, 0.28, 0.5, 0.92, h);
+        ROLLS.forEach((n, i) => {
+            const j = P.snap?.[n]; if (!j) return; let o = soft.get(n); if (!o) soft.set(n, (o = { q: new Qt(), t: new V3() })); const full = j.q ? 2 * Math.atan2(j.q[0], j.q[3]) / RAD : 0;
+            o.q.multiply(rot(X, BACK[i] ? full * out - BACK[i] * curl : full * go)); if (j.t) o.t.addScaledVector(new V3(...j.t), i ? long : go); (o.s ??= new V3(1, 1, 1)).multiply(new V3(...(j.s ?? [1, 1, 1]).map((v) => 1 + (v - 1) * long))); if (!i) o.s.multiplyScalar(small);
+        });
+    }
     /** a strike: u = [turn, lunge, nod], solved once against the pad of his tongue, so that it lands on the place that was named */
     const strike = (T, u, k, lunge) => { T.hd[1] += 0.55 * u[0] * k; T.s1[1] += 0.45 * u[0] * k; T.lift += 15 * lunge + 5 * k * (1 - lunge); T.sz += u[1] * lunge; T.pitch += 6 * lunge + 0.30 * u[2] * k; T.s0[0] += 4 * lunge + 0.15 * u[2] * k; T.s1[0] += 2 * lunge + 0.10 * u[2] * k; T.hd[0] += -6 * lunge + 0.45 * u[2] * k; };
     const TONGUE = []; for (let b = bones.get('tongue_3'); b && bones.get(b.name) === b; b = b.parent) TONGUE.unshift(b.name);
@@ -217,7 +226,7 @@ export function toadMotion(gltf, bones, group, sp, opts = {}) {
         } else if (a?.kind === 'snap' && tau > 0) {
             // he fixes it, his long toes twitch, he throws himself forward, the tongue is out and back before one has seen it, then he swallows with his eyes
             const k = ss(0, 0.20, tau) * (1 - ss(0.72, 1.12, tau)), hit = bump(0.26, 0.315, 0.365, 0.46, tau), lunge = bump(0.24, 0.32, 0.42, 0.74, tau); strike(T, a.u, k, lunge); T.twitch = bump(0.02, 0.08, 0.20, 0.27, tau);
-            lay('snap', hit, /^(jaw|throat|lid|eye)/); lay('snap', bump(0.275, 0.315, 0.350, 0.415, tau), /^tongue/); lids = Math.max(lids * (1 - k), bump(0.60, 0.68, 0.80, 0.98, tau)); lay('swallow', bump(0.60, 0.69, 0.80, 1.0, tau), /^throat/);
+            lay('snap', hit, /^(jaw|throat|lid|eye)/); roll(bump(0.265, 0.315, 0.350, 0.425, tau)); lids = Math.max(lids * (1 - k), bump(0.60, 0.68, 0.80, 0.98, tau)); lay('swallow', bump(0.60, 0.69, 0.80, 1.0, tau), /^throat/);
         } else if (a?.kind === 'gape') { const k = bump(0, 0.45, 1.05, 1.6, tau); lay('gape', k, /^(jaw|throat|tongue)/); T.hd[0] += -10 * k; lids = Math.max(lids, bump(0.15, 0.5, 1.0, 1.45, tau) * 0.8); }
         lids = clamp(lids, 0, 1); lay('calm', (1 - lids) * (1 - 0.7 * (a?.kind === 'snap' ? ss(0, 0.12, tau) * (1 - ss(0.5, 0.62, tau)) : 0)), /^lid/); lay('swallow', lids, /^(lid|eye)/);                 // (his resting eye is half shut; at the prey it opens)
 
@@ -230,7 +239,8 @@ export function toadMotion(gltf, bones, group, sp, opts = {}) {
         const jw = soft.get('jaw'), jawOpen = jw ? 2 * Math.acos(clamp(Math.abs(jw.q.w), 0, 1)) / RAD : 0;                     // (the corner of the mouth is a soft fold: a shape that wakes with the jaw)
         const tr = { root: [Pr, Qr] }, grow = (n, up) => { const [p, q] = tr[up]; tr[n] = [AT[n].clone().sub(AT[up]).applyQuaternion(q).add(p), q.clone().multiply(bones.get(n).quaternion)]; };
         grow('pelvis', 'root'); grow('spine_0', 'pelvis'); grow('spine_1', 'spine_0'); grow('spine_2', 'spine_1');
-        for (const [n, o] of soft) { const b = bones.get(n); if (!b) continue; b.quaternion.multiply(o.q); b.position.addScaledVector(o.t, 0.001); }
+        for (const n of ROLLS) bones.get(n)?.scale.set(1, 1, 1);
+        for (const [n, o] of soft) { const b = bones.get(n); if (!b) continue; b.quaternion.multiply(o.q); b.position.addScaledVector(o.t, 0.001); if (o.s) b.scale.copy(o.s); }
 
         // ---- the feet, and the limbs that lead to them
         const swing = [], wakes = {};

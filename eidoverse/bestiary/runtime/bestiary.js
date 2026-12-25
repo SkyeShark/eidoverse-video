@@ -66,6 +66,9 @@ import { clipMotion } from './clip_walk.js';
 // sits, breathes, walks, leaps, pumps himself up, shoots his tongue out, by the numbers in his glb: motion.case 'toad' (runtime/toad_life.js); his moist leather, by his material's extras bestiary 'toad_hide' (runtime/toad_skin.js)
 import { toadMotion } from './toad_life.js';
 import { dressToad } from './toad_skin.js';
+// sits tense, creeps, goes far in leaps, swims with both hind legs, hangs in the water: motion.case 'frog' (runtime/frog_life.js); her wet skin, by her material's extras bestiary 'frog_skin' (runtime/frog_skin.js)
+import { frogMotion } from './frog_life.js';
+import { dressFrog } from './frog_skin.js';
 // a long low lizard whose file brings its numbers (motion.squamate): walks, glides like a snake, basks, looks, tastes the air, threatens, holds on in twigs, drops its tail
 import { squamateMotion } from './squamate.js';
 // the alligator lizard's coat of plates on anybody: create({ plates: { plate, bands, .. } }), api.plates
@@ -151,6 +154,8 @@ import { dressInsect, insectUniforms } from './insect_shell.js';
 import { insectMotion } from './insect_life.js';
 // a skin of tiny teeth under water or wet, by its material's extras bestiary 'shark_skin' (runtime/shark_skin.js)
 import { dressShark, sharkUniforms } from './shark_skin.js';
+// single thorns, clouded eyes and the crustacean on them by seed, ripples that deepen where she bends, by its material's extras bestiary 'greenland_skin' (runtime/greenland_skin.js)
+import { dressGreenland, greenlandUniforms } from './greenland_skin.js';
 // a coat of scales laid by number, another on every one: create({ species: 'koi', kind: 'showa', seed: 12 }) (runtime/koi_skin.js, koi_pattern.js)
 import { dressKoi, koiRecord } from './koi_skin.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
@@ -1767,6 +1772,15 @@ async function mountCyborgParts(api, parts, opts, U) {
         const pg = await loadPart(part);
         const meshes = [];
         pg.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+        // A MACHINE EYE WHOSE FILE NAMES ITS OWN PROGRAM (runtime/deep_eye.js, the Greenland shark's) is put on by it: it knows how it sits in his lids, how it looks about, and how it comes off again
+        const eyeRec = part.kind === 'eye_implant' ? pg.userData?.bestiary?.eye : null;
+        if (/^\w+$/.test(eyeRec?.runtime ?? '')) {
+            const { mount } = await import(`./${eyeRec.runtime}.js`), e = await mount({ group, bones, hostPrims, gltf }, part, pg, (m) => cyborgMaterial(m.material, cyborgUniforms(U, opts, m.material)), U);
+            if (e.follow) follows.push(e.follow);
+            if (e.bare) out.bare.push(e.bare);
+            out.parts.push(e.row);
+            continue;
+        }
         if (part.kind === 'eye_implant') {
             const sock = sockets[part.socket];
             if (!sock) throw new Error(`[Bestiary] cyborg eye_implant: no ${part.socket} on this creature`);
@@ -2816,12 +2830,14 @@ export async function create(opts = {}) {
         if (bk === 'insect_shell' || bk === 'bristles') { dressInsect(o, (U.insect ??= insectUniforms(opts.shell, U))); return; }
         if (bk === 'ringed_skin') { U.ringed = dressRinged(o, ringedUniforms(opts.skin, U)); return; }
         if (bk === 'toad_hide') { U.toad = dressToad(o, U.toad, opts.skin); return; }
+        if (bk === 'frog_skin') { U.frog = dressFrog(o, U.frog, opts.skin); return; }
         if (bk === 'bat_hide' || bk === 'bat_wing' || bk === 'bat_hair') { dressBat(o, (U.bat ??= batUniforms(opts.skin || {}))); return; }               // the pallid bat: thin skin the sun shines through (bat_skin.js)
         if (bk === 'jumper_skin') { U.jumper = dressJumper(o, jumperUniforms(opts.skin, U)); return; }
         if (bk === 'horn_hide') { dressHorn(o, (U.horn ??= hornUniforms(opts))); return; }
         if (bk === 'bristled_hide' || bk === 'bristle_cards') { dressBristled(o, (U.bristled ??= bristledUniforms({ ...(gltf.userData?.bestiary?.hide || {}), ...(gltf.userData?.bestiary?.coats?.[opts.colours] || {}), ...(sp.hide || {}), ...(typeof opts.hide === 'object' && !opts.hide?.scene ? opts.hide : {}) }))); return; }
         if (bk === 'koi_skin' || bk === 'koi_fins') { dressKoi(o, (U.koi ??= koiRecord(opts, gltf.userData?.bestiary?.koi)), opts); return; }
         if (bk === 'shark_skin') { dressShark(o, (U.shark ??= sharkUniforms(opts)), { fileAge: o.material.userData?.age, weight: opts.weight }); return; }
+        if (bk === 'greenland_skin') { dressGreenland(o, (U.shark ??= greenlandUniforms(opts))); return; }                     // (as U.shark: swim.js tells it how far the mouth stands open)
         if (U.beetle && (bk === 'cuticle' || bk === 'compound_eye' || bk === 'membrane')) {
             o.material = beetleMaterial(o.material, U.beetle);
             o.castShadow = true;
@@ -2904,7 +2920,7 @@ export async function create(opts = {}) {
     const sprawl = opts.motion !== 'none' && !limbed && sp.motion === 'sprawl'
         ? sprawlMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.sprawl ?? sp.sprawl ?? gltf.userData?.bestiary?.motion?.sprawl ?? null) : null;
     const hangs = sp.motion === 'bat' && !opts.motion ? await batMotion(gltf, bones, group, sp, opts) : null;                          // THE BAT (bat_life.js): hangs, wakes, opens his wings, walks on his wrists, flies
-    const hops = sp.motion === 'toad' && !opts.motion ? toadMotion(gltf, bones, group, sp, opts) : null;                                // THE TOAD (toad_life.js)
+    const hops = opts.motion ? null : sp.motion === 'toad' ? toadMotion(gltf, bones, group, sp, opts) : sp.motion === 'frog' ? frogMotion(gltf, bones, group, sp, opts) : null;                                // THE TOAD (toad_life.js)
     const crawls = sp.motion === 'crawl' && !opts.motion ? crawlMotion(bones, opts.seed ?? 1, group, { ...sp, crawl: gltf.userData?.bestiary?.motion?.crawl }, opts) : null;
     const jumps = sp.motion === 'jumper' && !opts.motion ? jumperMotion(bones, opts.seed ?? 1, group, { ...sp, motionRecord: gltf.userData?.bestiary?.motion }, opts) : null;
     const arms8 = opts.motion !== 'none' && !limbed && sp.motion === 'soft_arms' ? softArms(bones, opts.seed ?? 1, group, sp, opts, gltf.userData.bestiary.motion.soft_arms, { mounts: cyb?.mounts, U, level: () => { try { return api.bodyCtl?.level ?? 0; } catch { return 0; } } }) : null;      // (level: far away on the screen a cheaper step does)

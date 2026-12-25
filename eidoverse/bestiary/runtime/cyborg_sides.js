@@ -25,6 +25,7 @@ export const WEARS = {
     axolotl: { foreleg: { sprung_paw: HERE + 'axolotl_sprung_paw_%.glb' } },
     stag_beetle: { foreleg: { digging: HERE + 'beetle_digging_leg_%.glb' }, eye: { compound: HERE + 'beetle_eye_dome_%.glb' } },
     octopus: { eye: { lens: OLD + 'cyborg_c4/eye_implant_lens.glb' }, arm: { knuckled: P + 'octopus_arm/live/mech_tentacle_soft.glb' } },      // (his foremost arm on that side, its outer half)
+    greenland_shark: { eye: { deep: { pair: P + 'eye/build/greenland_deep_eye.glb' } } },      // both in one file: domes made for 2,000 metres in place of the two that have gone blind (runtime/deep_eye.js); the parasite is gone on the side that wears one
     human: { arm: { braided_hand: { F: ARM + 'braided_hand_F_%.glb', M: ARM + 'braided_hand_M_%.glb' } } },
 };
 const LIMBS = ['foreleg', 'hindleg', 'arm', 'leg', 'eye'];
@@ -63,6 +64,7 @@ export function cyborgRows(c, { species, sex = 'F' } = {}) {
         let f = of[name];
         if (!f) throw new Error(`[cyborg] no ${limb} '${part}' for ${species}; for this one there is: ${list}`);
         if (f.F) { f = f[size ?? sex]; if (!f) throw new Error(`[cyborg] size '${size ?? sex}' (F or M)`); }
+        if (f.pair) { out.push({ ...rest, kind: 'eye_implant', socket: `socket_eye_${SIDES[side][0]}`, side: SIDES[side].length > 1 ? 'both' : SIDES[side][0], path: f.pair }); return; }      // (one file for both sides: one row, one draw)
         for (const s of SIDES[side]) {
             const path = typeof f === 'string' ? f.replace('%', s) : f[s];
             if (limb === 'eye') out.push({ ...rest, kind: 'eye_implant', socket: `socket_eye_${s}`, side: s, path });

@@ -46,7 +46,8 @@ export const DO = {
     peck: { len: (q) => 0.75 + (q.n ?? 3) * 0.44, still: true, go(A, u, q, X) {
         const n = q.n ?? 3, z = X.u, k = hill(u, 0, this.len(q), 0.38, 0.42), i = clamp(Math.floor((u - 0.34) / 0.44), 0, n - 1), v = (u - 0.34) / 0.44 - i, d = u < 0.34 || v > 1 ? 0 : v < 0.20 ? sm(v / 0.20) : v < 0.32 ? 1 : 1 - sm((v - 0.32) / 0.42);
         const spot = (j) => [(q.side ?? 0) + 20 * rnd(j, X.seed + 5), 24 * rnd(j, X.seed + 9)], a = spot(Math.max(0, i - 1)), b = spot(i), j = i ? sm(v / 0.3) : 1, x = mix(a[0], b[0], j), ahead = mix(a[1], b[1], j), low = (q.high ?? 0) * 1000 / z;
-        lead(A, k, { pitch: -21 - 6 * d, hip: [null, (212 - 3 * d) * z, -16 * z], mane: 0.95, sleek: 0, head: { x: x * z, y: X.low + (58 * (1 - d) + low) * z, z: (164 + ahead + 24 * d) * z, yaw: x * 0.5, pitch: mix(-44, -69, d), roll: 5 * rnd(i, X.seed + 2) }, tail: { down: -44 } });                          // (between two strokes the neck is folded back in an S, then it shoots down)
+        // (a ball tips over as a whole: table fowl.stoop { pitch, ahead, up: mm }: more of the trunk's turn, the head so much farther before it)
+        lead(A, k, { pitch: -21 - 6 * d + X.stoop.pitch, hip: [null, (212 - 3 * d) * z, -16 * z], mane: 0.95, sleek: 0, head: { x: x * z, y: X.low + (58 * (1 - d) + low) * z + X.stoop.up * (1 - d), z: (164 + ahead + 24 * d) * z + X.stoop.ahead, yaw: x * 0.5, pitch: mix(-44, -69, d), roll: 5 * rnd(i, X.seed + 2) }, tail: { down: -44 } });                          // (between two strokes the neck is folded back in an S, then it shoots down)
         A.bill = Math.max(A.bill, 0.42 * k * (hill(v, 0.02, 0.22, 0.10, 0.04) + 0.6 * hill(v, 0.42, 0.72, 0.1, 0.1)));
     } },
     // SCRATCHES: weight over one foot, the other reaches ahead, claws down, and rakes back twice; then the other foot; a step back, a look at what came up with one eye, a peck or two, a step ahead again
@@ -70,22 +71,25 @@ export const DO = {
             for (const [j, s] of legs.entries()) { const F = A.legs[s], p = (v - 2.24 - j * 0.24) / 0.24, r = (v - 3.92 - j * 0.24) / 0.24, lift = Math.sin(Math.PI * clamp(p, 0, 1)) + Math.sin(Math.PI * clamp(r, 0, 1)); F.p[2] -= 74 * z * (sm(p) - sm(r)); F.p[1] += 20 * z * lift; F.curl = Math.max(F.curl ?? 0, 0.6 * lift); F.palm = Math.max(F.palm ?? 0, 0.6 * lift); }
             A.hip[2] -= 74 * z * back; A.head.p[2] -= 40 * z * back;
         }
-        lead(A, work * all, { mane: 0.95, sleek: 0, head: { x: 0, y: 158 * z, z: 184 * z, pitch: -34 }, tail: { down: -50 } });
+        lead(A, work * all, { mane: 0.95, sleek: 0, ...(X.stoop.pitch ? { pitch: -14 + X.stoop.pitch } : {}), head: { x: 0, y: 158 * z + X.stoop.up, z: 184 * z + X.stoop.ahead, pitch: -34 }, tail: { down: -50 } });
         const eye = rnd(i, X.seed + 31) > 0 ? 1 : -1, p = clamp((v - 2.95) / 0.42, 0, 2.2), pi = Math.floor(p), d = v > 2.95 && v < 3.80 ? hill(p - pi, 0, 0.62, 0.2, 0.35) : 0;
-        lead(A, look * all, { mane: 0.9, pitch: mix(-14, -20, d), head: { x: eye * mix(16, 4, d) * z, y: X.low + 82 * (1 - d) * z, z: mix(150, 172, d) * z, yaw: eye * mix(24, 4, d), pitch: mix(-46, -69, d), roll: eye * mix(-26, 0, d) } });
+        lead(A, look * all, { mane: 0.9, pitch: mix(-14, -20, d) + X.stoop.pitch, head: { x: eye * mix(16, 4, d) * z, y: X.low + 82 * (1 - d) * z + X.stoop.up * (1 - d), z: mix(150, 172, d) * z + X.stoop.ahead, yaw: eye * mix(24, 4, d), pitch: mix(-46, -69, d), roll: eye * mix(-26, 0, d) } });
         A.bill = Math.max(A.bill, v > 2.95 && v < 3.80 ? 0.4 * look * hill(p - pi, 0.0, 0.2, 0.1, 0.05) : 0);
     } },
     // DRINKS: the bill into the water, a few small bites, then the head high and the water runs down
     drink: { len: (q) => (q.n ?? 2) * 2.7 + 0.3, still: true, go(A, u, q, X) {
         const T = 2.7, i = Math.min((q.n ?? 2) - 1, Math.floor(u / T)), v = u - i * T, z = X.u, h = (q.high ?? 0.03) * 1000 / z, all = hill(u, 0, this.len(q), 0.45, 0.5), dn = hill(v, 0.0, 1.25, 0.45, 0.5), up = hill(v, 1.0, 2.72, 0.5, 0.5), sip = Math.sin(TAU * 3.2 * v);
-        lead(A, all * dn, { pitch: -21, hip: [null, 210 * z, -12 * z], mane: 0.9, sleek: 0, head: { x: 0, y: X.low + (h - 7 + 2.5 * sip) * z, z: 182 * z, yaw: 0, pitch: -58, roll: 0 }, tail: { down: -46 } });
+        lead(A, all * dn, { pitch: -21 + X.stoop.pitch, hip: [null, 210 * z, -12 * z], mane: 0.9, sleek: 0, head: { x: 0, y: X.low + (h - 7 + 2.5 * sip) * z, z: 182 * z + X.stoop.ahead, yaw: 0, pitch: -58, roll: 0 }, tail: { down: -46 } });
         lead(A, all * up, { pitch: 16, head: { x: 0, y: (424 + 3 * sip) * z, z: 150 * z, yaw: 6 * rnd(i, X.seed + 3), pitch: 44, roll: 0 } });
         A.bill = Math.max(A.bill, all * (0.20 * dn * (0.5 + 0.5 * sip) * (v > 0.35 ? 1 : 0) + 0.16 * up * (0.5 + 0.5 * Math.sin(TAU * 2.4 * v))));
     } },
     // PREENS: the head goes round to breast, wing or back; the bill takes one feather after the other from its root to its tip
     preen: { len: (q) => q.for ?? 4, still: true, go(A, u, q, X) {
         const z = X.u, L = this.len(q), side = q.side === 'R' ? 'R' : 'L', g = side === 'R' ? -1 : 1, k = hill(u, 0, L, 0.7, 0.7), T = 0.62, i = Math.floor(u / T), v = u / T - i, pull = v < 0.25 ? sm(v / 0.25) : 1 - sm((v - 0.25) / 0.75), nib = Math.sin(TAU * 9 * u) * hill(v, 0.2, 0.9, 0.1, 0.1), was = [rnd(i - 1, X.seed + 41), rnd(i - 1, X.seed + 43)], now = [rnd(i, X.seed + 41), rnd(i, X.seed + 43)], [a, b] = was.map((w, j) => mix(w, now[j], sm(v / 0.25))), what = q.preen;
-        if (what === 'breast') lead(A, k, { pitch: 14, head: { x: g * (16 + 14 * a) * z, y: (282 - 26 * (1 - pull) + 14 * b + 1.2 * nib) * z, z: (176 + 6 * a) * z, yaw: g * 24, pitch: -104 + 10 * (1 - pull), roll: g * 10 }, rouse: 0.35, tail: { down: -50 } });
+        // (a ball of down with hardly a neck lays its head on itself, turned back: table fowl.preen { wing, back, breast: [x, y, z mm, yaw, pitch, roll] }; the hen's places lie inside a chick)
+        const own = X.preen?.[what === 'breast' || what === 'back' ? what : 'wing'];
+        if (own) lead(A, k, { pitch: 8, head: { x: g * (own[0] + 3 * a), y: own[1] + 4 * b + 0.5 * nib - 5 * (1 - pull), z: own[2] - 7 * (1 - pull) + 3 * a, yaw: g * (own[3] + 8 * b), pitch: own[4] + 6 * (1 - pull), roll: g * own[5] }, rouse: 0.35, tail: { down: -50 } });
+        else if (what === 'breast') lead(A, k, { pitch: 14, head: { x: g * (16 + 14 * a) * z, y: (282 - 26 * (1 - pull) + 14 * b + 1.2 * nib) * z, z: (176 + 6 * a) * z, yaw: g * 24, pitch: -104 + 10 * (1 - pull), roll: g * 10 }, rouse: 0.35, tail: { down: -50 } });
         else if (what === 'back') lead(A, k, { pitch: 8, head: { x: g * (34 + 10 * a) * z, y: (338 + 10 * b + 1.2 * nib) * z, z: (6 - 26 * (1 - pull)) * z, yaw: g * (164 + 8 * a), pitch: -34 - 6 * pull, roll: g * 6 }, rouse: 0.45, tail: { down: -36, yaw: g * 12 } });
         else lead(A, k, { pitch: 9, head: { x: g * (92 + 8 * a) * z, y: (292 + 14 * b - 14 * (1 - pull) + 1.2 * nib) * z, z: (66 - 34 * (1 - pull) + 10 * a) * z, yaw: g * (142 + 8 * b), pitch: -34, roll: g * 14 }, rouse: 0.35, wings: { [side]: { ...SHUT, off: [9, 5] } }, tail: { down: -52 } });
         A.bill = Math.max(A.bill, k * (0.10 + 0.08 * nib)); A.lids = Math.max(A.lids, 0.45 * k * pull);
@@ -156,7 +160,7 @@ const WORDS = Object.keys(DO), COUNTS = new Set(['peck', 'scratch', 'drink', 'fl
 
 // ================================================================================================================================ 4 THE STATE AT A TIME
 export function makeFowl(walk, table = {}, opts = {}) {
-    const body = opts.body, seed = opts.seed ?? 1, W = makeWalk(walk, { seed, body }), N = W.N, F = { size: N.rest.hip / 222, runWings: 1.5, wattle: [3.1, 0.16, 0.8], comb: [6.2, 0.16, 0.4], ...table }, X = { u: F.size, low: F.low ?? 50 * F.size, sole: body.legs.L.F[1] / body.mm, seed };
+    const body = opts.body, seed = opts.seed ?? 1, W = makeWalk(walk, { seed, body }), N = W.N, F = { size: N.rest.hip / 222, runWings: 1.5, wattle: [3.1, 0.16, 0.8], comb: [6.2, 0.16, 0.4], ...table }, X = { u: F.size, low: F.low ?? 50 * F.size, sole: body.legs.L.F[1] / body.mm, seed, preen: F.preen, stoop: F.stoop ?? { pitch: 0, ahead: 0, up: 0 } };
     const does = [];                                                                          // what she has been told to do: { word, t, end, ...numbers }
     const told = (word, t) => { let x; for (const q of W.says) if (q.t <= t && q[word] !== undefined) x = q[word]; return x; };
     // an action into the list: -> it, or null when the word is no action; brood(false), sleep(false) end the one that runs

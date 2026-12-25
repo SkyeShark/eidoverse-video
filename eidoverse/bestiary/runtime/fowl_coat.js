@@ -85,7 +85,9 @@ export function dressFowl(o, U, opts = {}) {
     }
     m.colorNode = vec4(rgb, plume ? c.a : float(1));
     // ---- light through thin things
-    const L = normalize(cameraViewMatrix.mul(vec4(U.sun, 0)).xyz), Ng = normalize(normalViewGeometry).mul(plume ? faceDirection : float(1)), V = positionViewDirection, behind = max(dot(Ng, L).negate(), 0), k = rgb.mul(tone);
+    // (cards of down, a few threads each: neither side is a back; both have the light of the skin they stand on, else every second one stood dark in the coat; a thread's edge is soft where the picture is drawn with several samples a point)
+    const loose = plume && !!F.down; if (loose) { m.normalNode = normalize(normalViewGeometry); m.alphaToCoverage = true; }
+    const L = normalize(cameraViewMatrix.mul(vec4(U.sun, 0)).xyz), Ng = normalize(normalViewGeometry).mul(plume && !loose ? faceDirection : float(1)), V = positionViewDirection, behind = max(dot(Ng, L).negate(), 0), k = rgb.mul(tone);
     // A CHICK'S DOWN IS OPEN: one looks into it: at the outline and against the sun the light comes through its outer centimetre, pale and golden
     const rim = () => { const edge = pow(float(1).sub(clamp(dot(Ng, V), 0, 1)), 2.4), against = pow(max(dot(V, L).negate(), 0), 2); return k.add(vec3(0.10, 0.065, 0.022)).mul(U.sunColor).mul(edge).mul(against.mul(1.5).add(behind.mul(0.30)).add(0.10)).mul(U.downRim ??= T.uniform(opts.downRim ?? 0.55)); };
     if (plume) {

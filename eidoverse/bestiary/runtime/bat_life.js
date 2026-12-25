@@ -8,9 +8,10 @@
 // WHAT HE IS MADE OF. The skin of his wings hangs on hundreds of small places, each with its own directions and its own shrinking; the forge works out where they lie and bakes the stances into the file. This file plays them:
 // whole matrices, mixed from picture to picture, so nothing is worked out twice and an ear that was counted free of his body there is free of it here. Five shapes lay his skin together where he is shut (extras: shapes).
 // Everything is a function of time and of the orders given: a moment can be asked for again.
+import { stanceSize } from './stance_size.js';
 const THREE = globalThis.THREE, V3 = THREE.Vector3, Qt = THREE.Quaternion;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, TAU = 2 * Math.PI, wrap = (a) => a - TAU * Math.round(a / TAU), UP = new V3(0, 1, 0);
-const LIFE = { cruise: 3.6, reach: 0.42, drop: 0.30, room: 0.004 };           // metres a second in the air; seconds in which he turns from hanging to flying and back; metres he falls when he lets go; how much nearer than hanging no joint of his comes to wall or floor while he flies (metres)
+const LIFE = { cruise: 3.6, reach: 0.42, drop: 0.30, room: 0.004, easy: 0.40, unfold: [[3.5, 4.15], [4.8, 5.45]] };           // metres a second in the air; seconds in which he turns from hanging to flying and back; metres he falls when he lets go; how much nearer than hanging no joint of his comes to wall or floor while he flies (metres); easy, unfold: at what rate the hanging film runs while one wing, then the other, unfolds (seconds of the film)
 
 export async function batMotion(gltf, bones, group, sp, opts = {}) {
     const rec = gltf.parser?.json?.extras?.bestiary || gltf.userData?.bestiary || {}, M = rec.motion, J = M.joints, size = group.scale.x || 1, get = async (i) => (await gltf.parser.getDependency('accessor', i)).array, C = {};
@@ -40,9 +41,13 @@ export async function batMotion(gltf, bones, group, sp, opts = {}) {
     const push = (s) => { while (parts.length && parts.at(-1).t0 >= s.t0) parts.pop(); parts.push(s); return s; };
     const where = (t) => { const s = last(t), a = seat(s, t); if (t < s.t0 + s.fade && s.from && !s.own) {                                                      // (own: its place already knows where he came from)
         const k = ss(0, 1, (t - s.t0) / s.fade), b = seat(s.from, t); return { p: b.p.clone().lerp(a.p, k), q: b.q.clone().slerp(a.q, k) }; } return a; };
+    // HE STRETCHES WITHOUT HASTE. The film on file unfolds a wing in a third of a second, as he does to start; opened on the wall it takes him about twice that. WHEN[i]: the second at which the film's moment i / 50 is shown. Letting go for the air has a clip of its own (drop), as quick as ever
+    const pace = (m) => LIFE.unfold.reduce((s, [a, b]) => s - (1 - LIFE.easy) * (ss(a, a + 0.25, m) - ss(b, b + 0.25, m)), 1), WHEN = [0]; for (let i = 1; i <= Math.round(C.hang.long * 50); i++) WHEN.push(WHEN[i - 1] + 0.02 / pace((i - 0.5) / 50));
+    const shown = (m) => { const x = clamp(m * 50, 0, WHEN.length - 1), i = Math.min(Math.floor(x), WHEN.length - 2); return WHEN[i] + (WHEN[i + 1] - WHEN[i]) * (x - i); };
+    const moment = (t) => { let a = 0, b = WHEN.length - 1; if (t >= WHEN[b]) return b / 50; while (b - a > 1) { const c = (a + b) >> 1; if (WHEN[c] <= t) a = c; else b = c; } return (a + (t - WHEN[a]) / (WHEN[b] - WHEN[a])) / 50; };
     // the hanging film from one mark to another, then the stillness that belongs there
     function film(t0, from, to, hold, fade, place) {
-        const long = Math.max(to - from, 0); return push({ t0, fade, from: parts.length ? last(t0) : null, clip: 'hang', kind: hold, place, at: (t) => from + Math.min(t - t0, long), then: { t1: t0 + long, join: 0.45, hold } });
+        const s0 = shown(from), long = Math.max(shown(to) - s0, 0); return push({ t0, fade, from: parts.length ? last(t0) : null, clip: 'hang', kind: hold, place, at: (t) => moment(s0 + Math.min(t - t0, long)), then: { t1: t0 + long, join: 0.45, hold } });
     }
     function sample(out, s, t) {
         if (s.then && t >= s.then.t1) {                                                    // the way is done: over into the stillness
@@ -126,5 +131,5 @@ export async function batMotion(gltf, bones, group, sp, opts = {}) {
         gape: (wide = 28, seconds = 0.35) => { const v = +wide || 0; mouth.push({ t: now, to: clamp(v > 0 && v <= 1 ? 36 * v : v, 0, 36), in: seconds }); }, call: (on = true, seconds = 2.0) => { mouth.push(on ? { t: now, to: 0, in: 0.01, call: true, until: now + seconds } : { t: now, to: 0, in: 0.1 }); }, blink: () => { winks.push(now); },
         fly: (o) => air(now, null, o), flyTo: (p, o) => air(now, p, o),
     };
-    return { case: 'bat', motion, controls, pace: 0.06, probe: () => ({ ...probe }), extend(api) { for (const k of Object.keys(controls)) api[k] = controls[k]; api.pace = 0.06; } };
+    return { case: 'bat', motion, controls, pace: 0.06, probe: () => ({ ...probe }), extend(api) { for (const k of Object.keys(controls)) api[k] = controls[k]; api.pace = 0.06; stanceSize(api, group, 3); } };                       // (his lighter levels go by the size he has as he hangs, walks or flies now: built with both wings open he is four times as broad as asleep)
 }

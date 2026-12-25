@@ -123,6 +123,7 @@ export async function wolfCoat(gltf, o) {
 
     let job = 0;
     function wear(n = {}) {
+        if (typeof n === 'string') n = { coat: n };                                             // (fur('black') as in create({ fur: 'black' }))
         if (n.coat !== undefined) {
             if (!book.coats[n.coat]) throw new Error(`wolf_coat: no coat '${n.coat}'; there are ${Object.keys(book.coats).join(', ')}`);
             now = { ...book.base, ...book.coats[n.coat], coat: n.coat };

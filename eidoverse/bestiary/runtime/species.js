@@ -161,6 +161,9 @@ export const SPECIES = {
     // THE SONORAN DESERT TOAD: sits like a stone and breathes with his throat, walks low, leaps and lands on his hands, pumps himself up, shoots his tongue out and swallows with his eyes; everything he does stands in his glb
     // (motion.case 'toad'): c.speed(0.06), c.walkTo(x, z), c.leap(0.3), c.leap({ x, z }), c.snap({ x, y, z }), c.threat(true), c.blink(), c.gape(), c.look({ x, y, z }), c.pad() (where the pad of his tongue is)
     sonoran_toad: { path: 'work/bestiary/animals_in_progress/models/sonoran_toad_WIP.glb', asset: 'sonoran_toad' },
+    // THE NORTHERN LEOPARD FROG: sits tense and pumps with her throat, creeps a few steps, goes anywhere far in leaps, swims with both hind legs at once, hangs in the water with her eyes out of it, blinks by drawing her eyes in; everything she does stands in her glb
+    // (motion.case 'frog'): c.speed(0.3), c.walkTo(x, z), c.leap(0.6), c.leap({ x, z }), c.swim(), c.float(), c.land(), c.water(y), c.watch(true), c.blink(), c.gape(), c.snap({ x, y, z }) (her tongue goes there and back), c.pad() (where its sticky end is now), c.look({ x, y, z })
+    leopard_frog: { path: 'work/bestiary/animals_in_progress/models/leopard_frog_WIP.glb', asset: 'leopard_frog' },
     // THE RED-TAILED HAWK: his glb says what he is, his chains, his poses and how he flies (extras.bestiary; api.flight, api.takePose('perch' | 'soar')); he is born sitting, at life size
     red_tailed_hawk: { path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb', asset: 'red_tailed_hawk', motion: 'perched' },
     // the red-crowned crane: a long bare neck of its own (runtime/bird_long.js), walks, flies, and DANCES: c.animal.act('bow' | 'leap' | 'sky' | 'wide' | 'toss' | 'feed'), in a plan [5, { act: 'leap', size: 1.1, turn: 90 }]
@@ -169,8 +172,16 @@ export const SPECIES = {
     greater_roadrunner: { path: 'work/bestiary/animals_in_progress/models/greater_roadrunner_WIP.glb', asset: 'greater_roadrunner' },
     // THE WESTERN GULL, by the same program: walks with a roll, c.animal.call(5) the long call, .oneLeg(6), .hunch(6), .fly({ way: [[1, x, y, z], ..], wind: [0, 0.8, -8], land: true }), .swim(true) rides on the water
     western_gull: { path: 'work/bestiary/animals_in_progress/models/western_gull_WIP.glb', asset: 'western_gull' },
+    // THE FARMYARD FOWL, at life size: her two pages carry all plumages ('white', 'black', 'barred', 'buff', ..: runtime/fowl_coat.js); how they go and what they do stands in their glbs: c.speed(.4), c.walkTo([1, 0]), c.animal.scratch(3), .peck(4), .brood(true), .crow() (runtime/fowl_life.js)
+    // the rooster (a red and black one unless told otherwise: 'golden_rooster', 'white_rooster', ..; c.animal.crow()); the chick in its down ('yellow', 'black'): c.animal.follow(hen)
+    chicken_hen: { path: 'work/bestiary/animals_in_progress/models/chicken_hen_WIP.glb', asset: 'chicken_hen' },
+    chicken_rooster: { path: 'work/bestiary/animals_in_progress/models/chicken_rooster_WIP.glb', asset: 'chicken_rooster', plumage: 'red_rooster' },
+    chicken_chick: { path: 'work/bestiary/animals_in_progress/models/chicken_chick_WIP.glb', asset: 'chicken_chick' },
     // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
     tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
+    // THE GREENLAND SHARK, a female of 4.2 m, two hundred years old: swims by her glb's numbers like the tiger shark, one beat in 8.6 s (runtime/swim.js); skin like a rasp, clouded eyes with their crustacean (runtime/greenland_skin.js):
+    // create({ species: 'greenland_shark', guest: false }) both eyes clear; parasite: 'left' | 'right' | 'both' | 'none'; without a word by seed: most on one eye, some on both, few on none
+    greenland_shark: { path: 'work/bestiary/animals_in_progress/models/greenland_shark_WIP.glb', asset: 'greenland_shark' },
     // THE KOI: create({ species: 'koi', kind: 'kohaku' | 'tancho' | 'sanke' | 'showa' | 'asagi' | 'yamabuki' | ... | 'any', seed }): every one another animal out of one file (koi_pattern.js names the breeds)
     koi: { path: 'work/bestiary/animals_in_progress/models/koi_WIP.glb', asset: 'koi' },
     // THE MEXICAN REDKNEE TARANTULA, a grown female, her bristles as her coat file
@@ -212,9 +223,6 @@ SPECIES.wolf = SPECIES.grey_wolf;
 
 // STILL BEING MADE, not public yet: create({ species }) says so instead of "unknown species"
 export const NOT_YET = {
-    chicken_hen: '',
-    chicken_rooster: '',
-    chicken_chick: '',
     carpenter_ant: '',
     harvester_queen: '',
     strobilisk: '',

@@ -50,6 +50,7 @@ export async function ratCoat(gltf, o = {}) {
     const mean = (u, v) => { const x = cl(u / B - 0.5, 0, bw - 1.001), y = cl(v / B - 0.5, 0, bh - 1.001), x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0; let s = 0, k = 0; for (const [i, q] of [[y0 * bw + x0, (1 - fx) * (1 - fy)], [y0 * bw + x0 + 1, fx * (1 - fy)], [(y0 + 1) * bw + x0, (1 - fx) * fy], [(y0 + 1) * bw + x0 + 1, fx * fy]]) if (Lm[i] > 0) { s += Lm[i] * q; k += q; } return k > 0 ? s / k : 0.12; };
     let now = null;
     function wear(q = {}) {
+        if (typeof q === 'string') q = { coat: q };                                             // (fur('black') as in create({ fur: 'black' }))
         const name = q.coat ?? now?.coat ?? 'wild'; if (!COATS[name]) throw new Error(`rat_coat: no coat '${name}'; there are ${Object.keys(COATS).join(', ')}`);
         const C = { ...COATS[name], ...(q.coat ? {} : now || {}), ...q, coat: name }; now = C;
         const out = mips[0].data, own = !C.back, bk = own ? null : lin3(C.back), fl = own ? null : lin3(C.flank), be = own ? null : lin3(C.belly), wh = lin3(WHITE), s = m / w;

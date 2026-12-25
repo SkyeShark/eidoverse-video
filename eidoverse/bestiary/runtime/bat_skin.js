@@ -34,7 +34,8 @@ function lit(m, { hair, through, base, U, edge = 0 }) {
     m.setupLightingModel = (builder) => {
         const model = own(builder), direct = model.direct.bind(model), ind = model.indirectDiffuse.bind(model);
         model.direct = (a, b) => {
-            const out = a.reflectedLight, before = out.directDiffuse.toVar(); direct(a, b);
+            const out = a.reflectedLight, before = out.directDiffuse.toVar(), shine = out.directSpecular.toVar(); direct(a, b);
+            const faces = THREE.normalViewGeometry.mul(THREE.faceDirection ?? float(1.0)).dot(a.lightDirection).smoothstep(-0.02, 0.14); out.directSpecular.assign(shine.add(out.directSpecular.sub(shine).mul(faces)));                       // (no gloss from a sun that stands behind the skin: the page's small folds caught it, white flecks on the wing's hanging edge)
             const n = normalView, l = a.lightDirection, nl = n.dot(l), w = hair.mul(0.42).add(0.10).mul(U.soft), round = nl.add(w).div(w.add(1.0)).clamp(0.0, 1.0).div(w.mul(0.5).add(1.0));
             const into = positionViewDirection.negate().dot(l).clamp(0.0, 1.0), back = nl.negate().clamp(0.0, 1.0);
             let sum = base.mul(round);
@@ -54,7 +55,7 @@ export function batHide(src, U, wing = false) {
     m.colorNode = c; m.normalNode = n; m.metalnessNode = float(0.0); m.aoNode = pk.r; m.ior = 1.42;
     const dx = THREE.dFdx(n), dy = THREE.dFdy(n), grain = dx.dot(dx).add(dy.dot(dy)).mul(0.30).min(0.25); m.roughnessNode = pk.g.pow(4.0).add(grain).pow(0.25).clamp(0.05, 1.0);
     m.specularIntensityNode = wing ? float(0.42) : hair.mul(0.85).oneMinus();
-    const wide = texture(src.map, st).bias(4.0).rgb.mul(0.8).add(c.mul(0.2)), through = vec4(vec3(wide.r.mul(5.0).add(0.016).min(1.0), wide.g.mul(3.8).add(0.006).min(1.0), wide.b.mul(3.2).add(0.003).min(1.0)), pk.a.mul(eye.oneMinus()));
+    const wide = texture(src.map, st).bias(4.0).rgb.mul(0.8).add(c.mul(0.2)), through = vec4(vec3(wide.r.mul(5.0).add(0.016).min(1.0), wide.g.mul(3.8).add(0.006).min(0.60), wide.b.mul(3.2).add(0.003).min(0.40)), pk.a.mul(eye.oneMinus()));                       // (blood dyes it: pale skin too, the ears, glows rosy against the sun, never white)
     m.receivedShadowPositionNode = THREE.positionWorld.add(vec3(U.sun).mul(pk.a.mul(wing ? 0.0045 : 0.0035).add(hair.mul(0.0030)).add(0.0002)));                       // (painted hair asks above the locks that lie on it: else each of them throws its own dark spot)
     lit(m, { hair, through, base: c, U, edge: 0.6 }); skinNormals(m); m.name = wing ? 'bat_wing' : 'bat_hide'; m.userData = { ...src.userData, U }; return m;
 }
@@ -62,7 +63,9 @@ export function batHide(src, U, wing = false) {
 export function batHair(src, U) {
     const { texture, uv, vec3, float, attribute, positionWorld } = THREE; src.map.colorSpace = THREE.SRGBColorSpace; src.map.anisotropy = 8; src.map.needsUpdate = true;
     const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: 0.78 }), t = texture(src.map, uv()), c = t.rgb.mul(attribute('color', 'vec3')).mul(1.08);
-    m.colorNode = c; m.opacityNode = t.a; m.alphaTest = src.alphaTest || 0.34; m.alphaTestNode = float(m.alphaTest); m.specularIntensityNode = float(0.12); m.normalNode = THREE.normalViewGeometry;                             // (both faces of a card take the light as the coat under it does)
+    m.colorNode = c; m.opacityNode = t.a; m.alphaTest = src.alphaTest || 0.34; const px = uv().mul(THREE.vec2(src.map.image?.width ?? 2048, src.map.image?.height ?? 1024)), lod = THREE.dFdx(px).dot(THREE.dFdx(px)).max(THREE.dFdy(px).dot(THREE.dFdy(px))).max(1.0).log2().mul(0.5);
+    m.alphaTestNode = lod.sub(0.5).div(2.0).clamp(0.0, 1.0).mul(0.20).sub(lod.sub(3.2).div(1.5).clamp(0.0, 1.0).mul(0.10)).add(m.alphaTest);                       // (from a little farther off neighbouring hairs run together in the smaller pictures of the sheet: the cut rises with them, or every lock becomes a leaf)
+    m.specularIntensityNode = float(0.12); m.normalNode = THREE.normalViewGeometry;                             // (both faces of a card take the light as the coat under it does)
     m.receivedShadowPositionNode = positionWorld.add(vec3(U.sun).mul(0.0028));
     lit(m, { hair: float(1.0), through: null, base: c, U, edge: 1.0 }); skinNormals(m); m.name = 'bat_hair'; m.userData = { ...src.userData, U }; return m;
 }
@@ -70,5 +73,6 @@ export function batHair(src, U) {
 /** the runtime's way in (bestiary.js, a material whose extras say bestiary: 'bat_hide' | 'bat_wing' | 'bat_hair') */
 export function dressBat(o, U) {
     const k = o.material.userData.bestiary; o.material = k === 'bat_hair' ? batHair(o.material, U) : batHide(o.material, U, k === 'bat_wing'); if (k === 'bat_wing') o.material.shadowSide = THREE.DoubleSide;
-    o.castShadow = o.receiveShadow = true; o.frustumCulled = false; follow(o, U); return U;
+    o.receiveShadow = true; o.castShadow = k !== 'bat_hair'; o.frustumCulled = false;                       // (the skin under the coat throws his shadow; single strands threw dark patches on bare skin, as coarse as the shadow's picture, and dark ticks on the rock)
+    follow(o, U); return U;
 }

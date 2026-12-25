@@ -484,17 +484,22 @@ export function mountFlight(api, gltf, bones, group, opts = {}) {
     const setWorldQ = (n, q) => { q2.setFromRotationMatrix(W.get(rig.parent.get(n))).invert(); B(n).quaternion.copy(q2.multiply(q)); wm(n); };
     const at = (n, o = V()) => o.setFromMatrixPosition(W.get(n));
     const swing = (n, from, to) => { q1.setFromUnitVectors(from.clone().normalize(), to.clone().normalize()); setWorldQ(n, q1.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(W.get(n)))); };
+    // in the plane of the stride, never round the bone's own length: by the shortest arc a shin that had to turn right round went out sideways
+    const flat = (d, x, o) => o.copy(d).addScaledVector(x, -d.dot(x)).normalize(), stride = (n, from, to, x) => {
+        const a = from.clone().normalize(), b = to.clone().normalize(), a0 = flat(a, x, V()), b0 = flat(b, x, V()), turn = rot(x, Math.atan2(x.dot(tmp.crossVectors(a0, b0)), a0.dot(b0)));
+        setWorldQ(n, new THREE.Quaternion().setFromUnitVectors(b0, b).multiply(turn).multiply(new THREE.Quaternion().setFromUnitVectors(a, a0)).multiply(new THREE.Quaternion().setFromRotationMatrix(W.get(n))));
+    };
     // a leg whose foot stays where it stands: the thigh swings as far as the leg must reach, knee and heel close the rest (the heel's joint always behind)
-    function stand(s, foot, fwd) {
-        const [f, tb, tm] = LEG.map((n) => `${n}_${s}`), [l1, l2, l3] = bone3[s], H = at(f), K0 = at(tb).sub(H), D0 = 0.118, d = H.distanceTo(foot), side = V(1, 0, 0).applyQuaternion(body.q);
+    function stand(s, foot, fwd, far) {
+        const [f, tb, tm] = LEG.map((n) => `${n}_${s}`), l1 = B(tb).position.length(), l2 = B(tm).position.length(), l3 = bone3[s][2], H = at(f), K0 = at(tb).sub(H), D0 = 0.118, d = H.distanceTo(foot), side = V(1, 0, 0).applyQuaternion(body.q);
         let a = -10 * D + 62 * D * clamp((d - 0.095) / (l1 + l2 + l3 - 0.110), 0, 1), K;
-        for (let i = 0; i < 9; i++) { K = K0.clone().applyAxisAngle(side, a).add(H); if (K.distanceTo(foot) < (l2 + l3) * 0.985) break; a += 7 * D; }
-        swing(f, K0, K.clone().sub(H)); wm(tb); wm(tm);
+        for (let i = 0, was = 1e9; i < 9; i++) { K = K0.clone().applyAxisAngle(side, a).add(H); const q = K.distanceTo(foot); if (q < (l2 + l3) * 0.985 || q > was) break; was = q; a += 7 * D; }          // (out of reach: the leg points at the foot, stretched, and turns no further)
+        stride(f, K0, K.clone().sub(H), side); wm(tb); wm(tm);
         const k = at(tb), to = foot.clone().sub(k), c = clamp(to.length(), 0.02, (l2 + l3) * 0.995), u_ = to.normalize(), back = fwd.clone().multiplyScalar(-1).addScaledVector(V(0, 1, 0), 0.25), pole = back.addScaledVector(u_, -back.dot(u_)).normalize(), ca = clamp((l2 * l2 + c * c - l3 * l3) / (2 * l2 * c), -1, 1), A = k.clone().addScaledVector(u_, l2 * ca).addScaledVector(pole, l2 * Math.sqrt(1 - ca * ca));
-        swing(tb, at(tm).sub(k), A.clone().sub(k)); wm(tm);
+        stride(tb, at(tm).sub(k), A.clone().sub(k), side); wm(tm);
         const th = `thigh_${s}`;                                                              // the trousers: hanging down while he sits, along the shin once the leg is long
-        if (B(th)) { const e = sm((d - 0.120) / 0.036), A_ = rig.pose.open.get(th), P_ = rig.pose.sit.get(th); B(th).position.lerpVectors(P_.p, A_.p, e); B(th).quaternion.slerpQuaternions(P_.q, A_.q, e); wm(th); }
-        const end = footIn[s].clone().applyMatrix4(M1.copy(PW.get(tm)).invert()).applyMatrix4(W.get(tm)); swing(tm, end.sub(at(tm)), foot.clone().sub(at(tm)));
+        if (B(th)) { const e = far, A_ = rig.pose.open.get(th), P_ = rig.pose.sit.get(th); B(th).position.lerpVectors(P_.p, A_.p, e); B(th).quaternion.slerpQuaternions(P_.q, A_.q, e); wm(th); }
+        const end = footIn[s].clone().applyMatrix4(M1.copy(PW.get(tm)).invert()).applyMatrix4(W.get(tm)); stride(tm, end.sub(at(tm)), foot.clone().sub(at(tm)), side);
     }
     const NECK = rig.order.filter((n) => /^neck_\d$/.test(n)), YAW = [.02, .04, .07, .10, .12, .13, .13, .12];
     function head(S) {
@@ -539,26 +544,30 @@ export function mountFlight(api, gltf, bones, group, opts = {}) {
         } else for (const n of ['caudal_0', 'caudal_1', 'pygostyle']) if (rig.tailAx[n]) { const l = rig.rest.get(n), a = rig.tailAx[n]; B(n).position.copy(l.p); B(n).quaternion.copy(l.q).premultiply(q1.setFromAxisAngle(a.x, -dn * RAD)).premultiply(q1.setFromAxisAngle(a.y, -yw * RAD)).premultiply(q1.setFromAxisAngle(a.z, S.tailRoll / 3 * RAD)); }
         if (!rig.tailUp) for (const r of rig.rect) { const l = rig.pose.sit.get(r.n), k = (r.i - 0.5) / (rig.nr - 0.5), a = Math.max(0, S.fan / 2 - 1.5) * k; B(r.n).position.copy(l.p); B(r.n).quaternion.copy(l.q).premultiply(q1.setFromAxisAngle(rig.rectAx, -r.sg * a * RAD)); }
         // the legs: a mean of their poses in the air, and the feet held on the perch
-        const fwd = V(Math.sin(S.h), 0, Math.cos(S.h));
+        const fwd = V(Math.sin(S.h), 0, Math.cos(S.h)); let out = 0;                             // (out: the legs out of the belly or stretched, the shape `legs`)
         for (const [i, s] of ['L', 'R'].entries()) {
             const g = S.grip[i], [a, b, c] = S.leg, sum = Math.max(1e-6, a + b + c), up = S.up?.[i] ?? 0;
             for (const n of legN[s]) {
                 const x = B(n), A = rig.pose.open.get(n), H_ = rig.pose.hang.get(n), R = rig.pose.reach.get(n), P = rig.pose.sit.get(n);
-                if (g >= 1 && !up) { x.position.copy(P.p); x.quaternion.copy(P.q); } else { x.position.copy(A.p); x.quaternion.copy(A.q).slerp(H_.q, b / Math.max(1e-6, a + b)).slerp(R.q, c / sum); }
-                if (up) x.quaternion.slerpQuaternions(P.q, A.q, up);
+                if (g >= 1 && !up) { x.position.copy(P.p); x.quaternion.copy(P.q); } else { const h = b / Math.max(1e-6, a + b), r = c / sum; x.position.copy(A.p).lerp(H_.p, h).lerp(R.p, r); x.quaternion.copy(A.q).slerp(H_.q, h).slerp(R.q, r); }                    // (places too: hip and knee come out to the belly's corners with the leg)
+                if (up) { x.position.lerpVectors(P.p, A.p, up); x.quaternion.slerpQuaternions(P.q, A.q, up); }
                 wm(n);
             }
             if (S.swing && !up) { const n = `femur_${s}`; B(n).quaternion.premultiply(q1.setFromAxisAngle(axL[s], (S.pitch - 0.25) * 0.55 * S.swing * (s === 'L' ? 1 : 1))); for (const m of legN[s]) wm(m); }
             if (g > 0 && !up) {
-                const PF = M2.compose(S.perch.at, rot(Y, S.perch.h), one).clone(), foot = footIn[s].clone().applyMatrix4(PF), tm = `tarsometatarsus_${s}`, joints = [...LEG, 'thigh'].map((n) => B(`${n}_${s}`)).filter(Boolean), free = joints.map((b) => [b.quaternion.clone(), b.position.clone()]);
-                stand(s, foot, fwd);
+                const PF = M2.compose(S.perch.at, rot(Y, S.perch.h), one).clone(), foot = footIn[s].clone().applyMatrix4(PF), tm = `tarsometatarsus_${s}`, own = [...LEG, 'thigh'].map((n) => `${n}_${s}`).filter((n) => B(n)), joints = own.map((n) => B(n)), free = joints.map((b) => [b.quaternion.clone(), b.position.clone()]);
+                // the leg that bears him: folded it has the sitting leg's places; stretched, hip and knee stand where they stand when it reaches
+                for (const n of own) { const l = rig.pose.sit.get(n); B(n).position.copy(l.p); B(n).quaternion.copy(l.q); } for (const n of legN[s]) wm(n);
+                const far = sm((at(`femur_${s}`).distanceTo(foot) - 0.120) / 0.036); if (far > 0) { for (const n of own) B(n).position.lerp(rig.pose.reach.get(n).p, far); for (const n of legN[s]) wm(n); }
+                stand(s, foot, fwd, far); out += 0.5 * mix(1, far, g);
                 if (g < 1) { joints.forEach((b, k) => { b.quaternion.slerpQuaternions(free[k][0], b.quaternion.clone(), g); b.position.lerpVectors(free[k][1], b.position.clone(), g); }); for (const n of legN[s]) wm(n); }
                 const miss = footIn[s].clone().applyMatrix4(M1.copy(PW.get(tm)).invert()).applyMatrix4(W.get(tm)).distanceTo(foot), hold = g * (1 - sm(miss / 0.03));       // (as long as the leg does not reach the wood the toes stay on the foot)
                 for (const n of toes(s)) {                                                   // the toes keep their hold on the wood
                     M1.multiplyMatrices(PF, PW.get(n)).premultiply(M2.copy(W.get(tm)).invert()); const p = V(), q = new THREE.Quaternion(); M1.decompose(p, q, tmp); const x = B(n); x.position.lerp(p, hold); x.quaternion.slerp(q, hold);
                 }
                 for (const n of legN[s]) if (rig.parent.get(n) !== tm && !LEG.some((k) => n.startsWith(k)) && !n.startsWith('thigh') && g < 1) B(n).quaternion.slerp(rig.pose.sit.get(n).q, g);
-            } else if (up) {                                                                // the drawn-up foot, the shank along the belly
+            } else if (!up) out += 0.5;
+            else {                                                                          // the drawn-up foot, the shank along the belly
                 for (const m of legN[s]) wm(m);
             }
         }
@@ -569,9 +578,9 @@ export function mountFlight(api, gltf, bones, group, opts = {}) {
         const spread = rig.table.law ? 1 - sm(((S.wL.fold + S.wR.fold) / 2 - 0.5) / 0.45) : clamp(1 - (S.wL.fold + S.wR.fold) / 2, 0, 1);                                // (the shoulder feathers have a shape for the open wing and one for the shut one: they follow the fold, the body's feathers the wind)
         if (api.setAir) {
             api.setAir(S.sleek);
-            for (const o of api.uniforms?.plumage?.meshes || []) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; if (D?.rouse !== undefined) I[D.rouse] = clamp(S.rouse, 0, 1); if (D?.open !== undefined) I[D.open] = spread; else if (D?.sleek !== undefined && o.userData.bestiaryPart === 'quills') I[D.sleek] = spread; }
+            for (const o of api.uniforms?.plumage?.meshes || []) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; if (D?.rouse !== undefined) I[D.rouse] = clamp(S.rouse, 0, 1); if (D?.legs !== undefined) I[D.legs] = out; if (D?.open !== undefined) I[D.open] = spread; else if (D?.sleek !== undefined && o.userData.bestiaryPart === 'quills') I[D.sleek] = spread; }
         }
-        api.flight.morphs = { sleek: S.sleek, rouse: clamp(S.rouse, 0, 1), open: spread };
+        api.flight.morphs = { sleek: S.sleek, rouse: clamp(S.rouse, 0, 1), open: spread, legs: out };
     }
     const axL = {};
     for (const s of 'LR') { q1.setFromRotationMatrix(rig.airWorld.get('pelvis')).invert(); axL[s] = X.clone().applyQuaternion(q1); }
