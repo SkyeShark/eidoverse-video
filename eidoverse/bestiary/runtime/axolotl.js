@@ -18,7 +18,7 @@
 //     own look-dev terms come in through create()'s options and are off by default: opts.water (the underwater IORs
 //     relative to water, the lobe scaled away), opts.envDiffuse (the scene's irradiance look-up for the diffuse on the
 //     baked normal), opts.studioWall (the studio's dark wall in the reflections).
-//   * THE KNEE'S CREASE FADE (the lead's AX10b call: a wrinkle-map style fade): the baked normal map and AO carry the
+//   * THE KNEE'S CREASE FADE (a wrinkle-map style fade): the baked normal map and AO carry the
 //     knee's crease relief as the bind's 85 deg knee folds it; straightened (the swim's 155 deg) that relief reads as a
 //     crumpled band. The knee_ext corrective's own zone (its morph target's moved vertices, read from the glb at load:
 //     |D| over CREASE.d_full is the whole zone, its outer ring 0) is the mask, the corrective's weight the drive: the
@@ -52,6 +52,7 @@
 const THREE = globalThis.THREE;
 import { frameOps, makeSolvers, slotAnatomy, slotInit, solverKey, DONOR_SOLVER, DONOR_EYE, armSeeds, armCoilMul, armCurvature,
     drawnReach, eyeSaccade, liftClear } from './locomotion.js';
+import { keptRows } from './kept_rows.js';
 //   * CROSS (work/bestiary/remix_r1/cross/STAGED.md; the first remixed creatures on REROOT's glbs): a donor ARTHROPOD LEG stands
 //     on the floor before its rest is read and each frame's solve starts from that stand, lies back along the body in the swim,
 //     and the rig's driven leaves follow the shoulder it poses; A TENTACLE FOR A TAIL (the octopus arm, or its C5 mech tentacle)
@@ -672,9 +673,9 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
                 const d0 = ad?.[0];
                 const stops = rec.graft?.stops || null;
                 if (d0 && stops && D.tibia && D.tarsus && stops[D.tibia.name] && stops[D.tarsus.name]) {
-                    // (r1c, the lead's call (d): "in the swim, grafted legs lie back along the body like the host's own limbs
-                    // (the host's hind shank lies 25-35 deg back and 24 deg down), within the leg's own limits; no tibia
-                    // dangling under the belly") each segment of the donor leg toward the host's own adpress direction for
+                    // (in the swim a grafted leg lies back along the body like the host's own limbs
+                    // (the host's hind shank lies 25-35 deg back and 24 deg down), within its own limits; no tibia
+                    // dangling under the belly) each segment of the donor leg toward the host's own adpress direction for
                     // that segment (the swim's adpress table: the upper limb d0, the lower d1, the hand d2, in the girdle's
                     // frame, mirrored on the right), as swimPose lays the host's limbs: the femur's own segment (to the knee)
                     // aimed at d0, then the KNEE and the ANKLE each folded about its own hinge, inside its stops (about its
@@ -769,7 +770,7 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
     //     aboral axis (the bending plane an arm lying oral side down has: the law's "ground plane"), added to the host's. The arm
     //     reads its place along the DONOR arm at the donor's own size (the record's arm_length and u0; REROOT's grafts record
     //     donor_info for its octopus-arm glb), so the same arm curls the same on any host.
-    //   * A MACHINE MOVES ONLY AS ITS HARDWARE DOES (Skye, 11-09, on the robot hand): where the record carries the part's
+    //   * A MACHINE MOVES ONLY AS ITS HARDWARE DOES (as the robot hand): where the record carries the part's
     //     limits (the C5 mech tentacle's, per joint: cross/pipe/c5_parts.py) each joint's yaw is held inside them, and only the
     //     joints that pitch (its cardans) pitch.
     //   * IT LIES ON THE FLOOR where it reaches it: no joint's centreline under its own reach over the ground (the record's
@@ -841,7 +842,7 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
             } else sk.Qp[gI[k]].setFromAxisAngle(Y_AX, yaw[k]).multiply(qz.setFromAxisAngle(Z_AX, pitch[k]));
         };
         const state = { yaw, pitch, lifted: 0, over: 0 };
-        // (r1c, the lead's call (f): in the swim the arm's tip passed through its own proximal arm, 20 of 121 frames, 11.6 mm deep
+        // (In the swim the arm's tip passed through its own proximal arm, 20 of 121 frames, 11.6 mm deep
         // at 1.33 s) THE SPIRAL RELAXES IN THE SWIM. The law's coil is the resting arm's (radialMotion: an arm lying on the sand,
         // its distal part curled); an octopus arm drawn through the water trails, its spiral opened by the flow, and on a
         // swimming host the coil's constant turn rode the host's wave round onto the arm's own root at one phase of it. So the
@@ -939,7 +940,9 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
     let lastT = 0;
     const DT = 1.0 / 240.0, T0 = 0.0;
     const STRIDE = G.stride * TL, VMIN = G.v_settle * G.speed * TL, PIVOT = (G.pivot ?? 0.0) * TL;
-    let cache = null;
+    // HER LAST SECONDS, NOT HER LIFE: one row a step { t, x, z, psi, c, th, v, sw, settle, vw, fw } in kept_rows.js: every number since her birth was 98 MB an hour, and every command made all of it anew (89 ms a word at minute ten). Any older moment is found again from a
+    // mark, to the last bit: a step reads only the row before it and the command of its own time. keep: ten seconds ahead (HORIZON) and fifteen back. Her plants all stay
+    let cache = null;                                // { r0: the first row, rows, plants }
     function resetCache() {
         // t = 0: at rest in the first command's mode, or (opts.walk.instant) already at its speed, the motion before 0
         // carried back from it (a walk under way: its plants made before 0 where that walk put them)
@@ -954,13 +957,23 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         // (limb, cycle) still name the same stances
         const keep = new Map();
         if (cache) for (const [k, p] of cache.plants) if (p.td != null && p.td <= lastT) keep.set(k, p);
-        cache = { t: [T0], x: [0], z: [0], psi: [0], c: [0], th: [0], v: [v0], sw: [sw0], settle: [vw0 > 1e-7 ? 1 : 0],
-            vw: [vw0], fw: [f0], plants: keep };
+        const r0 = { t: T0, x: 0, z: 0, psi: 0, c: 0, th: 0, v: v0, sw: sw0, settle: vw0 > 1e-7 ? 1 : 0, vw: vw0, fw: f0 };
+        cache = { r0, rows: keptRows(() => r0, step, { keep: 6144 }), plants: keep };
+    }
+    // A COMMAND LEAVES WHAT LAY BEFORE IT. A row is made of the one before it under the command that holds at THAT row's time: so the first row at the command's time or after it is the last one that stays; the plants as in resetCache
+    function cutCache() {
+        if (!cache || lastT <= T0) { resetCache(); return; }                   // (told so at her birth: that is where she begins)
+        const { rows, plants } = cache;
+        let n = Math.max(0, Math.round((lastT - T0) / DT));
+        while (n > 0 && rows.at(n - 1).t >= lastT) n--;
+        while (rows.at(n).t < lastT) n++;
+        rows.cut(n + 1);
+        for (const [k, p] of plants) if (!(p.td != null && p.td <= lastT)) plants.delete(k);
     }
     function cmdAt(t) {
-        let c = cmds[0];
-        for (const q of cmds) { if (q.t <= t) c = q; else break; }
-        return c;
+        // (from the last one back: an hour is full of commands)
+        for (let i = cmds.length - 1; i > 0; i--) if (cmds[i].t <= t) return cmds[i];
+        return cmds[0];
     }
     function modeAt(t) {
         const c = cmdAt(t);
@@ -968,9 +981,8 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         if (m === 'swim' || m === 'walk') return m;
         return Math.abs(c.v / size) / TL > (SW.above ?? 0.25) ? 'swim' : 'walk';
     }
-    function step() {
-        const C = cache, n = C.t.length - 1;
-        const t = C.t[n];
+    function step(i, was) {
+        const t = was.t;
         const c = cmdAt(t);
         let vt = c.v / size, wt = c.w;
         // (A1) the walkTo in force is the command's own (cmds carry it: a speed or turn after it ends it from ITS time, the walk
@@ -982,14 +994,14 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
             // the root w x pivot sideways, so a root aimed at a point nearer than ~ the pivot circled it (A1 g02: a 32 s orbit 16 cm
             // off). Inside the radius the walk ARRIVES (latched on the grid: speed and turn 0 from that step; a heading after it is
             // the caller's turn, about the pivot, which stays on the point)
-            const qx = C.x[n] + Math.sin(C.psi[n]) * PIVOT, qz = C.z[n] + Math.cos(C.psi[n]) * PIVOT;
+            const qx = was.x + Math.sin(was.psi) * PIVOT, qz = was.z + Math.cos(was.psi) * PIVOT;
             const dx = live.target.x - qx, dz = live.target.z - qz;
             const dist = Math.hypot(dx, dz);
             if (live.target.arrived == null && dist < live.target.r) live.target.arrived = t;
             if (live.target.arrived != null && t >= live.target.arrived) {
                 vt = 0; wt = 0;
             } else {
-                const err = Math.atan2(Math.sin(Math.atan2(dx, dz) - C.psi[n]), Math.cos(Math.atan2(dx, dz) - C.psi[n]));
+                const err = Math.atan2(Math.sin(Math.atan2(dx, dz) - was.psi), Math.cos(Math.atan2(dx, dz) - was.psi));
                 wt = Math.max(-live.target.wmax, Math.min(live.target.wmax, 2.0 * err));
                 // (A1) the approach at the speed it can stop from (v^2 = 2 a d to half the radius: the walk's accel limit brakes it
                 // onto the point; the old dist / 4r ramp asked for more braking than accel allows and overshot ~6 mm x4)
@@ -999,15 +1011,15 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         }
         const swimT = modeAt(t) === 'swim' ? 1 : 0;
         const acc = (swimT ? SW.accel : G.accel) * TL;
-        const v0 = C.v[n];
+        const v0 = was.v;
         const v = v0 + Math.max(-acc * DT, Math.min(acc * DT, vt - v0));
-        const sw = C.sw[n] + Math.max(-DT / SW.blend, Math.min(DT / SW.blend, swimT - C.sw[n]));
+        const sw = was.sw + Math.max(-DT / SW.blend, Math.min(DT / SW.blend, swimT - was.sw));
         // the body turns about its PIVOT (gait.pivot TL ahead of the root, between the girdles: a salamander's trunk swings
         // both ends; about the pelvis the turn swept the forefeet twice as far and folded the outer elbow to 49 deg), so the
         // root swings out by w x pivot as the heading turns
-        const psi = C.psi[n] + wt * DT;
-        const x = C.x[n] + (Math.sin(psi) * v - Math.cos(psi) * wt * PIVOT) * DT;
-        const z = C.z[n] + (Math.cos(psi) * v + Math.sin(psi) * wt * PIVOT) * DT;
+        const psi = was.psi + wt * DT;
+        const x = was.x + (Math.sin(psi) * v - Math.cos(psi) * wt * PIVOT) * DT;
+        const z = was.z + (Math.cos(psi) * v + Math.sin(psi) * wt * PIVOT) * DT;
         // the gait: the step rate from the FASTEST FOOT (the beetle's B11 rule): each stand spot's speed as the body walks
         // and turns, |(w z, v - w x)| in the root frame, over the stride, so in a turn no foot strides past the stride (the
         // outer feet), and a turn on the spot steps too; once it has walked, a stop keeps the clock at the walk's own rate
@@ -1022,48 +1034,49 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         const TS = G.turn_stride ?? 0.25;
         for (const p of FOOT_SPOTS) vf = Math.max(vf, Math.hypot(ww * (p.z - PIVOT) / TS, v * (1.0 - sw) - ww * p.x / TS));
         const vw = vf;
-        const settle = (C.settle[n] > 0 || vw > 1e-7) ? 1.0 : 0.0;
+        const settle = (was.settle > 0 || vw > 1e-7) ? 1.0 : 0.0;
         const f = vw > 1e-7 ? Math.max(vw, VMIN) / STRIDE : (settle > 0 ? VMIN / STRIDE : 0.0);
         const fs = v * sw / TL / SW.stride + (sw > 0 ? SW.hover * (1 - Math.min(1, v / TL / 0.1)) : 0) * sw;
-        C.t.push(t + DT); C.x.push(x); C.z.push(z); C.psi.push(psi); C.v.push(v); C.sw.push(sw); C.settle.push(settle);
-        C.c.push(C.c[n] + f * DT); C.th.push(C.th[n] + fs * DT); C.vw.push(vw); C.fw.push(f);
+        return { t: t + DT, x, z, psi, c: was.c + f * DT, th: was.th + fs * DT, v, sw, settle, vw, fw: f };
     }
     function stateAt(t) {
         if (!cache) resetCache();
         t = Math.max(t, T0);
-        while (cache.t.length < 2 || cache.t[cache.t.length - 1] < t) step();
+        const { rows } = cache, u = (t - T0) / DT;
+        rows.at(Math.floor(u));                                                // (whoever knows that moment answers from here on)
+        if (rows.back) rows.at(Math.floor(u) + 1);
+        while (rows.length < 2 || rows.last().t < t) rows.upTo(rows.length);
         // linear interpolation between grid samples (every quantity continuous)
-        const C = cache;
-        const u = (t - T0) / DT;
-        const i0 = Math.max(0, Math.min(C.t.length - 2, Math.floor(u)));
+        const i0 = Math.max(0, Math.min(rows.length - 2, Math.floor(u)));
         const a = Math.min(1, Math.max(0, u - i0));
-        const L = (arr) => arr[i0] + (arr[i0 + 1] - arr[i0]) * a;
-        return { t, x: L(C.x), z: L(C.z), psi: L(C.psi), c: L(C.c), th: L(C.th), v: L(C.v), sw: L(C.sw), vw: L(C.vw),
-            f: L(C.fw), i0, a };
+        const A = rows.at(i0), B = rows.at(i0 + 1), L = (k) => A[k] + (B[k] - A[k]) * a;
+        return { t, x: L('x'), z: L('z'), psi: L('psi'), c: L('c'), th: L('th'), v: L('v'), sw: L('sw'), vw: L('vw'),
+            f: L('fw'), i0, a };
     }
     function timeOfCycle(c) {
         // the first grid time at which the gait's cycles reach c (c non-decreasing), interpolated; -inf before the start
-        const C = cache.c;
-        if (c <= C[0]) return cache.t[0] - (C[0] - c) / Math.max(1e-9, (cache.fw[0] || 1e-9));
-        let lo = 0, hi = C.length - 1;
-        if (C[hi] < c) return cache.t[hi];
-        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (C[mid] < c) lo = mid; else hi = mid; }
-        const a = (c - C[lo]) / Math.max(C[hi] - C[lo], 1e-15);
-        return cache.t[lo] + a * DT;
+        const { r0, rows } = cache;
+        if (c <= r0.c) return r0.t - (r0.c - c) / Math.max(1e-9, (r0.fw || 1e-9));
+        const hi = rows.reaches('c', c);
+        if (hi < 0) return rows.last().t;
+        const A = rows.at(hi - 1), B = rows.at(hi);
+        const a = (c - A.c) / Math.max(B.c - A.c, 1e-15);
+        return A.t + a * DT;
     }
     function rootAt(t) {
         // the root's transform at time t (the group's frame): position (x, z), heading psi
         const u = (t - T0) / DT;
-        const C = cache;
+        const { r0, rows } = cache;
         if (u <= 0) {
             // before the grid: the first sample's motion carried back (instant: a constant walk since long before)
-            const dtb = t - C.t[0];
-            return { x: C.x[0] + Math.sin(C.psi[0]) * C.v[0] * dtb, z: C.z[0] + Math.cos(C.psi[0]) * C.v[0] * dtb, psi: C.psi[0] };
+            const dtb = t - r0.t;
+            return { x: r0.x + Math.sin(r0.psi) * r0.v * dtb, z: r0.z + Math.cos(r0.psi) * r0.v * dtb, psi: r0.psi };
         }
-        const i0 = Math.min(C.t.length - 2, Math.floor(u));
+        if (rows.back) rows.at(Math.floor(u) + 1);                             // (looked back at, a swing still asks a little ahead of the moment: there he must go first)
+        const i0 = Math.min(rows.length - 2, Math.floor(u));
         const a = Math.min(1, u - i0);
-        return { x: C.x[i0] + (C.x[i0 + 1] - C.x[i0]) * a, z: C.z[i0] + (C.z[i0 + 1] - C.z[i0]) * a,
-            psi: C.psi[i0] + (C.psi[i0 + 1] - C.psi[i0]) * a };
+        const A = rows.at(i0), B = rows.at(i0 + 1);
+        return { x: A.x + (B.x - A.x) * a, z: A.z + (B.z - A.z) * a, psi: A.psi + (B.psi - A.psi) * a };
     }
     function relPoint(p, from, to, out) {
         // a point of the root frame at `from` (a root transform) in the root frame at `to`
@@ -1178,7 +1191,7 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
             } else {
                 // SWING: from this cycle's plant to the next one's, on an arc lifted with the step's length (a swing the
                 // clock's first start finds under way begins there: from rest no foot hangs mid-step)
-                const c0 = fromRest() ? cache.c[0] + off : -Infinity;
+                const c0 = fromRest() ? cache.r0.c + off : -Infinity;
                 u = n + duty < c0 ? (cyc - c0) / Math.max(n + 1 - c0, 1e-9) : (phase - duty) / (1.0 - duty);
                 const pb = plantOf(k, sp0, n + 1, off, duty, st.t);
                 const travel = Math.hypot(pb.x - pa.x, pb.z - pa.z);
@@ -1213,13 +1226,14 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
     }
     const WORLD = { x: 0, z: 0, psi: 0 };            // (the group's frame as a root transform: relPoint's identity)
     const HORIZON = 10.0;                            // s: how far ahead a coming plant is looked for
-    const fromRest = () => !(cache.fw[0] > 0);       // (the clock began still: a walk started from the stand)
+    const fromRest = () => !(cache.r0.fw > 0);      // (the clock began still: a walk started from the stand)
     function timeOfCycleExt(c, tNow) {
         // timeOfCycle with the grid extended into the future far enough for the coming plants; null when the clock has not
         // reached c within the horizon (a creature standing still before its first step)
-        const C = cache;
-        while (C.c[C.c.length - 1] < c && C.t[C.t.length - 1] < tNow + HORIZON) step();
-        return C.c[C.c.length - 1] < c ? null : timeOfCycle(c);
+        const { rows } = cache;
+        rows.at(Math.floor(Math.max(0, tNow - T0) / DT));                      // (he who knows the present looks ahead, not one who was asked for an old plant just before)
+        while (rows.last().c < c && rows.last().t < tNow + HORIZON) rows.upTo(rows.length);
+        return rows.last().c < c ? null : timeOfCycle(c);
     }
     function plantOf(k, sp0, n, off, duty, tNow) {
         // limb k's plant for its cycle n (the group's frame: the metapodial joint's point and the body's heading): its stand
@@ -1231,12 +1245,12 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         if (hit) return hit;
         let T = null;
         // (from rest: the stance the clock found under way stands where the body stood until the clock left its start)
-        if (fromRest() && n - off <= cache.c[0]) T = timeOfCycleExt(cache.c[0] + 1e-9, tNow);
+        if (fromRest() && n - off <= cache.r0.c) T = timeOfCycleExt(cache.r0.c + 1e-9, tNow);
         else T = timeOfCycleExt(n - off + 0.5 * duty, tNow);
         const r = rootAt(T == null ? tNow : T);
         const c = Math.cos(r.psi), s = Math.sin(r.psi);
         // (A1) td: the stance's touch-down time (resetCache keeps the plants touched down by a command's time)
-        const td = fromRest() && n - off <= cache.c[0] ? T0 : timeOfCycleExt(n - off, tNow);
+        const td = fromRest() && n - off <= cache.r0.c ? T0 : timeOfCycleExt(n - off, tNow);
         const p = { x: r.x + c * sp0.M.x + s * sp0.M.z, z: r.z - s * sp0.M.x + c * sp0.M.z, psi: r.psi, T, td };
         if (T != null) cache.plants.set(key, p);
         return p;
@@ -1374,7 +1388,7 @@ export function salamanderMotion(bones, seed, group, sp, opts = {}, ex = {}, mes
         probe.v = st.v; probe.cycles = st.c; probe.mode = st.sw > 0.5 ? 'swim' : (st.vw > 1e-7 ? 'walk' : 'stand');
     }
     // a live command holds from the last update's time (the history before it stays as it was: a jump back replays it)
-    const add = (c) => { cmds.push({ ...cmdAt(lastT), ...c, t: lastT }); cmds.sort((p, q) => p.t - q.t); resetCache(); };
+    const add = (c) => { cmds.push({ ...cmdAt(lastT), ...c, t: lastT }); cmds.sort((p, q) => p.t - q.t); cutCache(); };
     const controls = {
         speed(v) { add({ v, target: null }); },
         turn(w) { add({ w, target: null }); },
@@ -1480,8 +1494,8 @@ export async function axolotlSetup(api, gltf, sp, opts = {}) {
     return out;
 }
 
-// CROSS r1c (the lead's call (i): the furry axolotl's "dark speckled band under the chin and the grey streaky forelimb fur ending in a
-// hard line at the wrist: the coat's colours come from the host's own skin colour and its masks"). A coat's card takes its colour
+// (A furry axolotl had a dark speckled band under the chin and grey streaky fur on her forelimbs that ended in a
+// hard line at the wrist.) A coat's card takes its colour
 // at its root from its HOST (coat.js rootColour: the base map there, then opts.remap over the masks and the display read at the
 // root), and bestiary.js gave every host the OCTOPUS's terms: its chromatophore display (displayMasks / displayClouds), which reads
 // this skin's display pack (R iridophores, G xanthophores, B leucistic speckles) as the octopus's white spots, dark bands and eye

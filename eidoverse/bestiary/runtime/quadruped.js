@@ -144,14 +144,56 @@ export function skeletonOf(bones, P) {
 export function clockOf(path, legs, rec, ctx) {
     const DT = path.DT, GA = rec.gaits, N = legs.length;
     const CH = ['c', 'g', 'g0', 'w', 'om', 'omv', 'run', 'dwell', 'f', 'v', 'dw', 'since', 'anew', 'goes', 'df', 'cv', 'cw', 'seat', 'free'];        // what is kept a step (anew: the cycles were set to another count in this step; goes, df: see "told to go"; cv, cw: how far he bends into his way); then every leg's offset and share on the ground
-    const chan = new Map();
-    let len = 0, cap = 0, st = null, S = null, force = [];
+    // WHAT IS KEPT (ctx.window). Every step since his birth was: 31 numbers, 120 times a second, and every footfall with its way: 140 megabytes an hour for every four-legged animal, the cat too. Now: the last 2048 steps (17 seconds) in rings, the footfalls of that time,
+    // and MARKS, every ten seconds and at every command: his whole state there, to go on from. Whoever is asked for a moment the rings no longer hold is worked out by ANOTHER ONE, who begins at the last mark before it; the one who lives on is not touched by that (`other`: the two change
+    // places, whoever knows the moment asked for). Looking back past a command the other one knows it beforehand, as with a film's plan: there a foot may come down a finger's breadth elsewhere than it did.
+    // Without ctx.window everything is kept as before (sprawl.js, whose own lists are read back as far as they go).
+    const WIN = !!ctx.window, W = 2048, M = WIN ? W - 1 : 0x7fffffff, SAFE = 400, NAMES = [...CH, ...legs.flatMap((_, i) => ['off' + i, 'du' + i, 'fr' + i])];          // (SAFE: so many steps before the moment asked for are looked back at: a stand, the flight before it)
+    let chan = new Map(), len = 0, cap = 0, st = null, S = null, force = [];
+    let base = 0, seen = 0, gone = legs.map(() => 1), other = null, marks = [], busy = false;          // base: the first step this one knows (0: his birth); seen: the step he was last asked for; gone: how many footfalls of each leg are let go; busy: a step is being worked out
     const grow = (n) => {
-        if (n <= cap) return;
-        const c = Math.max(n, 2 * cap, 1024);
-        for (const k of [...CH, ...legs.flatMap((_, i) => ['off' + i, 'du' + i, 'fr' + i])]) { const a = new Float64Array(c); if (chan.get(k)) a.set(chan.get(k).subarray(0, len)); chan.set(k, a); }
+        if (WIN ? cap : n <= cap) return;
+        const c = WIN ? W : Math.max(n, 2 * cap, 1024);
+        for (const k of NAMES) { const a = new Float64Array(c); if (chan.get(k)) a.set(chan.get(k).subarray(0, len)); chan.set(k, a); }
         cap = c;
     };
+    const GONE = Object.freeze({ td: -1e9, lo: -1e9, p: null, k: null }), oldest = () => (WIN ? Math.max(base, len - W) : 0);
+    const stateOf = (s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), wayOf = (E, all) => E.way && E.way.slice(0, all ? undefined : 3);
+    // (a foot that has stood for an hour is still asked how its stand began: what the clock showed when it came down is noted before that step leaves the ring)
+    const landed = (L, E) => (E.td > 0 && Math.floor(E.td / DT) + 2 < len ? { z: api.blend(E.td), turn: api.turnOf(L, E.td), du: api.at('du' + L.i, E.td - DT) } : null);
+    const mark = (told = false) => {
+        if (told && marks.at(-1)?.told && len - marks.at(-1).len < 60) marks.pop();              // (led by the hand, a command at every picture: one mark in half a second is enough)
+        marks.push({ len, told, st: stateOf(st), hold: legs.map((L) => L.hold_), n: legs.map((L) => L.ev.length), ev: legs.map((L) => L.ev.slice(-3).map((E, q, V) => ({ ...E, way: wayOf(E, q === V.length - 1), cap: E.cap ?? landed(L, E) }))), tail: NAMES.map((k) => { const a = chan.get(k); return Array.from({ length: 8 }, (_, q) => a[(len - 8 + q) & M]); }) });
+        // (never more than 64: the one goes whose two neighbours lie closest together for their age, so that an hour ago is looked back at from no farther off than a minute ago, by its measure)
+        if (marks.length > 64) { let b = 1, least = Infinity; for (let q = 1; q < marks.length - 1; q++) { const c = (marks[q + 1].len - marks[q - 1].len) / (len + 1200 - marks[q].len); if (c < least) { least = c; b = q; } } marks.splice(b, 1); }
+    };
+    // every 128 steps: what nobody asks for any more goes
+    const tidy = () => {
+        const low = (len - W + SAFE) * DT;
+        ctx.passed?.(low + 2);                                                                    // (who must still learn something of the steps that leave soon)
+        legs.forEach((L, j) => {
+            const V = L.ev;
+            while (gone[j] + 2 < V.length && V[gone[j] + 1].td < low) V[gone[j]++ - 1] = GONE;        // (kept: the footfall that holds at the oldest moment, and the one before it; the places stay, for their number says which step it is)
+            for (let q = Math.max(0, gone[j] - 1); q < V.length && V[q].td < low + 600 * DT; q++) V[q].cap ??= landed(L, V[q]);
+        });
+        if (len >= (marks.at(-1)?.len ?? 0) + 1200) mark();
+    };
+    const take = () => ({ chan, len, st, base, seen, gone, idle: 0, ev: legs.map((L) => L.ev), hold: legs.map((L) => L.hold_) }), put = (q) => { ({ chan, len, st, base, seen, gone } = q); legs.forEach((L, j) => { L.ev = q.ev[j]; L.hold_ = q.hold[j]; }); };
+    const knows = (q, i) => i >= Math.max(q.base && q.base + SAFE, q.len - W + SAFE);              // (does he know step i, and enough before it?)
+    const strange = (i) => i < Math.max(base && base + SAFE, len - W + SAFE) || (!!other && other.len > len && i > len - 2);
+    // THE MOMENT OF STEP i IS ASKED FOR, and he who is there does not know it: of the two the one who was last asked for a moment near it (a replay runs on evenly, and so does he who lives); neither of them: a new one from the last mark before it, or from his birth, in the place of the one who is less far
+    const seek = (i) => {
+        const me = take(), q = [me, other].filter((a) => a && knows(a, i) && i < a.len + 2400).sort((a, b) => Math.abs(i - a.seen) - Math.abs(i - b.seen))[0];
+        if (q === me) return;
+        if (q) { other = me; put(q); return; }
+        const stays = other && other.len > me.len ? other : me, rings = (stays === me ? other : me)?.chan ?? new Map(NAMES.map((k) => [k, new Float64Array(W)])), m = marks.findLast((k) => k.len <= 8 || k.len + SAFE - 8 <= i);          // (a mark in his first eight steps holds all there is before it: what he was told right after create())
+        other = stays;
+        if (!m) { put({ chan: rings, len: 0, st: null, base: 0, seen: i, gone: legs.map(() => 1), ev: legs.map(() => null), hold: legs.map(() => null) }); born(); return; }
+        NAMES.forEach((k, a) => m.tail[a].forEach((v, b) => { rings.get(k)[(m.len - 8 + b) & M] = v; }));
+        put({ chan: rings, len: m.len, st: stateOf(m.st), base: Math.max(0, m.len - 8), seen: i, gone: m.n.map((n) => Math.max(1, n - 2)), ev: m.ev.map((e, j) => [...new Array(m.n[j] - e.length).fill(GONE), ...e.map((E) => ({ ...E, way: wayOf(E, true) }))]), hold: m.hold.slice() });
+    };
+    // (whoever reads the clock at t: the one who knows t answers. While a step is worked out nobody changes places)
+    const ask = (t) => { if (!WIN || busy || !st) return; const i = Math.max(0, Math.floor(t / DT)); if (strange(i)) { const far = S; api.upTo(t); if (far.n > S.n) S = far; } seen = i; };
     const wrap = (x) => x - Math.round(x);
     const tdOf = (g, L) => GA[g].td[L.key], dutyOf = (g, L) => GA[g].duty[L.hind ? 'h' : 'f'];
     // (a foot set in order from a stand is in the air for `shuffleAir` seconds at least: one who hops shuffles her paws, two tenths; without it as long as in the first gait)
@@ -170,12 +212,15 @@ export function clockOf(path, legs, rec, ctx) {
     };
     const strideOf = (g, v) => GA[g].stride[0] + GA[g].stride[1] * v, Z = rec.size ?? 1;                  // Z: how small he is beside an animal a metre high at the hip (a rabbit .2): what is near, far and slow for him
     const start = () => ({ c: 0, g: 0, g0: 0, w: 1, om: 0, omv: 0, run: 0, dwell: 0, f: 0, v: 0, dw: 0, since: 0, goes: 0, df: 0, cv: 0, cw: 0, seat: 0, free: 0, off: legs.map((L) => -tdOf(0, L)), du: legs.map((L) => dutyOf(0, L)) });
+    // (the way: sample i in its page (locomotion.js, way()), or in one long row where everything is kept)
+    const along = path.way ?? path.integrate, rowOf = (i) => (S.page ? S.page(i) : S), inRow = (i) => (S.page ? i & 1023 : i);
     const wayAt = (t) => {
-        const u = clamp(t / DT, 0, S.n - 1), i = Math.min(S.n - 2, Math.floor(u)), f = u - i, a = (A) => A[i] + (A[i + 1] - A[i]) * f;
-        return { x: a(S.X), z: a(S.Z), th: a(S.TH) };
+        const u = clamp(t / DT, 0, S.n - 1), i = Math.min(S.n - 2, Math.floor(u)), f = u - i, P = rowOf(i), j = inRow(i), a = (A) => A[j] + (A[j + 1] - A[j]) * f;
+        return { x: a(P.X), z: a(P.Z), th: a(P.TH) };
     };
     const bodyAt = (t) => (ctx.rough?.jumps.length ? ctx.rough.over(t, wayAt(t)) : wayAt(t));            // (what a jump carries him comes on top of his way)
-    const speedAt = (t) => { const i = clamp(Math.floor(t / DT), 0, S.n - 2); return Math.hypot(S.X[i + 1] - S.X[i], S.Z[i + 1] - S.Z[i]) / DT; };
+    const goesAt = (i) => { const P = rowOf(i), j = inRow(i); return Math.hypot(P.X[j + 1] - P.X[j], P.Z[j + 1] - P.Z[j]) / DT; }, turnsAt = (i) => { const { TH } = rowOf(i), j = inRow(i); return (TH[j + 1] - TH[j]) / DT; };          // (how fast from sample i to the next)
+    const speedAt = (t) => goesAt(clamp(Math.floor(t / DT), 0, S.n - 2));
     // where a foot belongs when he stands: its own place, moved by the stance he is in or going into (he grazes with one foreleg before him): he steps there, nothing slides
     const placeOf = (L, t) => { const o = (st?.hold ? ctx.feet(t, 1) : ctx.feet(t))[L.i]; return [L.stand.x + o[0], L.stand.z + o[1]]; };
     // ONE HOP ON THE SPOT takes her to where her way will have turned within the next eight tenths of a second (looks), at most by `turns`: she is there before the way is, and waits for it standing. The fellow of the first foot goes with it, the other pair after them
@@ -207,6 +252,8 @@ export function clockOf(path, legs, rec, ctx) {
         return q;
     };
     legs.forEach((L) => { L.ev = [{ td: -1e9, lo: Infinity, p: null, k: null }]; });
+    // the first moment of his life: every foot in its place
+    const born = () => { st = start(); legs.forEach((L) => { const b = bodyAt(0), c = Math.cos(b.th), s = Math.sin(b.th), [x, z] = placeOf(L, 0); L.ev = [{ td: -1e9, lo: Infinity, p: { x: b.x + x * c + z * s, z: b.z - x * s + z * c, th: b.th, at: [b.x, b.z] }, k: null }]; }); };
     const forced = (t) => { let n = null; for (const [q, g] of force) if (q <= t) n = g; return n; };
 
     // how far through its stand a foot is by where the body has gone: 1 when it lies as far behind its place as the leg reaches
@@ -231,7 +278,7 @@ export function clockOf(path, legs, rec, ctx) {
 
     function step(i) {
         const t = i * DT, s = st;
-        const v = i + 1 < S.n ? Math.hypot(S.X[i + 1] - S.X[i], S.Z[i + 1] - S.Z[i]) / DT : 0, w = i + 1 < S.n ? (S.TH[i + 1] - S.TH[i]) / DT : 0;
+        const v = i + 1 < S.n ? goesAt(i) : 0, w = i + 1 < S.n ? turnsAt(i) : 0;
         const shift = legs.map(() => 0);                                                          // (how fast a leg's own turn slides while the gait changes, cycles a second)
         const vf = Math.max(v + Math.abs(w) * (rec.turnAdd ?? 0), Math.abs(w) * (rec.turnArm ?? 0.55));
         const moving = vf > 0.02 * Z, told_sit = !!ctx.sits?.(t)?.down, seats = !moving && told_sit;
@@ -250,9 +297,7 @@ export function clockOf(path, legs, rec, ctx) {
         if (J_) {
             const k = rec.quick ?? 7.0;
             s.run = 0; s.f = 0; s.v = 0; s.dw = 0; s.omv += DT * (-k * k * s.om - 2 * k * s.omv); s.om += DT * s.omv;
-            ctx.rough.step(J_, t, DT, s);
-            for (const q of CH) chan.get(q)[i] = s[q];
-            legs.forEach((_, j) => { chan.get('off' + j)[i] = s.off[j]; chan.get('du' + j)[i] = s.du[j]; chan.get('fr' + j)[i] = s.from?.[j] ?? s.off[j]; });
+            ctx.rough.step(J_, t, DT, s); write(i, s);
             return;
         }
         // ---- the gait
@@ -375,10 +420,13 @@ export function clockOf(path, legs, rec, ctx) {
                 }
             });
         }
-        s.c = c1;
-        for (const q of CH) chan.get(q)[i] = s[q];
+        s.c = c1; write(i, s);
+    }
+    function write(i, s) {
+        i &= M; for (const q of CH) chan.get(q)[i] = s[q];
         legs.forEach((_, j) => { chan.get('off' + j)[i] = s.off[j]; chan.get('du' + j)[i] = s.du[j]; chan.get('fr' + j)[i] = s.from?.[j] ?? s.off[j]; });
     }
+    function go(n) { busy = true; try { while (len < n) { step(len); len++; if (WIN && !(len & 127)) tidy(); } } finally { busy = false; } }
     // how much a step goes sideways and not ahead, 0 to 1 (as on the spot, and nearly so when he comes on slowly in a tight turn)
     const sideways = (L, p, to) => {
         if (!STEP || !p || !to) return 0;
@@ -391,23 +439,21 @@ export function clockOf(path, legs, rec, ctx) {
     const api = {
         // worked out up to t (and a look ahead: a foot in the air must know where it comes down)
         upTo(t) {
-            S = path.integrate(t + 3.2);
-            if (!st) {
-                st = start();
-                legs.forEach((L) => { const b = bodyAt(0), c = Math.cos(b.th), s = Math.sin(b.th), [x, z] = placeOf(L, 0); L.ev[0].p = { x: b.x + x * c + z * s, z: b.z - x * s + z * c, th: b.th, at: [b.x, b.z] }; });
-            }
+            S = along(t + 3.2);
+            if (!st) born();
+            else if (WIN) { const i = Math.max(0, Math.floor(t / DT)); if (strange(i)) seek(i); seen = i; if (other && ++other.idle > 4000) other = null; }          // (for so many pictures nobody has asked for the other one: he goes)
             const n = Math.ceil((t + 1.3) / DT) + 2;
-            grow(n + 1);
-            for (; len < n; len++) step(len);
+            grow(n + 1); go(n);
         },
-        at(k, t) { const a = chan.get(k), u = clamp(t / DT, 0, len - 1), i = Math.min(len - 2, Math.floor(u)); return a[i] + (a[i + 1] - a[i]) * (u - i); },
+        at(k, t) { ask(t); const a = chan.get(k), u = clamp(t / DT, 0, len - 1), i = Math.min(len - 2, Math.floor(u)), p = a[i & M]; return p + (a[(i + 1) & M] - p) * (u - i); },
         // (when he truly begins to sit down after he was told so at t0: null if not within what is worked out)
         // (when after t0 his last step is done and none begins any more: Infinity while that is not yet worked out)
-        atRest(t0) { const r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)) + 2; for (let i = i0; i + 3 < len; i++) if (!r[i] && !r[i + 1] && !r[i + 2] && !r[i + 3]) return i === i0 ? t0 : i * DT; return Infinity; },
-        seated(t0) { const a = chan.get('seat'), r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)); for (let i = i0; i < len; i++) { if (a[i] > 0) return i * DT; if (!r[i] && i > i0) return null; } return len > i0 + 1 ? Infinity : null; },
-        near(k, t) { return chan.get(k)[clamp(Math.floor(t / DT), 0, len - 1)]; },
+        // (both look from the oldest step still kept: before that one ctx.passed has asked, and it was not yet)
+        atRest(t0) { const r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)) + 2; for (let i = Math.max(i0, oldest()); i + 3 < len; i++) if (!r[i & M] && !r[(i + 1) & M] && !r[(i + 2) & M] && !r[(i + 3) & M]) return i === i0 ? t0 : i * DT; return Infinity; },
+        seated(t0) { const a = chan.get('seat'), r = chan.get('run'), i0 = Math.max(0, Math.ceil(t0 / DT - 1e-6)); for (let i = Math.max(i0, oldest()); i < len; i++) { if (a[i & M] > 0) return i * DT; if (!r[i & M] && i > i0) return null; } return len > i0 + 1 ? Infinity : null; },
+        near(k, t) { ask(t); return chan.get(k)[clamp(Math.floor(t / DT), 0, len - 1) & M]; },
         // which two gaits hold at t, and how far he is from the one to the other. (when a change begins all three are set anew in one step: they are read together, or for one picture the wrong pair is blended: that was a twitch of all four legs)
-        blend(t) { const u = clamp(t / DT + 1e-6, 0, len - 1), i = Math.min(len - 2, Math.floor(u)), a = chan.get('w')[i], b = chan.get('w')[i + 1]; return { g0: chan.get('g0')[i], g: chan.get('g')[i], w: b < a ? a : a + (b - a) * (u - i) }; },
+        blend(t) { ask(t); const u = clamp(t / DT + 1e-6, 0, len - 1), i = Math.min(len - 2, Math.floor(u)), a = chan.get('w')[i & M], b = chan.get('w')[(i + 1) & M]; return { g0: chan.get('g0')[i & M], g: chan.get('g')[i & M], w: b < a ? a : a + (b - a) * (u - i) }; },
         body: bodyAt,
         bend: (t) => api.at('cv', t),                                                                // (radians, + to his left)
         way: wayAt,
@@ -415,19 +461,21 @@ export function clockOf(path, legs, rec, ctx) {
         // a command at tc: what lies after it is worked out anew; a foot in the air turns to its new place on the way
         cut(tc) {
             if (!st) return;
+            ask(tc);                                                                               // (told so about a moment long past: whoever knows it is told)
             const n = Math.max(1, Math.floor(tc / DT));
             if (n >= len) return;
+            if (WIN) { marks = marks.filter((m) => m.len <= n); if (other && other.len > n) other = null; busy = true; }          // (what comes after the command was reckoned without it)
             // (how far each foot in the air had come by the old plan: set down in a hurry because he was to stop, it was farther than its turn in the cycle says. It goes on from there)
             const was = legs.map((L) => { const F = api.foot(L, (n - 1) * DT), E = L.ev.findLast((e) => e.td <= (n - 1) * DT + 1e-9) ?? L.ev[0]; if (F.jump || F.down) return { side: F.side }; const r = clamp((api.turnOf(L, (n - 1) * DT) - E.b0) / Math.max(E.kk - E.b0, 1e-6), 0, 1); return { side: F.side, slip: F.u - r > 1e-4 ? { r, d: F.u - r } : null }; });
             len = n;
             const i = n - 1;
-            for (const q of CH) st[q] = chan.get(q)[i];
+            for (const q of CH) st[q] = chan.get(q)[i & M];
             for (const q of ['g', 'g0', 'run']) st[q] = Math.round(st[q]);
-            st.off = legs.map((_, j) => chan.get('off' + j)[i]); st.du = legs.map((_, j) => chan.get('du' + j)[i]);
-            st.from = legs.map((_, j) => chan.get('fr' + j)[i]);                                       // (kept, not reckoned back from where the turn stands now: half a cycle to either side cannot be told apart, and a foot just set down left again at once)
+            st.off = legs.map((_, j) => chan.get('off' + j)[i & M]); st.du = legs.map((_, j) => chan.get('du' + j)[i & M]);
+            st.from = legs.map((_, j) => chan.get('fr' + j)[i & M]);                                     // (kept, not reckoned back from where the turn stands now: half a cycle to either side cannot be told apart, and a foot just set down left again at once)
             st.fStop = st.f;
             const t = i * DT;
-            S = path.integrate(tc + 3.2);
+            S = along(tc + 3.2);
             ctx.rough?.cut(tc);
             legs.forEach((L, j) => {
                 while (L.ev.length > 1 && L.ev.at(-1).td > t + 1e-9) L.ev.pop();
@@ -442,22 +490,23 @@ export function clockOf(path, legs, rec, ctx) {
                     E.slip = was[j].slip; E.late = false;
                 }
             });
+            if (WIN) { for (const L of legs) for (const E of L.ev.slice(-3)) if (E.td > t - 4 * DT) E.cap = null; mark(true); busy = false; }
         },
         force(t, g) { force = force.filter(([q]) => q < t); force.push([t, g]); api.cut(t); },
         names: GA.map((g) => g.name),
         // the leg's own clock at t (its cycles; what a step works out is what holds at its end)
         // (in the step in which he sets off the count begins anew: before and after are not mixed, or all legs twitch for one picture)
         turnOf(L, t) {
-            const c = chan.get('c'), o = chan.get('off' + L.i), u = clamp(t / DT - 1, 0, len - 1), i = Math.min(len - 2, Math.floor(u + 1e-6));
-            if (chan.get('anew')[i + 1]) return c[i + 1] + o[i + 1];
-            return c[i] + o[i] + (c[i + 1] + o[i + 1] - c[i] - o[i]) * (u - i);
+            ask(t); const c = chan.get('c'), o = chan.get('off' + L.i), u = clamp(t / DT - 1, 0, len - 1), i = Math.min(len - 2, Math.floor(u + 1e-6)), a = i & M, b = (i + 1) & M;
+            if (chan.get('anew')[b]) return c[b] + o[b];
+            return c[a] + o[a] + (c[b] + o[b] - c[a] - o[a]) * (u - i);
         },
         // how far a standing foot is through its stand: by the clock, or by how far behind him it lies when the leg comes to its end sooner; from the one to the other without a corner, and 1 only when it lifts
         // (by place it is `mid` of the way through when it lies under him: counted from there alone, the end of a stand ran twice as fast as it should and the toes were whipped off the ground in two pictures)
-        stood(L, E, t, count = E.k) { const z = api.blend(t), k = L.hind ? 'h' : 'f', m = mix(GA[z.g0].mid?.[k] ?? 0.5, GA[z.g].mid?.[k] ?? 0.5, ss(0, 1, z.w)), a = 1 - (api.turnOf(L, t) - count) / api.at('du' + L.i, t - DT), b = (1 - m) * (1 - trail(L, E, t, z, -1)); return a <= 0 || b <= 0 ? 1 : 1 - Math.pow(Math.pow(a, -8) + Math.pow(b, -8), -0.125); },
+        stood(L, E, t, count = E.k) { const n = t === E.td ? E.cap : null, z = n ? n.z : api.blend(t), k = L.hind ? 'h' : 'f', m = mix(GA[z.g0].mid?.[k] ?? 0.5, GA[z.g].mid?.[k] ?? 0.5, ss(0, 1, z.w)), a = 1 - ((n ? n.turn : api.turnOf(L, t)) - count) / (n ? n.du : api.at('du' + L.i, t - DT)), b = (1 - m) * (1 - trail(L, E, t, z, -1)); return a <= 0 || b <= 0 ? 1 : 1 - Math.pow(Math.pow(a, -8) + Math.pow(b, -8), -0.125); },
         // a foot at time t: { down, s (share of its stand) or u (share of its flight), x (0..2), from, to, th, far }
         foot(L, t) {
-            const J = ctx.rough?.jumps.length ? ctx.rough.foot(L, t) : null;
+            ask(t); const J = ctx.rough?.jumps.length ? ctx.rough.foot(L, t) : null;
             if (J) return J;
             let q = L.ev.length - 1;
             while (q > 0 && L.ev[q].td > t) q--;
@@ -606,7 +655,8 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     }
     let ROD = null;
     const RG = roughGround({ ground: opts.ground, legs, rec, GA, wave, long: J(rec.spine.at(-1)).p0.z - J(rec.pelvis ?? 'pelvis').p0.z });
-    const clock = clockOf({ integrate: path.integrate, DT: path.DT }, legs, rec, { seed, rough: RG, snap: rec.rodent ? (q, L) => ROD && ROD.G.snap(q, L) : opts.ground ? RG.snap : null, feet: (t, back = 0) => { let v = null, w = null; for (const e of lists.pose) { if (e.t > t) break; w = v; v = e.v; } return stance((back ? w : v) ?? 'stand').feet; },
+    // (window, passed: the clock keeps its last seconds only; how long a stance had to wait for his last step is found out before those steps are gone)
+    const clock = clockOf({ way: path.way, integrate: path.integrate, DT: path.DT }, legs, rec, { seed, rough: RG, window: true, passed: (t) => { for (const e of lists.pose) { if (e.t > t) break; if (e.wait == null) waitOf(e); } }, snap: rec.rodent ? (q, L) => ROD && ROD.G.snap(q, L) : opts.ground ? RG.snap : null, feet: (t, back = 0) => { let v = null, w = null; for (const e of lists.pose) { if (e.t > t) break; w = v; v = e.v; } return stance((back ? w : v) ?? 'stand').feet; },
         // (he sits down, or gets up from it: since when, and how long it takes)
         onHinds: (t) => { if (!rec.hinds) return 0; let v = null; for (const e of lists.pose) { if (e.t > t) break; v = e; } const p = stance(v?.v ?? 'stand'); return p.haunch > 0 || p.upright > 0 ? { sits: p.haunch > 0, takes: v.d } : null; },          // (sitting on his haunches or standing up like a man: whether his hind feet stay where they are, and how long it takes)
         sits: (t) => { let v = null, w = null; for (const e of lists.pose) { if (e.t > t) break; w = v; v = e; } const a = rests(v?.v ?? 'stand'), b = rests(w?.v ?? 'stand'); return a === b ? null : { down: a, since: t - v.t, takes: v.d }; } });
@@ -643,7 +693,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const NP = seg.length;
     // (a tail bound in a curl, a pig's, is uncurled when it hangs: that is no lift, there his table alone counts)
     const TL_ = (rec.tail || []).map((n) => J(n).p0), curled = TL_.length > 2 && TL_[0].distanceTo(TL_.at(-1)) < 0.75 * TL_.reduce((a, p, i) => a + (i ? p.distanceTo(TL_[i - 1]) : 0), 0);
-    const blank = () => ({ tailBends: rec.tailBends ?? (curled ? 170 : 35), hy: 0, fy: 0, hz: 0, pitch: 0, el: seg.map((s) => s.el), yaw: new Array(NP).fill(0), roll: new Array(NP).fill(0), lips: 0, lie: 0, feet: legs.map(() => [0, 0]), tail: new Array(5).fill(0), belly: 0, calm: 1, jaw: 0, lipCurl: 0, lids: 0, ears: null, earW: 0, bend: 0, sit: 0, laid: 0, wake: 0, snarl: 0, purse: 0, hpitch: 0, fpitch: 0, upright: 0, haunch: 0, rub: 0, T: [0, 0, 0, 0, 0, 0], foot: rec.leap?.flat ?? 0, paw: 0, tailCurl: 0, tailLift: 0, tailRoot: 0, tailGrip: 0, kneeOut: 0 });
+    const blank = () => ({ tailBends: rec.tailBends ?? (curled ? 170 : 35), hy: 0, fy: 0, hz: 0, pitch: 0, el: seg.map((s) => s.el), yaw: new Array(NP).fill(0), roll: new Array(NP).fill(0), lips: 0, lie: 0, feet: legs.map(() => [0, 0]), tail: new Array(5).fill(0), tailAside: new Array(8).fill(0), belly: 0, calm: 1, jaw: 0, lipCurl: 0, lids: 0, ears: null, earW: 0, bend: 0, sit: 0, laid: 0, wake: 0, snarl: 0, purse: 0, hpitch: 0, fpitch: 0, upright: 0, haunch: 0, rub: 0, T: [0, 0, 0, 0, 0, 0], foot: rec.leap?.flat ?? 0, paw: 0, tailCurl: 0, tailLift: 0, tailRoot: 0, tailGrip: 0, kneeOut: 0 });
     const FEET_ = Math.max(2, ...Object.values(rec.poses || {}).flatMap((q) => Object.values(q?.feet || {}).map((f) => f?.length || 0)));
     const poseOf = (name) => {
         const r = rec.poses?.[name], p = blank();
@@ -659,6 +709,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         // (every foot with as many numbers as any stance gives one: from a stance that lifts a foot to one that does not they were not mixed, but dropped or none at all)
         if (FEET_ > 2) p.feet = p.feet.map((f) => Array.from({ length: FEET_ }, (_, i) => f[i] || 0));
         if (r.tail) p.tail = p.tail.map((_, i) => r.tail[i] || 0);
+        if (r.tailAside) p.tailAside = p.tailAside.map((_, i) => r.tailAside[i] || 0);          // (the fox sits with his brush round his feet) degrees every piece is laid aside about the upright, + toward his left; how high it lies stays as `tail` has it
         if (r.ears) { p.ears = r.ears; p.earW = 1; }
         if (rec.leap) p.feet = legs.map((L) => { const f = r.feet?.[L.key] || [0, 0]; return [f[0], f[1], f[2] || 0]; });
         return p;
@@ -1249,7 +1300,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 lead = 8 * R * Math.tanh((0.2 * X[0].dn) / (8 * R)); croup = Dp.clone().multiply(K.local(first, ZAX, lead)); K.set(first.name, croup);
             }
             let asked = 0, turned = lead;                                  // (how far all pieces up to this one were to turn, how far they have)
-            X.forEach((x, i) => { asked += x.dn; const q = bent(asked - turned, most_); turned += q; K.set(tl[i], (i ? J(tl[i - 1]).D : croup).clone().multiply(x.side).multiply(K.local(x.j, ZAX, q))); });
+            X.forEach((x, i) => { asked += x.dn; const q = bent(asked - turned, most_); turned += q; const D = (i ? J(tl[i - 1]).D : croup).clone().multiply(x.side).multiply(K.local(x.j, ZAX, q)), a = po.tailAside[i - half_] || 0; K.set(tl[i], a ? D.premultiply(qy(-a * R)) : D); });
         }
         if (LAID && po.laid > 0) LAID.lay(t, po, { b, th, breath });
         // THE FLESH BEHIND THE THIGH GIVES WAY WHEN THE KNEE CLOSES: rec.ham = { shift: [out, up, ahead] metres on the thigh as he stands, from, to: degrees between thigh and shin }. Its joint `ham_L`, `ham_R` hangs on the thigh bone; with the knee open it does nothing.
@@ -1264,7 +1315,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         // ================================================================ 7 what hangs behind
         // (upright or on his haunches belly and hams sag: rec.hinds.<stance>.sag: { joint: [aside, up, ahead] as he stands on four feet, metres })
         const sag = (n) => { const v = new V3(), sd = n.endsWith('_R') ? -1 : 1; for (const { w, r } of HL_) { const b = r.sag?.[n.replace(/_[LR]$/, '')]; if (b) v.add(new V3(b[0] * sd, b[1], b[2]).multiplyScalar(ss(0.2, 1, w))); } return v; };
-        if (wool) for (const [n, w] of wool) { const j = J(n), pa = K.list[j.parent]; if (K.at.has(n)) K.set(n, pa.D.clone().multiply(w.q), hind ? (w.s ? w.s.clone() : new V3()).add(sag(n)).applyQuaternion(pa.D) : FACE?.lifts(n, w.s, pa.D) ?? (w.s ? w.s.clone().applyQuaternion(pa.D) : null)); }
+        if (wool) for (const [n, w] of wool) { const j = J(n), pa = (w.fresh && K.bring(j.parent), K.list[j.parent]); if (K.at.has(n)) K.set(n, pa.D.clone().multiply(w.q), hind ? (w.s ? w.s.clone() : new V3()).add(sag(n)).applyQuaternion(pa.D) : FACE?.lifts(n, w.s, pa.D) ?? (w.s ? w.s.clone().applyQuaternion(pa.D) : null)); }
         last = { feet, C, po, b, noseY };
         return last;
     }
@@ -1290,10 +1341,10 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
             clock.upTo(tt);
             solve(tt, null);
             hang.forEach((h, i) => {
-                const j = J(h.joint), pa = K.list[j.parent], p = j.off.clone().applyQuaternion(pa.D).add(pa.p);
+                const j = J(h.joint), pa = (h.fresh && K.bring(j.parent), K.list[j.parent]), p = j.off.clone().applyQuaternion(pa.D).add(pa.p);
                 // how the wool's root stands in the world: its pitch and roll
                 const dn = new V3(0, -1, 0).applyQuaternion(pa.D), th = clock.body(tt).th, f = dn.x * Math.sin(th) + dn.z * Math.cos(th), s = dn.x * Math.cos(th) - dn.z * Math.sin(th);
-                const R_ = root_[i], a = wn >= wa + 1 ? R_[(wn - 1) & RING] : null, z = wn >= wa + 2 ? R_[(wn - 2) & RING] : null, r = R_[wn & RING] = { p, f: Math.atan2(f, -dn.y), s: Math.atan2(s, -dn.y), th }, still = wa ? h.plumb ?? 0.75 : 0;
+                const R_ = root_[i], a = wn >= wa + 1 ? R_[(wn - 1) & RING] : null, z = wn >= wa + 2 ? R_[(wn - 2) & RING] : null, r = R_[wn & RING] = { p, f: Math.atan2(f, -dn.y), s: Math.atan2(s, h.round ? Math.hypot(f, dn.y) : -dn.y), th }, still = wa ? h.plumb ?? 0.75 : 0;
                 const o = wn > wa ? h.st[(wn - 1) & RING] : { x: -still * r.s, xv: 0, z: -still * r.f, zv: 0, y: 0, yv: 0 };
                 let ax = 0, ay = 0, az = 0;
                 if (a && z) { const A = p.clone().add(z.p).addScaledVector(a.p, -2).multiplyScalar(HZ * HZ); ax = A.x * Math.cos(th) - A.z * Math.sin(th); az = A.x * Math.sin(th) + A.z * Math.cos(th); ay = A.y; }
@@ -1314,7 +1365,10 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         const soft = (v) => big * Math.tanh(v * (h.show ?? 1) / big), z = soft(m('z')), x = soft(m('x'));                      // (a small swing shows, a great one never flies up)
         const q = qz(x + h.sd * (h.spread ?? 0) * R * lie).multiply(qx(-z + (h.lieBack ?? 0) * R * lie));
         const br = Math.sin(TAU * (rec.breath ?? 0.28) * t + 1.1) * (h.breath ?? 0);
-        return [h.joint, { q, s: new V3(h.sd * br + h.sd * (h.lieOut ?? 0) * lie, m('y') + (h.lieUp ?? 0) * lie, 0) }];
+        // `out`: rows [degrees, metres] aside, by how far it hangs from where it was built: a neck is widest straight across
+        let far = 0; if (h.out) { const g = Math.abs(z) / R, o = h.out; let k = 0; while (k < o.length - 2 && g > o[k + 1][0]) k++; far = (h.side ?? 1) * mix(o[k][1], o[k + 1][1], ss(o[k][0], o[k + 1][0], g)); }
+        if (h.flop) far += (h.side ?? 1) * h.flop * Math.max(m('y'), -0.45 * m('y'));                      // (thrown up by a step it goes aside, it does not grow shorter; falling back it cannot go into the neck)
+        return [h.joint, { q, s: new V3(h.sd * br + h.sd * (h.lieOut ?? 0) * lie + far, m('y') + (h.lieUp ?? 0) * lie, 0), fresh: h.fresh }];
     });
 
     // ------------------------------------------------------------------------------------------------ the calls

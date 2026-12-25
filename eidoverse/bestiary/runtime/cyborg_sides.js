@@ -16,6 +16,7 @@ export const WEARS = {
     coyote: { foreleg: { sprung_paw: HERE + 'coyote_sprung_paw_%.glb' } },
     desert_cottontail: { foreleg: { sprung_paw: HERE + 'rabbit_sprung_paw_%.glb' } },
     brown_bear: { foreleg: { sprung_paw: HERE + 'bear_sprung_paw_%.glb' } },
+    horse: { foreleg: { sprung_hoof: HOOF + 'horse_hoofed_fore_%.glb', sprung_paw: HERE + 'horse_sprung_paw_%.glb' }, hindleg: { sprung_hock: HOOF + 'horse_hoofed_hind_%.glb' } },      // (fore and hind leg wear one page)
     red_deer: { foreleg: { split_hoof: HOOF + 'stag_hoofed_fore_%.glb' }, hindleg: { split_hock: HOOF + 'stag_hoofed_hind_%.glb' } },      // (a split foot has two pasterns of its own; one page for deer, ram and llama, fore and hind)
     red_deer_hind: { foreleg: { split_hoof: HOOF + 'doe_hoofed_fore_%.glb' }, hindleg: { split_hock: HOOF + 'doe_hoofed_hind_%.glb' } },
     desert_bighorn: { foreleg: { climbing_hoof: HOOF + 'bighorn_hoofed_fore_%.glb' }, hindleg: { split_hock: HOOF + 'bighorn_hoofed_hind_%.glb' } },

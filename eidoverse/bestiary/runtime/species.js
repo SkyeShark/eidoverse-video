@@ -76,6 +76,15 @@ export const SPECIES = {
     // that opens; how he moves stands in his glb (motion.quad): c.speed(0.8) walks with his head low, 2.2 trots, 3.2 lopes, 6 gallops; c.animal.pose('howl' | 'sit' | 'sit_howl' | 'sniff' | 'low' | 'watch' | 'yawn')
     coyote: { path: 'work/bestiary/animals_in_progress/models/coyote_WIP.glb', asset: 'coyote',
         coat: { path: 'work/bestiary/animals_in_progress/models/coyote_fur_WIP.glb', asset: 'coyote_coat', shadows: true } },
+    // THE RED FOX: a grown male in his winter coat: rust over grey wool, white from the lips to the breast, black stockings that thin out upward, black backs of the ears, the brush's white tip; hair painted into the maps, cards over it,
+    // a mouth that opens; how he moves stands in his glb (motion.quad): c.speed(0.6) walks, 1.6 trots, 3 lopes, 6 gallops; c.animal.pose('listen' | 'sniff' | 'low' | 'watch' | 'sit' | 'yawn')
+    red_fox: { path: 'work/bestiary/animals_in_progress/models/red_fox_WIP.glb', asset: 'red_fox', velvetEye: 1.3,
+        coat: { path: 'work/bestiary/animals_in_progress/models/red_fox_fur_WIP.glb', asset: 'red_fox_coat', shadows: true } },
+    // THE TIGER, a grown male of about 200 kg, one metre at the shoulder: a light mesh, his stripes painted hair by hair, the long hair of ruff, throat and belly as cards over it, living eyes (animal_eye.js), a mouth that opens on gums, teeth and tongue.
+    // How he moves stands in his glb (motion.quad): c.speed(0.95) walks (a stride of 1.06 m), 2.4 trots, 5 gallops; c.animal.pose('yawn' | 'hiss' | 'half'), c.animal.look(40, -10), c.animal.ears('back'); no sit and no lying down yet
+    tiger: { path: 'work/bestiary/animals_in_progress/models/tiger_WIP.glb', asset: 'tiger',
+        velvetEye: 1.4,
+        coat: { path: 'work/bestiary/animals_in_progress/models/tiger_fur_WIP.glb', asset: 'tiger_coat', shadows: true } },
     // THE BROWN BEAR: a grown male in autumn weight; the volume of his fur lies in the mesh and in the maps, his coat is locks along outline, hump, belly, legs, cheeks and ears
     brown_bear: { path: 'work/bestiary/animals_in_progress/models/brown_bear_WIP.glb', asset: 'brown_bear',
         coat: { path: 'work/bestiary/animals_in_progress/models/brown_bear_fur_WIP.glb', asset: 'brown_bear_coat', shadows: true } },
@@ -95,6 +104,11 @@ export const SPECIES = {
     // THE DESERT BIGHORN RAM: his short coat is painted into his maps, a few hair cards stand along his outline, on withers, breast, tail, ears and lids; his horns are a mesh of their own on horn_L / horn_R
     desert_bighorn: { path: 'work/bestiary/animals_in_progress/models/desert_bighorn_WIP.glb', asset: 'desert_bighorn',
         coat: { path: 'work/bestiary/animals_in_progress/models/desert_bighorn_fur_WIP.glb', asset: 'desert_bighorn_coat', shadows: true } },
+    // THE HOOFED ANIMALS: a bay riding horse, his summer coat painted into his maps, mane, tail and feather as his coat file; a red deer stag in October, tufts of short hair and a neck mane as his
+    // coat file, his antlers a mesh of their own (they are cast every spring: hide the node stag_antlers)
+    // create({ species: 'horse', fur: 'palomino' }) or fur: { coat: 'bay', marks: ['blaze', 'socks'] }: any other coat out of his one set of pages (runtime/horse_coat.js)
+    horse: { path: 'work/bestiary/animals_in_progress/models/horse_WIP.glb', asset: 'horse', fur: { path: 'work/bestiary/animals_in_progress/models/horse_coats/', kind: 'horse' },
+        coat: { path: 'work/bestiary/animals_in_progress/models/horse_fur_WIP.glb', asset: 'horse_coat', shadows: true, look: { floor: 0.0 } } },     // (floor: the hair of his tail lies along the ground when he does)
     // THE RED DEER STAG in October: tufts of short hair and a neck mane as his coat file, his antlers a mesh of their own (they are cast every spring: hide the node stag_antlers). create({ species: 'red_deer', fur: 'wet' }): his other coats, small pictures of tones over the same pages (runtime/tone_coat.js)
     red_deer: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_WIP.glb', asset: 'red_deer', fur: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_coats/', kind: 'tones' },
         coat: { path: 'work/bestiary/animals_in_progress/models/red_deer_stag_fur_WIP.glb', asset: 'red_deer_coat', shadows: true } },
@@ -134,6 +148,8 @@ export const SPECIES = {
     western_gull: { path: 'work/bestiary/animals_in_progress/models/western_gull_WIP.glb', asset: 'western_gull' },
     // THE TIGER SHARK, 3.6 m at life size: her glb says how she swims (extras.bestiary.motion, runtime/swim.js)
     tiger_shark: { path: 'work/bestiary/animals_in_progress/models/tiger_shark_WIP.glb', asset: 'tiger_shark' },
+    // THE KOI: create({ species: 'koi', kind: 'kohaku' | 'tancho' | 'sanke' | 'showa' | 'asagi' | 'yamabuki' | ... | 'any', seed }): every one another animal out of one file (koi_pattern.js names the breeds)
+    koi: { path: 'work/bestiary/animals_in_progress/models/koi_WIP.glb', asset: 'koi' },
     // THE MEXICAN REDKNEE TARANTULA, a grown female, her bristles as her coat file
     tarantula: { path: 'work/bestiary/tarantula/mexican_redknee_rig.glb', asset: 'tarantula',
         coat: { path: 'work/bestiary/tarantula/coat_mexican_redknee.glb', asset: 'tarantula_coat', shadows: true } },
@@ -173,8 +189,8 @@ SPECIES.wolf = SPECIES.grey_wolf;
 
 // STILL BEING MADE, not public yet: create({ species }) says so instead of "unknown species"
 export const NOT_YET = {
+    lion: '',
     cat: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb',
-    horse: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/horse_WIP.glb',
     red_crowned_crane: '',
     chicken_hen: '',
     chicken_rooster: '',

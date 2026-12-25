@@ -259,22 +259,35 @@ function raise(him, coats, tr, sh, mound) {
         for (const a of [C, Q]) (a.data ?? a).needsUpdate = true;
     }
 }
-// the place of his skin nearest to p: where, which way it looks, whose joints carry it
+// the place of his skin nearest to p: where, which way it looks, whose joints carry it. The faces stand in a tree of boxes (every small feather used to ask every face within 5 cm: a minute for a coyote, a second now)
 function skinAt(him, near) {
-    const { P, N, J, W, faces } = him, list = []; for (let f = 0; f < faces.length; f += 3) { const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2], x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3; if (near(x, y, z)) list.push(f, x, y, z); }
-    const get = (A, i) => [A[3 * i], A[3 * i + 1], A[3 * i + 2]];
+    const { P, N, J, W, faces } = him, F = [], M = []; for (let f = 0; f < faces.length; f += 3) { const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2], x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3; if (near(x, y, z)) { F.push(f); M.push(x, y, z); } }
+    const order = Uint32Array.from(F, (_, i) => i), box = [], from = [], to = [], right = [];
+    const grow = (i0, i1) => {
+        const me = from.length, o = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], m = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; from.push(i0); to.push(i1); right.push(0);
+        for (let i = i0; i < i1; i++) { const k = order[i]; for (let c = 0; c < 3; c++) { const u = M[3 * k + c]; if (u < m[c]) m[c] = u; if (u > m[c + 3]) m[c + 3] = u; for (let e = 0; e < 3; e++) { const v = P[3 * faces[F[k] + e] + c]; if (v < o[c]) o[c] = v; if (v > o[c + 3]) o[c + 3] = v; } } }
+        box.push(...o); if (i1 - i0 > 6) { let c = 0; for (let e = 1; e < 3; e++) if (m[e + 3] - m[e] > m[c + 3] - m[c]) c = e; order.subarray(i0, i1).sort((p, q) => M[3 * p + c] - M[3 * q + c] || p - q); const mid = (i0 + i1) >> 1; grow(i0, mid); right[me] = grow(mid, i1); } return me;
+    };
+    if (F.length) grow(0, F.length);
+    const B = Float64Array.from(box), far = (k, p) => { let d = 0; for (let c = 0; c < 3; c++) { const x = p[c], u = B[6 * k + c] - x, v = x - B[6 * k + c + 3], w = u > v ? u : v; if (w > 0) d += w * w; } return d; }, open = [];
     return (p, side = 0) => {
-        let best = Infinity, out = null; const g = side ? -1 : 1;
-        for (let k = 0; k < list.length; k += 4) {
-            if (list[k + 1] * g < -0.01) continue; const r = hyp(list[k + 1] - p[0], list[k + 2] - p[1], list[k + 3] - p[2]); if (r - 0.05 > Math.sqrt(best)) continue;
-            const f = list[k], ia = faces[f], ib = faces[f + 1], ic = faces[f + 2], a = get(P, ia), ab = sub(get(P, ib), a), ac = sub(get(P, ic), a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap), aa = dot(ab, ab), bb = dot(ac, ac), xx = dot(ab, ac), dd = aa * bb - xx * xx || 1e-18;
-            let v = (bb * d1 - xx * d2) / dd, w = (aa * d2 - xx * d1) / dd;
-            if (v < 0 || w < 0 || v + w > 1) { // the nearest place on the rim
-                let bd = Infinity, bv = 0, bw = 0; for (const [x0, y0, x1, y1] of [[0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 1]]) { const ex = x1 - x0, ey = y1 - y0, e3 = [0, 1, 2].map((c) => ab[c] * ex + ac[c] * ey), o3 = [0, 1, 2].map((c) => ap[c] - ab[c] * x0 - ac[c] * y0), t = clamp(dot(o3, e3) / (dot(e3, e3) || 1e-18), 0, 1), dx = sub(o3, e3.map((c) => c * t)), dq = dot(dx, dx); if (dq < bd) { bd = dq; bv = x0 + ex * t; bw = y0 + ey * t; } } v = bv; w = bw;
+        let best = Infinity, who = -1, V = 0, W_ = 0, Q0 = 0, Q1 = 0, Q2 = 0; const g = side ? -1 : 1, p0 = p[0], p1 = p[1], p2 = p[2]; open.length = 0; if (F.length) open.push(0, far(0, p));
+        while (open.length) {
+            const wide = open.pop(), k = open.pop(); if (wide > best * (1 + 1e-9) + 1e-18) continue;
+            if (right[k]) { const l = k + 1, r = right[k], dl = far(l, p), dr = far(r, p); if (dl < dr) open.push(r, dr, l, dl); else open.push(l, dl, r, dr); continue; }
+            for (let i = from[k]; i < to[k]; i++) {
+                const n = order[i]; if (M[3 * n] * g < -0.01) continue;
+                const f = F[n], a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2], a0 = P[a], a1 = P[a + 1], a2 = P[a + 2], b0 = P[b] - a0, b1 = P[b + 1] - a1, b2 = P[b + 2] - a2, c0 = P[c] - a0, c1 = P[c + 1] - a1, c2 = P[c + 2] - a2, x0 = p0 - a0, x1 = p1 - a1, x2 = p2 - a2;
+                const d1 = b0 * x0 + b1 * x1 + b2 * x2, d2 = c0 * x0 + c1 * x1 + c2 * x2, aa = b0 * b0 + b1 * b1 + b2 * b2, bb = c0 * c0 + c1 * c1 + c2 * c2, xx = b0 * c0 + b1 * c1 + b2 * c2, dd = aa * bb - xx * xx || 1e-18; let v = (bb * d1 - xx * d2) / dd, w = (aa * d2 - xx * d1) / dd;
+                if (v < 0 || w < 0 || v + w > 1) { // the nearest place on the rim
+                    let bd = Infinity, bv = 0, bw = 0;
+                    for (let e = 0; e < 3; e++) { const sx = e === 2 ? 1 : 0, ex = e === 0 ? 1 : e === 1 ? 0 : -1, ey = e === 0 ? 0 : 1, e0 = b0 * ex + c0 * ey, e1 = b1 * ex + c1 * ey, e2 = b2 * ex + c2 * ey, o0 = x0 - b0 * sx - c0 * 0, o1 = x1 - b1 * sx - c1 * 0, o2 = x2 - b2 * sx - c2 * 0, t = clamp((o0 * e0 + o1 * e1 + o2 * e2) / ((e0 * e0 + e1 * e1 + e2 * e2) || 1e-18), 0, 1), r0 = o0 - e0 * t, r1 = o1 - e1 * t, r2 = o2 - e2 * t, dq = r0 * r0 + r1 * r1 + r2 * r2; if (dq < bd) { bd = dq; bv = sx + ex * t; bw = 0 + ey * t; } } v = bv; w = bw;
+                }
+                const q0 = a0 + b0 * v + c0 * w, q1 = a1 + b1 * v + c1 * w, q2 = a2 + b2 * v + c2 * w, e0 = p0 - q0, e1 = p1 - q1, e2 = p2 - q2, d = e0 * e0 + e1 * e1 + e2 * e2; if (d < best || (d === best && n < who)) { best = d; who = n; V = v; W_ = w; Q0 = q0; Q1 = q1; Q2 = q2; }
             }
-            const q = [0, 1, 2].map((c) => a[c] + ab[c] * v + ac[c] * w), e = sub(p, q), d = dot(e, e); if (d < best) { best = d; out = { q, ia, ib, ic, u: 1 - v - w, v, w }; }
         }
-        if (!out) return null;
+        if (who < 0) return null;
+        const f = F[who], out = { q: [Q0, Q1, Q2], ia: faces[f], ib: faces[f + 1], ic: faces[f + 2], u: 1 - V - W_, v: V, w: W_ };
         const share = new Map(); for (const [i, k] of [[out.ia, out.u], [out.ib, out.v], [out.ic, out.w]]) for (let c = 0; c < 4; c++) { const x = W[4 * i + c] * k; if (x > 1e-5) share.set(J[4 * i + c], (share.get(J[4 * i + c]) ?? 0) + x); }
         const l = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4), s = l.reduce((x, y) => x + y[1], 0), nn = unit([0, 1, 2].map((c) => N[3 * out.ia + c] * out.u + N[3 * out.ib + c] * out.v + N[3 * out.ic + c] * out.w));
         return { p: out.q, n: nn, w: l.map(([b, x]) => [b, x / s]), at: out.u > out.v && out.u > out.w ? out.ia : out.v > out.w ? out.ib : out.ic, d: Math.sqrt(best) };

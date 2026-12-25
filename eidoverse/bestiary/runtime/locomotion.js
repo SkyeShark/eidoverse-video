@@ -117,10 +117,18 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
     const EASE = 0.6, DT = 1 / 120, AHEAD = 2.0;
     const sched = (opts.walk?.schedule || []).map(([t, v, w]) => ({ t, v, w }));
     if (!sched.length || sched[0].t > 0) sched.unshift({ t: 0, v: 0, w: 0 });
+    // what the commands whose change is over have made of speed and turn, kept (done[i]: all up to the i-th): every step had gone through all the commands of his life. The same numbers to the last bit, for a change that is over is multiplied by one
+    const done = []; let last_ = 0;
+    const over = (i, t) => (t - sched[i].t) / EASE >= 1;
     const ctl = (t) => {
         // the eased speed and turn at time t (each change ramps over EASE from the value it interrupts)
-        let v = sched[0].v, w = sched[0].w;
-        for (let i = 1; i < sched.length && sched[i].t <= t; i++) {
+        let k = Math.min(last_, sched.length - 1);
+        while (k > 0 && !over(k, t)) k--;
+        while (k + 1 < sched.length && over(k + 1, t)) k++;
+        last_ = k;
+        for (let i = done.length; i <= k; i++) { const a = done[i - 1], b = sched[i]; done.push(a ? { v: a.v + (b.v - a.v) * 1, w: a.w + (b.w - a.w) * 1 } : { v: b.v, w: b.w }); }
+        let { v, w } = done[k];
+        for (let i = k + 1; i < sched.length && sched[i].t <= t; i++) {
             const s = Math.min(1, (t - sched[i].t) / EASE), e = s * s * (3 - 2 * s);
             const vPrev = v, wPrev = w;
             v = vPrev + (sched[i].v - vPrev) * e;
@@ -146,9 +154,20 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
     // stepping at it for ONE more cycle, so every swing foot lands on its rest place under the stopped body
     const fMin = G.fMin ?? 1.0;
     // the integrated body: heading th, position x z (the glb's units), the gait's cycles c, sampled every DT; S.starts the cycles'
-    // value at every start from rest. CACHED: the samples grow with t on the one fixed grid from 0 and start over when a command
-    // changes the schedule or the size; a frame costs its new samples only
-    let cache = null, schedVersion = 0;
+    // value at every start from rest. CACHED: the samples grow with t on the one fixed grid from 0; a frame costs its new samples
+    // only. UP TO A COMMAND THE WAY STAYS WHAT IT WAS: after one it goes on from the last mark (the whole state, every
+    // 1024 samples) before it; every command had begun it anew from his birth, and an animal an hour old stumbled at each word. It
+    // starts over when the size changes
+    let cache = null;
+    const cutWay = (t) => {
+        const n = Math.floor(t / DT);                       // (the samples up to this one know nothing of a command at t)
+        if (cache && n < cache.len) {
+            const M = cache.marks; while (M.length > 1 && M.at(-1).i > n) M.pop();
+            const m = M.at(-1); cache.len = m.i; cache.s = { ...m.s }; cache.starts.length = m.starts; cache.resumes.length = m.resumes;
+        }
+        for (const p of [...pages.keys()]) if (p >= n >> 10) pages.delete(p);
+        heads.length = Math.max(1, Math.min(heads.length, (n >> 10) + 1));
+    };
     // (D4.1b fix 2, work/bestiary/research/tarantula_notes/d41b_fix2_NOTES.md) A SLOT WITH THE D4.1b RECORDS (L.walkW: a walk
     // place L.Nw, its own lift, or a second hinge; limbedMotion, slotInit) is scheduled so that NO PLANTED FOOT EVER CHANGES
     // PLACE IN ONE FRAME and no foot in the air jumps, on the command path and on a fixed schedule alike (plantW, footW, the
@@ -173,8 +192,8 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
     function integrate(tEnd) {
         const n = Math.max(2, Math.ceil(tEnd / DT) + 1);
         const k = 1 / scaleOf();
-        if (!cache || cache.version !== schedVersion || cache.k !== k) {
-            cache = { version: schedVersion, k, len: 0, cap: 0, starts: [], resumes: [],
+        if (!cache || cache.k !== k) {
+            cache = { k, len: 0, cap: 0, starts: [], resumes: [], marks: [],
                 s: { x: 0, z: 0, th: 0, c: 0, owe: 0, fPrev: 0, fSet: 0 } };
         }
         if (cache.len < n) {
@@ -190,6 +209,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
             const s = cache.s, T = cache.T, X = cache.X, Z = cache.Z, TH = cache.TH, C = cache.C, MV = cache.MV;
             for (let i = cache.len; i < n; i++) {
                 const t = i * DT;
+                if (!(i & 1023) && (cache.marks.at(-1)?.i ?? -1) < i) cache.marks.push({ i, s: { ...s }, starts: cache.starts.length, resumes: cache.resumes.length });
                 T[i] = t; X[i] = s.x; Z[i] = s.z; TH[i] = s.th; C[i] = s.c;
                 const { v, w } = ctl(t);
                 const vg = v * k;                                   // metres per second at its size -> the glb's units
@@ -222,8 +242,29 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
             starts: cache.starts.filter((e) => e.i < n).map((e) => e.c),
             resumes: OPT ? cache.resumes.filter((e) => e.i < n).map((e) => e.t) : null };
     }
+    // THE SAME WAY IN PAGES, for a program with legs and a clock of its own that asks for places only: the arrays above keep every sample since his birth, 17 megabytes an hour. A page holds 1024 samples and the one after them; the sixteen
+    // last made are kept, any other is reckoned anew from the state at its beginning (heads: three numbers a page). The same samples to the last bit. way(tEnd) -> S { n, page(i) -> { X, Z, TH }: sample i at place i & 1023, the next one beside it }
+    const heads = [[0, 0, 0]], pages = new Map(); let sized = 0;
+    function pageAt(i) {
+        const p = i >> 10, had = pages.get(p); if (had) return had;
+        const k = sized; let P = null;
+        for (let q = Math.min(p, heads.length - 1); q <= p; q++) {
+            const X = new Float64Array(1025), Z = new Float64Array(1025), TH = new Float64Array(1025); let [x, z, th] = heads[q];
+            for (let j = 0; ; j++) {
+                X[j] = x; Z[j] = z; TH[j] = th; if (j === 1024) break;
+                const { v, w } = ctl((q * 1024 + j) * DT), vg = v * k;
+                x += Math.sin(th) * vg * DT; z += Math.cos(th) * vg * DT; th += w * DT;
+            }
+            heads[q + 1] ??= [x, z, th]; pages.delete(q); pages.set(q, (P = { X, Z, TH }));
+        }
+        while (pages.size > 16) pages.delete(pages.keys().next().value);
+        return P;
+    }
+    const way = (tEnd) => { const k = 1 / scaleOf(); if (k !== sized) { sized = k; pages.clear(); heads.length = 1; } return { n: Math.max(2, Math.ceil(tEnd / DT) + 1), page: pageAt }; };
+    const near = (t) => (legs.length ? integrate(t + DT) : way(t + DT));          // (where he is at t, for the planner)
     const at = (S, A, t) => {
         const u = Math.max(0, Math.min(S.n - 1, t / DT)), i = Math.min(S.n - 2, Math.floor(u)), f = u - i;
+        if (S.page) { const a = S.page(i)[A], j = i & 1023; return a[j] + (a[j + 1] - a[j]) * f; }          // (A: which one, by its name)
         return A[i] + (A[i + 1] - A[i]) * f;
     };
     const timeOfCycle = (S, c) => {          // the first time the cycles reach c (they never fall), clamped to the sampled span
@@ -235,9 +276,9 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
         return S.T[lo] + (d > 1e-12 ? (c - S.C[lo]) / d : 0) * DT;
     };
     const bodyM = (S, t) => {                // the root's pose at time t in P's frame
-        const th = at(S, S.TH, t);
+        const th = at(S, S.TH ?? 'TH', t);
         const q = new Q().setFromAxisAngle(UP, th).multiply(root0.q);
-        const p = new V3(root0.p.x + at(S, S.X, t), root0.p.y, root0.p.z + at(S, S.Z, t));
+        const p = new V3(root0.p.x + at(S, S.X ?? 'X', t), root0.p.y, root0.p.z + at(S, S.Z ?? 'Z', t));
         return { m: new M4().compose(p, q, new V3(1, 1, 1)), th, p, q };
     };
     // a support slot's foot now (P's frame): its phase, its plants, the swing's arc; sets L.ph, L.stance, L.up, L.target
@@ -350,7 +391,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
     // gait's), the FOLDING step back to its rest place after a stop included (fix 1 lifted it by L.liftPlace 15.9 mm: the foot
     // 19.5 mm up, over the body, three times the walking swing's 6.6: the check's L1). The UNFOLDING step from the rest place
     // out to the walk place at a start lifts by L.liftPlace where the CASE gives one, else by the walking lift too. The
-    // tarantula's case gives none (the lead's call, 11-18): its second foot unfolds 6.6 mm up, as it walks, and the hair
+    // tarantula's case gives none: its second foot unfolds 6.6 mm up, as it walks, and the hair
     // coats of thighs I and II pass 0.92 mm through each other for 0.28 s at a start, the cuticles 0.48 mm apart (a row of
     // 15.9 mm held those coats to 0.26 mm for 0.12 s and put the foot 19.6 mm up, over the body's top)
     function swingPath(L, p0, p1, s, o) {
@@ -544,9 +585,10 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
     const command = (t, v, w) => {
         freezeAt(t);
         while (sched.length > 1 && sched[sched.length - 1].t > t) sched.pop();
+        done.length = Math.min(done.length, sched.length);
         const last = sched[sched.length - 1];
         sched.push({ t, v: v ?? last.v, w: w ?? last.w });
-        schedVersion++;                                    // the integration's cache starts over
+        cutWay(t);                                         // the way goes on from the last mark before the command
     };
     // THE PLANNER (walkTo, setHeading): from the body at rest at t0 (a moving body is first brought to rest over EASE), a turn
     // on the spot of exactly dth (its rate cut so the turn lasts at least EASE: the ramps never overlap, the eased integral is the
@@ -605,7 +647,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
             if (typeof o === 'number') o = { speed: o };
             const { speed = G.walkSpeed * scaleOf(), turnRate = G.turnRate ?? 0.8 } = o;
             let t = settle(api.now);
-            const S = integrate(t + DT), body = bodyM(S, t);
+            const S = near(t), body = bodyM(S, t);
             const { p: q, toP } = parentToP(x, z);
             const dx = q.x - body.p.x, dz = q.z - body.p.z;
             const bearing = Math.atan2(dx, dz);
@@ -619,7 +661,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
         setHeading(a, o = {}) {
             const { turnRate = G.turnRate ?? 0.8 } = o;
             let t = settle(api.now);
-            const S = integrate(t + DT), body = bodyM(S, t);
+            const S = near(t), body = bodyM(S, t);
             const { toP } = parentToP(0, 0);
             t = planTurn(t, headingToP(a, toP) - body.th, turnRate);
             api.until = t;
@@ -627,7 +669,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
         },
         // the body's pose now in the parent's frame: { x, z, heading }
         pose(t = api.now) {
-            const S = integrate(t + DT), b = bodyM(S, t);
+            const S = near(t), b = bodyM(S, t);
             const { toP } = parentToP(0, 0);
             const fromP = toP.clone().invert();
             const p = b.p.clone().applyMatrix4(fromP);
@@ -638,7 +680,7 @@ export function gaitScheduler(group, root0, legs, G, opts = {}) {
         now: 0,
         until: 0,
     };
-    return { integrate, at, timeOfCycle, bodyM, footAt, command, controls: api, AHEAD, DT,
+    return { integrate, way, at, timeOfCycle, bodyM, footAt, command, controls: api, AHEAD, DT,
         setFrameNode(P) { P0 = () => P; } };
 }
 
@@ -974,7 +1016,7 @@ export function slotInit(solvers, L, c, js, ctx) {
         solvers.hingesInit(L, c, js, group);
     } else if (L.anatomy === 'tarsus') {
         Object.assign(L, tarsusSlot(c, js, bones));
-        // (r1c, the lead's call (c)) THE ANKLE'S STOPS: the graft record's stops (cross/tests/g08_stops.py: each joint swept on
+        // THE ANKLE'S STOPS: the graft record's stops (each joint swept on
         // the shipped shells to contact, 2 deg backed off; [lo, hi] rad about its own fold axis z from its BIND), read with the
         // ankle's bind rotation, before anything poses it: the stand and every frame's solve hold the ankle inside them
         const stp = c.graft?.stops || null;
@@ -997,7 +1039,7 @@ export function slotInit(solvers, L, c, js, ctx) {
             // (the socketed knee's range about its bind, where the record or the gait gives one: the stand folds inside it)
             const kr = G.kneeRange ?? c.graft.knee_range;
             if (Array.isArray(kr) && kr.length === 2) L.kneeRange = [Number(kr[0]), Number(kr[1])];
-            // (r1c, the lead's call (a)) THE HOST'S OWN FORE-FOOT CONTACT PLANE: where the record carries it (the forge's
+            // THE HOST'S OWN FORE-FOOT CONTACT PLANE: where the record carries it (the forge's
             // contact_y: the native foot's lowest drawn point at the host's stand) the claws stand ON it, no clearance (the
             // host's own fingers press there); without it the floor at y 0 and the beetle's claw height, as before
             const cy = c.graft.contact_y;
@@ -1138,7 +1180,7 @@ export function makeSolvers(ctx) {
         tarsusFoot(L, th, up, solveTo);
     }
     // ---------------------------------------------------------------------------------- the foot of a tarsus leg (ONE TAIL FOR BOTH)
-    // (D4.1b's landing, 11-20; the lead's call) The last part of tarsus(), from "the tarsus: its rest lie" to its end, is this
+    // The last part of tarsus(), from "the tarsus: its rest lie" to its end, is this
     // function, its lines word for word, so that tarsus() and tarsus2() end in the same lines: the tarsus's lie, and on a
     // GRAFTED leg (a slot whose record carries the graft's stops and the host's contact plane: L.ankleRange, L.ankleSide,
     // L.clearance, read by slotInit) the ankle held inside its stops and the tibia and the claws kept off the host's ground.
@@ -1150,7 +1192,7 @@ export function makeSolvers(ctx) {
         const qT = new Q().setFromAxisAngle(UP, th).multiply(root0.q).multiply(L.qTar);
         if (up > 0) qT.multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), -0.45 * up));
         setWorldQ(L.tarsus, qT);
-        // (r1c, the lead's call (c)) A REAL STOP AT THE ANKLE (L.ankleRange: the record's stops, about the ankle's bind): the
+        // A REAL STOP AT THE ANKLE (L.ankleRange: the record's stops, about the ankle's bind): the
         // tarsus keeps its lie in the world (its heading, its level) while the shoulder's swing tilts the tibia, so the ankle's
         // turn about its own hinge ran past the shells' contact (the check: tibia~tarsus_1 77 vertices beyond the bind's at
         // 0.58 rad). Its twist about the hinge (z) is held inside the stops; the turn off the hinge, the heading the solve

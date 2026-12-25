@@ -13,6 +13,7 @@
 // THE FRAME: millimetres of the living animal, x his left, y up, z forward, the ground y 0. A turn about x is + when the nose goes down, about y + to his left, about z + when his left side rises.
 //   PARTS OF THE FILE: 1 small tools  2 the pose from its numbers  3 the clock and the feet  4 a leg on its foot  5 his life  6 all of it at a time t  7 the engine's case
 import { gaitScheduler, hash01 } from './locomotion.js';
+import { keptRows } from './kept_rows.js';
 
 // ================================================================================================================================ 1 SMALL TOOLS (3 x 3 turns as nine numbers, rows first)
 const RAD = Math.PI / 180, TAU = 2 * Math.PI;
@@ -167,10 +168,12 @@ export function rollerRig(N) {
 // ================================================================================================================================ 3 THE CLOCK AND THE FEET
 // path: { DT, integrate(t) -> { X, Z, TH, n } } in the file's own metres; mm: millimetres of the animal in one of those
 export function stepsOf(path, legs, G, mm, seed = 1) {
-    const DT = path.DT, rows = [];                                   // one row a step: { c, f, v, om, omv, owe, feet: [{ x, z, th, y, s, from, to, lo, sw }] }
+    const DT = path.DT, rows = keptRows(() => first(), (i, p) => step(i, p));          // one row a step: { c, f, v, om, omv, owe, feet: [{ x, z, th, y, s, from, to, lo, sw }] }. (the last seconds of them; an hour of all of them was half a gigabyte)
     let S = null;
-    const bodyAt = (t) => { const u = clamp(t / DT, 0, S.n - 1), i = Math.min(S.n - 2, Math.floor(u)), f = u - i, a = (A) => A[i] + (A[i + 1] - A[i]) * f; return { x: a(S.X) * mm, z: a(S.Z) * mm, th: a(S.TH) }; };
-    const speedAt = (t) => { const i = clamp(Math.floor(t / DT), 0, S.n - 2); return { v: Math.hypot(S.X[i + 1] - S.X[i], S.Z[i + 1] - S.Z[i]) * mm / DT, w: Math.abs(S.TH[i + 1] - S.TH[i]) / DT }; };
+    // (the way: sample i in its page (locomotion.js, way()), or in one long row)
+    const along = path.way ?? path.integrate, rowOf = (i) => (S.page ? S.page(i) : S), inRow = (i) => (S.page ? i & 1023 : i);
+    const bodyAt = (t) => { const u = clamp(t / DT, 0, S.n - 1), i = Math.min(S.n - 2, Math.floor(u)), f = u - i, P = rowOf(i), j = inRow(i), a = (A) => A[j] + (A[j + 1] - A[j]) * f; return { x: a(P.X) * mm, z: a(P.Z) * mm, th: a(P.TH) }; };
+    const speedAt = (t) => { const i = clamp(Math.floor(t / DT), 0, S.n - 2), P = rowOf(i), j = inRow(i); return { v: Math.hypot(P.X[j + 1] - P.X[j], P.Z[j + 1] - P.Z[j]) * mm / DT, w: Math.abs(P.TH[j + 1] - P.TH[j]) / DT }; };
     const put = (b, x, z) => { const c = Math.cos(b.th), s = Math.sin(b.th); return { x: b.x + x * c + z * s, z: b.z - x * s + z * c, th: b.th }; };
     // where a foot comes down: the body stands over it when half its time on the ground has gone; standing still it stands at home
     const ground = (L, td, f, k) => {
@@ -182,8 +185,8 @@ export function stepsOf(path, legs, G, mm, seed = 1) {
         return a;
     };
     const first = () => ({ c: 0, f: 0, v: 0, om: 0, omv: 0, owe: 0, on: 0, fs: G.settle, feet: legs.map((L) => { const p = put(bodyAt(0), L.home[0], L.home[1]); return { x: p.x, z: p.z, th: p.th, y: 0, s: 0.4, from: null, to: null, u: 0, n: 0 }; }) });
-    function step(i) {
-        const p = rows[i - 1], t = i * DT, { v, w } = speedAt(t), go = v + G.radius * w, r = { feet: null };
+    function step(i, p) {
+        const t = i * DT, { v, w } = speedAt(t), go = v + G.radius * w, r = { feet: null };
         let f = go / (G.stride[0] + G.stride[1] * go / 1000), c0 = p.c;
         r.on = p.on;
         if (go > 1) {
@@ -215,10 +218,10 @@ export function stepsOf(path, legs, G, mm, seed = 1) {
         return r;
     }
     return {
-        upTo(t) { S = path.integrate(t + 8); if (!rows.length) rows.push(first()); const n = Math.ceil(t / DT) + 2; while (rows.length <= n) rows.push(step(rows.length)); },
-        cut(t) { if (rows.length) { rows.length = Math.max(1, Math.min(rows.length, Math.floor(t / DT) + 1)); S = path.integrate(t + 8); } },
+        upTo(t) { S = along(t + 8); rows.upTo(Math.ceil(t / DT) + 2); },
+        cut(t) { if (rows.length) { rows.cut(Math.floor(t / DT) + 1); S = along(t + 8); } },
         at(t) {
-            const u = clamp(t / DT, 0, rows.length - 1), i = Math.min(rows.length - 2, Math.floor(u)), g = u - i, a = rows[i], b = rows[i + 1], m = (k) => mix(a[k], b[k], g);
+            const u = clamp(t / DT, 0, rows.length - 1), i = Math.min(rows.length - 2, Math.floor(u)), g = u - i, a = rows.at(i), b = rows.at(i + 1), m = (k) => mix(a[k], b[k], g);
             return { c: m('c'), f: m('f'), v: m('v'), om: m('om'), body: bodyAt(t), feet: a.feet.map((p, j) => { const q = b.feet[j]; return { x: mix(p.x, q.x, g), z: mix(p.z, q.z, g), th: mix(p.th, q.th, g), s: q.s < p.s - 0.5 ? (g < 0.5 ? p.s : q.s) : mix(p.s, q.s, g), up: !!(p.from && q.from) }; }) };
         },
     };

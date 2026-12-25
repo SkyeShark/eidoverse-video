@@ -144,6 +144,8 @@ import { dressInsect, insectUniforms } from './insect_shell.js';
 import { insectMotion } from './insect_life.js';
 // a skin of tiny teeth under water or wet, by its material's extras bestiary 'shark_skin' (runtime/shark_skin.js)
 import { dressShark, sharkUniforms } from './shark_skin.js';
+// a coat of scales laid by number, another on every one: create({ species: 'koi', kind: 'showa', seed: 12 }) (runtime/koi_skin.js, koi_pattern.js)
+import { dressKoi, koiRecord } from './koi_skin.js';
 // a body whose glb carries lighter levels (fewer triangles on the same points) draws the one its size on the screen asks for (runtime/body_lod.js)
 // a coat of stiff plates that cannot cut one another, laid anew each frame over the bent body (runtime/plates.js): a glb whose extras.bestiary has `plates`
 import { plateCoat } from './plates.js';
@@ -312,14 +314,14 @@ export function displayGrowth(src, U, st) {
         emissive: U.growGlow.mul(grow.b.mul(grow.b)).mul(U.growGlowI).mul(pulse) };
 }
 
-// C5d (the lead's call 3): the hose pads' CONTACT darkening on the skin (padContactAO): at most this many pads, the
+// The hose pads' CONTACT darkening on the skin (padContactAO): at most this many pads, the
 // darkening at a footprint's edge, and its profile across the edge (m: full this far inside, none this far outside;
 // none this far off the footprint's plane)
 const PAD_CONTACTS = 6;
 const PAD_AO = 0.55;
 const PAD_AO_IN = -0.0008, PAD_AO_OUT = 0.0030, PAD_AO_OFF = 0.006;
 
-// C5e (the lead's C5e call 3): the pads' CONTACT SHADOW on the DIRECT light (padContactShadow, through three's
+// The pads' CONTACT SHADOW on the DIRECT light (padContactShadow, through three's
 // receivedShadowNode: every shadow-casting light's term on the skin, the sun's): the direct light kept at 1 - PAD_SH at
 // a footprint's edge, back to full PAD_SH_OUT outside it (full PAD_SH_IN inside), within PAD_SH_OFF of its plane. The
 // AO above darkens only the indirect light (the sky's, the environment's), so in sun the pads read pasted on
@@ -359,7 +361,7 @@ const CHITIN_ANISOTROPY = 16;
 const SETAE_SHEEN = [0.95, 0.66, 0.32], SETAE_SHEEN_ROUGH = 0.45;
 
 function padContactAO(U, pg) {
-    // the skin's occlusion under and round each pad of the hose (C5d, the lead's call 3): its footprint in the BIND
+    // the skin's occlusion under and round each pad of the hose: its footprint in the BIND
     // space (the cable's contacts: centre, axis along the hose, normal, half-length and half-width), a rounded
     // rectangle whose distance darkens the skin from PAD_AO at the edge to none PAD_AO_OUT outside it; it follows the
     // skin because it lives where the skin's own bind positions are (the baked AO knows nothing of the pads, and the
@@ -377,7 +379,7 @@ function padContactAO(U, pg) {
 function padContactShadow(U, pg) {
     // C5e: the direct light's contact factor round each pad (the same footprints; a pad's weight P.n.w 0 leaves an unused
     // slot dark-free): 1 - PAD_SH at the edge, a steeper profile than the AO's so it reads as the line where the rigid
-    // pad meets the skin. C5f (the lead's call 9: right but faint at 1080p, a little wider on the sun side): each
+    // pad meets the skin. Each
     // footprint swept TOWARD the sun (P.s: the cable's contactSweeps, set every update), so the line widens on the
     // pad's sunlit base, the only side it shows (beyond the pad the hose's own cast shadow already takes the sun's
     // light) and keeps PAD_SH_OUT elsewhere
@@ -444,7 +446,7 @@ function skinMaterial(src, U) {
         src.sheenColorMap.colorSpace = THREE.NoColorSpace;
         gpk = texture(src.sheenColorMap, st);
         jw = U.chitinIrid.mul(disp.g);            // the film's weight: its strength over the iridophore mask
-        // (M2c, the lead's call 4) the part's maps ANISOTROPICALLY filtered (the beetle's own runtime's rule,
+        // the part's maps ANISOTROPICALLY filtered (the beetle's own runtime's rule,
         // beetle_cuticle.js: a grazing view took a mip chosen by its footprint's long axis and the relief went flat there)
         for (const t of [src.map, src.normalMap, src.roughnessMap, src.thicknessMap, src.emissiveMap, src.sheenColorMap]) {
             if (t) { t.anisotropy = CHITIN_ANISOTROPY; t.needsUpdate = true; }
@@ -487,7 +489,7 @@ function skinMaterial(src, U) {
         // only those grazing fragments move
         const nEye = m.normalNode.dot(positionViewDirection);
         m.normalNode = m.normalNode.add(positionViewDirection.mul(float(1.0e-3).sub(nEye).max(0.0))).normalize();
-        // (M2c, the lead's call 4: the coat mirrored the beach sky as a smooth grey pipe) THE BEETLE'S OWN COAT RULES
+        // (the coat mirrored the beach sky as a smooth grey pipe) THE BEETLE'S OWN COAT RULES
         // (beetle_cuticle.js): TOKSVIG, each mip's filtered normal shorter by the relief it averaged, its length r giving
         // the von Mises-Fisher concentration and the slope variance 2 (1 - r^2) / (3 r - r^3) joining alpha^2 of both
         // lobes (mip 0's own sub-texel spread is the forge's, folded into the ORM by arthropod_skin), and SPECULAR AA,
@@ -532,12 +534,12 @@ function skinMaterial(src, U) {
     m.metalnessNode = gr ? orm.b : float(0.0);
     m.aoNode = orm.r;
     if (U.aoFloors) {
-        // a mounted mech arm's AO FLOOR (the lead's C5c decision 5; mountCyborgParts sets it): the suckers the cut hides
+        // a mounted mech arm's AO FLOOR (mountCyborgParts sets it): the suckers the cut hides
         // short of the ring (kept, they would pass 1.1-1.8 mm through the collar) sat on skin baked black under them,
         // shown as a black line once they were hidden. On that strip (chord 7's frame: x from the hidden suckers' start
         // to the ring, within the angle round the oral side, -y, they span) the occlusion is floored at AO_FLOOR, the
         // skin's own round them; elsewhere, and on a creature without a mech arm, the occlusion is the baked one. C5d
-        // (the lead's call 4): ONE FLOOR PER MECH PART, each its own uniform triple (C5c's single one: a second arm's
+        // ONE FLOOR PER MECH PART, each its own uniform triple (a single one before: a second arm's
         // mount overwrote the first's strip, which rendered black again)
         const { smoothstep, max } = THREE;
         let ao = orm.r;
@@ -982,8 +984,7 @@ function suckerMaterial(src, U) {
     return m;
 }
 
-// CYBORG PARTS MOUNTED (work/bestiary/patches/cyborg_c5b_bestiary.md; forge/cyborg_octopus.py, forge/cyborg_hose.py;
-// research/CYBORG_PLAN.md §4.4; the lead's C5b decisions 2-4). create({ cyborg: { parts: [...] } }) loads each part's
+// CYBORG PARTS MOUNTED. create({ cyborg: { parts: [...] } }) loads each part's
 // glb (part.bytes, the ASSETS name part.asset, or part.path) and joins it to the creature, ONE SKELETON per creature:
 //   { kind: 'eye_implant', socket: 'socket_eye_L' }  the implant rides that socket (its glb is in the socket's frame:
 //        forge/cyborg_eye.py export_glb); the organic eyeball on that side is hidden (t13's cyborg_cut eye ranges)
@@ -1001,10 +1002,10 @@ function suckerMaterial(src, U) {
 //        cables (each line's glb carries bestiary.cable: re-made every frame on the rendered skin, the hose's path) and
 //        their collars and clamps (one glb more, skinned; material extras shares 'mech_tentacle': the mounted tentacle's
 //        material, else its own maps under cyborgMaterial)
-// C5c (work/bestiary/patches/cyborg_c5c_bestiary.md; the lead's C5c decisions 5-6): every part's hidden ranges dropped
+// Every part's hidden ranges dropped
 // in ONE pass per primitive (dropRanges: implants on both eyes, two mech arms on two chains), the mounted arm's AO floor
 // over the skin its hidden near-roll suckers sat on, and every flesh arm's ground line on its true reach (fleshReach).
-// C5d (work/bestiary/patches/cyborg_c5d_bestiary.md; the lead's C5d calls 1-4): the root's reach a SUPPORT FUNCTION of
+// The root's reach a SUPPORT FUNCTION of
 // each joint's section (fleshSupport, radialMotion's contactPitch); a hose whose glb carries the cable's data
 // (forge/cyborg_cable.py) is re-made every frame on the rendered skin (runtime/cyborg_cable.js: its sleeve and pads plain
 // meshes the cable drives, its fittings skinned as before), its pads darkening the skin under them (padContactAO); one
@@ -1023,14 +1024,13 @@ function chordBasis(loc) {
 const GROUND_PRESS = 0.0005;
 
 function fleshY(reach, k, rad) {
-    // the FLESH arms' ground line (forge/cyborg_octopus.py flesh_line; the lead's C5c decision 6): joint k's centreline
+    // the FLESH arms' ground line: joint k's centreline
     // height over the ground, its true reach (fleshReach) less GROUND_PRESS, or r4's 0.92 rad where none was measured
     return reach && reach[k] > 0 ? reach[k] - GROUND_PRESS : 0.92 * rad;
 }
 
-// CROSSBREED M1 (work/bestiary/patches/crossbreed_m1_bestiary.md; research/CROSSBREED_DESIGN.md review R1, the lead's
-// decision 4): the radial base's ARM CHAINS from the glb's own chain records (extras.bestiary.chains: C0b's, which
-// ASSEMBLE, forge/assemble.py, rewrites for a GRAFTED chain, whose joints past its root are the part's own: arm0_00 ..
+// CROSSBREEDS: the radial base's ARM CHAINS from the glb's own chain records (extras.bestiary.chains, which
+// the forge rewrites for a GRAFTED chain, whose joints past its root are the part's own: arm0_00 ..
 // arm0_08, arm0_g09 .. arm0_g23), in the records' order, each the bones its record names and its per-joint radius; a
 // glb without records (every glb before C0b lands) keeps the name scan arm<j>_<kk> from 0 until a name is missing, so
 // its motion is the one it had.
@@ -1148,8 +1148,7 @@ function hull2(xy) {
 }
 
 export function fleshSupport(group, bones, chains = null) {
-    // C5d (the lead's call 1): every arm joint's SUPPORT OUTLINE (forge/cyborg_octopus.py Octopus.flesh_support, term by
-    // term): its section (the skin's and the suckers' bind vertices whose heaviest bone is arm{j}_kk) in the frame its
+    // every arm joint's SUPPORT OUTLINE: its section (the skin's and the suckers' bind vertices whose heaviest bone is arm{j}_kk) in the frame its
     // pitch is read in (chord k's; the last joint chord n - 2's), from the joint, reduced to the convex hull of its
     // (x, y): radialMotion aims every chord with no roll (its y from world up), so the section's reach along world
     // down at pitch phi is max -(x sin phi + y cos phi) over the outline. Read at the bind, before any part is mounted.
@@ -1340,7 +1339,7 @@ function primitiveMeshes(gltf, group) {
 
 export function dropRanges(mesh, ranges) {
     // a primitive's triangles in each [start, start + count) (index units into its ORIGINAL index buffer: t13's
-    // cyborg_cut) left out, all of them in ONE pass (C5c, the lead's decision 6: dropped one range at a time, the
+    // cyborg_cut) left out, all of them in ONE pass (dropped one range at a time, the
     // second range's offsets read the already shortened buffer, so implants on both eyes or two mech arms dropped the
     // wrong triangles); ranges may overlap
     const idx = mesh.geometry.index.array;
@@ -1353,7 +1352,7 @@ export function dropRanges(mesh, ranges) {
     mesh.geometry.setIndex(new THREE.BufferAttribute(out, 1));
 }
 
-// the AO floor over the skin the hidden near-roll suckers sat on (the lead's C5c decision 5; skinMaterial): the skin's
+// the AO floor over the skin the hidden near-roll suckers sat on (skinMaterial): the skin's
 // own occlusion round those footprints (work/bestiary/patches/scratch_cyborg_c5c/p14_ao.py: median 0.79, p25 0.70)
 const AO_FLOOR = 0.70;
 
@@ -1398,7 +1397,7 @@ export function cableMeshes(cable, meshes, x) {
 //     names) where it has one; else the host's own records: the ring record at the part's flange joint (its native
 //     group's joints), an eye socket's slot joint, a host-bind part's slot joints from its cut; every triangle of the
 //     host's primitives whose three vertices ride those joints hidden (dropOnJoints), in the same one pass (dropRanges);
-//   * ANY NUMBER of chain parts (the lead's ONE gap): one AO floor per chord-frame part (U.aoFloors, the parts' order),
+//   * ANY NUMBER of chain parts: one AO floor per chord-frame part (U.aoFloors, the parts' order),
 //     one ground line per mounted arm (radialMotion's groundProfile per mount), each hose and feed sharing ITS chain's mech
 //     material (the last one mounted where it names none);
 //   * a mounted part on a chain radialMotion does not pose (a non-radial base, or a slot with no radial solver) has its
@@ -2136,7 +2135,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
     // (the arm's centreline one local radius above the ground; C5c: its true reach, fleshReach). Its chain is then AIMED
     // along that path at the bind segment lengths. The life motion is the same path's parameters moving (the coils curl
     // and uncurl, the tips explore), so the proximal arms stay planted.
-    // C5d (the lead's call 1): the ROOT's reach a support function of each section (fleshSupport): the drape anchored on
+    // the ROOT's reach a support function of each section (fleshSupport): the drape anchored on
     // the flesh line it blends into at joint 1 and scaled so joint 1 lies AT the crown's height (no root rises above
     // the crown), and within the drape every segment's section held on the sand at the pitch it takes (contactPitch: its
     // lowest point along world down no lower than the ground less GROUND_PRESS plus the drape there)
@@ -2163,7 +2162,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
         // CROSSBREED M2, a grafted LEG's solver (solveLeg): the time its stepping starts (s; null: it rests), the step
         // period (s); the HIP joint (the soft arm before it lies on the plain arm's resting path), the share of the femur
         // its rise comes in over, the ankle's flex range about the bind (rad: the beetle's tibio-tarsal flex,
-        // BEETLE_PLAN §6.3: -20 / +45 deg), the tarsomeres' share of the ankle's flex. (M2c, the lead's call 2: the stag
+        // -20 / +45 deg), the tarsomeres' share of the ankle's flex. (The stag
         // beetle's fore leg is a DIGGING leg, posed as the limb this octopus would use it as) the READY pose at rest,
         // raised clear of the sand: the femur's rise (its steepest chord) and curl, the knee's flex (+ folds the tibia
         // toward the oral side), the ankle's flex (rad), each swaying slowly about it; the claws' tip at least
@@ -2196,7 +2195,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
         // tarsus cocked up, the claws hooked forward ~110 mm up: a limb held ready, not a rod laid down. The knee's flex
         // stays within legKnee: the collar's crest rides arm0_08 by ~15 %, so each 0.1 rad of knee moves the lip ~0.3 mm
         // off the shell (G-R8's bar 0.5 mm), and 0.4 rad turned the membrane over; the ankle's flex stays positive (a
-        // dorsiflexed ankle, -0.1, pushed tarsus 1 into the tibia's apex: G-R8). (M2d, the lead's call 1: at rise 1.3 the
+        // dorsiflexed ankle, -0.1, pushed tarsus 1 into the tibia's apex). (At rise 1.3 the
         // femur's steepest chord stood 65-68 deg and in 3-4 of the turntable's 9 views it read as a POLE carrying the leg)
         // the rise LOWERED to 0.85, the curl to 1.30 with it, so the leg keeps its ready shape lower: the femur's steepest
         // chord 42-45 deg (M2b's old 45 deg bound), the knee 104-120 mm over the sand (M2c 137-148), the tibia ~18 deg
@@ -2370,7 +2369,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
     // coxa's yaw (sway: the leg's plane); the graft root and the knee (the tibia, inside the collar) keep their BIND
     // relation but for the knee's flex about its hinge (+ folds it toward the oral side), so the membrane, not the rigid
     // shell, takes the bend; the TARSUS keeps the beetle's own rest curl and flexes, the ankle by trim and each tarsal
-    // joint by its own legCurl share of it, inside the beetle's ranges (§6.3). (M2c, the lead's call 2: M2b laid the leg
+    // joint by its own legCurl share of it, inside the beetle's ranges. (Before, the leg was laid
     // on the sand and re-solved a foot that slid there every frame, 11 mm/s at rest and 50 mm/s raked through a step.) The
     // stag beetle's fore leg is a DIGGING leg. At REST it is held READY, raised clear of the sand (fixed angles, each
     // swaying slowly: nothing touches the sand). A STEP swings the foot to over a target on the sand, brings it STRAIGHT
@@ -2702,7 +2701,7 @@ export async function create(opts = {}) {
         // sand's world height (the rest pose's: opts.pose.groundY)
         groundAO: THREE.uniform(opts.groundAO ?? 0.85),
         groundY: THREE.uniform(opts.pose?.groundY ?? 0.0),
-        // C5c (the lead's decision 5) / C5d (call 4): ONE AO FLOOR PER MECH PART (skinMaterial; set by
+        // ONE AO FLOOR PER MECH PART (skinMaterial; set by
         // mountCyborgParts), made before the skin's shaders and only when the parts hold a mech tentacle (a creature
         // without one builds the shaders it did)
         ...(nMechParts ? { aoFloors: Array.from({ length: nMechParts }, () => ({ floor: THREE.uniform(0.0),
@@ -2712,7 +2711,7 @@ export async function create(opts = {}) {
         ...(opts.cyborg?.parts?.some?.((p) => p.kind === 'hose') ? { padAO: Array.from({ length: PAD_CONTACTS }, () => ({
             c: THREE.uniform(new THREE.Vector4(0.0, -10.0, 0.0, 0.0)), x: THREE.uniform(new THREE.Vector4(1.0, 0.0, 0.0, 0.0)),
             n: THREE.uniform(new THREE.Vector4(0.0, 1.0, 0.0, 0.0)),
-            // (C5f, the lead's call 9: the contact shadow's sweep toward the sun, the pad's own coordinates (m): set
+            // (the contact shadow's sweep toward the sun, the pad's own coordinates (m): set
             // every update from the cable's contactSweeps)
             s: THREE.uniform(new THREE.Vector4(0.0, 0.0, 0.0, 0.0)) })) } : {}),
         // GROWTHS (material_ids_v2.md): the glow's colour (default the family's, linear, from the glb's extras, else its
@@ -2812,6 +2811,7 @@ export async function create(opts = {}) {
         if (bk === 'jumper_skin') { U.jumper = dressJumper(o, jumperUniforms(opts.skin, U)); return; }
         if (bk === 'horn_hide') { dressHorn(o, (U.horn ??= hornUniforms(opts))); return; }
         if (bk === 'bristled_hide' || bk === 'bristle_cards') { dressBristled(o, (U.bristled ??= bristledUniforms({ ...(gltf.userData?.bestiary?.hide || {}), ...(gltf.userData?.bestiary?.coats?.[opts.colours] || {}), ...(sp.hide || {}), ...(typeof opts.hide === 'object' && !opts.hide?.scene ? opts.hide : {}) }))); return; }
+        if (bk === 'koi_skin' || bk === 'koi_fins') { dressKoi(o, (U.koi ??= koiRecord(opts, gltf.userData?.bestiary?.koi)), opts); return; }
         if (bk === 'shark_skin') { dressShark(o, (U.shark ??= sharkUniforms(opts)), { fileAge: o.material.userData?.age, weight: opts.weight }); return; }
         if (U.beetle && (bk === 'cuticle' || bk === 'compound_eye' || bk === 'membrane')) {
             o.material = beetleMaterial(o.material, U.beetle);
@@ -2902,7 +2902,7 @@ export async function create(opts = {}) {
         : sp.motion === 'radial' ? radialMotion(bones, opts.seed ?? 1, group, sp, opts.pose, cyb?.mounts, reach, chains)
         : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : arms8 ? arms8.motion : () => {};
     const cables = cyb?.cables || [];
-    // C5f (the lead's call 9): the contact shadow's sweep toward the sun. The scene's brightest shadow-casting
+    // The contact shadow's sweep toward the sun. The scene's brightest shadow-casting
     // directional light, looked for from the group's root when the creature joins a scene (the first update can come
     // before it is in one), when its light leaves the scene, and every 60 updates while it has none (a scene without a
     // shadow-casting sun is not walked every frame); its direction toward the light in the group's space (the skin's),
@@ -3113,7 +3113,7 @@ export async function create(opts = {}) {
     if (!coatGltf) group.traverse((o) => { if (o.isMesh && o.material?.userData?.bestiary === 'coat') coatGltf = gltf; });
     if (coatGltf) {
         // (coat g5) the host's ground term for the cards and shells (coat.js opts.groundOcclusion; opts.coat may override)
-        // CROSS r1c (create path, the lead's approval): a host with its OWN skin model gives its coat its own colour terms
+        // A host with its OWN skin model gives its coat its own colour terms
         // (api.axolotl.coat: the axolotl's skin composition at the roots, no octopus chromatophores, no ground term its skin
         // never takes: axolotl.js axolotlCoatColour); every other host exactly as before
         const hostCoat = api.axolotl?.coat || null;
@@ -3243,6 +3243,7 @@ export async function create(opts = {}) {
     if (opts.sheen) api.sheen = wearSheen(group, opts.sheen);
     if (U.bristled && !hide) api.hide = U.bristled;              // api.hide.set({ pigment, belt, spots, mud, mudLine, wet, ... })
     if (swims) swims.extend(api, U);
+    if (U.koi) api.koi = U.koi.calls;
     if (jumps) jumps.extend(api, U);                                 // c.life: programme([...]), do({ ... }), land(f), where(t); c.jump(x, z), c.look(x, z)
     if (crawls) crawls.extend(api);                                  // c.life: programme([...]), do({ ... }), land(f), where(t)
     if (paddles) paddles.extend(api, U);

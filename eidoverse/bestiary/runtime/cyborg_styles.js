@@ -200,6 +200,7 @@ const HOOFED = 'work/bestiary/cyborg_parts/hoofed_leg/build/';
 export const PAGES = {
     cyborg_leg: HERE + 'foreleg.styles.png',
     cyborg_arm: HERE + 'forearm.styles.png',
+    [HOOFED + 'horse_hoofed_fore_L.glb']: HOOFED + 'horse_hoofed.styles.png',
     [HOOFED + 'stag_hoofed_fore_L.glb']: HOOFED + 'split_hoofed.styles.png',      // (fore and hind leg on one page)
     'work/bestiary/animals_in_progress/models/cyborg_plates_for_the_stag_beetle_WIP.glb': HERE + 'plating_stag_beetle.styles.png',
     'work/bestiary/animals_in_progress/models/cyborg_plates_for_the_axolotl_WIP.glb': HERE + 'plating_axolotl.styles.png',

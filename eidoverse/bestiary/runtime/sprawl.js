@@ -83,7 +83,8 @@ export function sprawlMotion(bones, seed, group, sp, opts = {}, chains = [], rec
     }
     const lists = { pose: [], look: [], lids: [], mouth: [], tongue: [] };
     const NONE = legs.map(() => [0, 0]);
-    const clock = clockOf({ integrate: path.integrate, DT: path.DT }, legs, rec, { seed, feet: () => NONE });
+    // (window: the clock keeps his last seconds only and finds any other moment again, quadruped.js 3; everything since his birth was a quarter of a gigabyte an hour)
+    const clock = clockOf({ way: path.way, integrate: path.integrate, DT: path.DT }, legs, rec, { seed, window: true, passed: (t) => { if (t > 0) flick(t); }, feet: () => NONE });          // (passed: when his tongue came out hangs on how he went then: it is found out before those steps are gone, or his past is worked out twice)
     const add = (ch, t, v, o = {}) => { const a = lists[ch]; while (a.length && a.at(-1).t > t) a.pop(); a.push({ t, v, d: o.in ?? 0.6, ease: o.ease, shift: o.shift, when: o.when, trunk: o.trunk }); };
     const tell = (t, o) => {
         if (o.pose !== undefined) add('pose', t, o.pose, { in: 2.6, ...o });

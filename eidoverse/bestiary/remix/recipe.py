@@ -63,17 +63,17 @@ something the forge or the library does not have yet), 'warning' (builds, but su
                work/bestiary/patches/accessories_fit.md: hat seat tables convert; glasses rig fits do not)
   packs.*      the runtime layers need the masks / display packs on every skin material
   fx.*         affixes that need the FX contract's sockets
-  budget.*     triangles over DESIGN.md's budget (the 'hero' tier: 150,000, the lead 10-21): the recipe's tier, or the
-               base species' own budget tier where it has one (the octopus: hero, the lead's C0b call)
+  budget.*     triangles over DESIGN.md's budget (the 'hero' tier: 150,000): the recipe's tier, or the
+               base species' own budget tier where it has one (the octopus: hero)
   cyborg.*     the slot rule (remix/slots.py): unknown names, a row whose part does not fit its kind, interfaces,
-               untyped sockets, typed seats and validated entries, cuts, requires, sides, Skye's never-list, G5's hat
+               untyped sockets, typed seats and validated entries, cuts, requires, sides, the never-list, the hat
                probe, a seat shared with any accessory (its seat group, the sockets an enclosing item encloses), a
                covering layer left on flesh a part replaces or covers (cyborg.covered, C0b)
   manifest.slot* / seat_kind / chain*   the manifest's typing: kinds on their base's joints, seats under their kinds,
                every socket's frame and its interface's dims (manifest.slot_frame, manifest.slot_dims: C0b)
   graft.*      the graft section (CROSSBREED §6.6; remix/slots.py check_graft, plan_graft): unknown names, a cyborg
-               family (graft.cyborg), a part that does not fit its kind (graft.kind) or fits it only by Skye's word
-               (graft.skye), Skye's rule (graft.never), interfaces, sides, bands, a cut not listed or not distal for a
+               family (graft.cyborg), a part that does not fit its kind (graft.kind) or waits for a decision
+               of its own, what never goes together (graft.never), interfaces, sides, bands, a cut not listed or not distal for a
                foot or a claw (graft.cut), a site with no ring record (graft.ring), the seam's classes (graft.seam), one
                replacement per site across the graft and cyborg sections (graft.shared), a covering layer or an
                accessory left on what a graft drops (graft.covered), the eye count (graft.eyes), a part above the size
@@ -112,7 +112,7 @@ else:
 
 RECIPE_VERSION = 1
 FAMILIES = ('radial', 'limbed', 'axial', 'arthropod', 'mollusc', 'hominid')     # hominid: HUMAN H4 (HUMAN_PLAN §6.1)
-# the HERO tier (the lead, 10-21): a budget class beside 'large' for showcase creatures (the octopus is 122,560
+# the HERO tier: a budget class beside 'large' for creatures seen near by (the octopus is 122,560
 # triangles before any cyborg part). elements.py's tables read it as 'elite' (its stack, its affix roll, its growths)
 TIERS = EL.TIERS + ('hero',)
 TIER_AS = dict(hero='elite')
@@ -436,10 +436,10 @@ SPECIES = {
         patch=OCTOPUS_PATCH, paint=OCTOPUS_PAINT,
         palette_srgb=OCTOPUS_PALETTE_SRGB, skin_class='wet_cephalopod', layers=_octopus_layers(),
         zones=OCTOPUS_ZONES, extent_m=0.318,
-        # its BUDGET tier (the lead's C0b call): a showcase base at 122,560 triangles before any part, so its budget is
+        # its BUDGET tier: a base at 122,560 triangles before any part, so its budget is
         # hero's 150,000 whatever the recipe's tier (which keeps choosing the element stack and the affix roll)
         budget_tier='hero',
-        # its own TRIANGLE BUDGET RECORD (the lead's L1 call, 11-08): the suckers are ONE primitive of SIZE CLASSES
+        # its own TRIANGLE BUDGET RECORD: the suckers are ONE primitive of SIZE CLASSES
         # (octopus_suckers.LOD_TIERS / lod_of give each of the 784 suckers one LOD by its diameter, all drawn at once:
         # 191,584 triangles), accepted at t26 B's own bar, forge/species/octopus_suckers.py TRI_BUDGET 192,000. The
         # validator counts what is drawn: a material of a kind listed here is held to its own budget and counted out of
@@ -542,9 +542,8 @@ SPECIES = {
                'forge\'s REGIONS (head: head, eye, mandible, antenna, mouthparts; thorax: pronotum, scutellum, venter; leg: coxa '
                'to claw; elytra: elytron, hindwing)',
                'no tie seat yet (socket_chest carries none); no glasses item seats (the eyes face ~102 deg off forward)']),
-    # HUMAN H4 (the rig builder's staged patch, 11-01; HUMAN_PLAN §6.1): the baseline woman (the man's glb the same
-    # contract); the generator's spec and identity space land at H5, so no spec keys yet. The glb: the
-    # canonical human base, H4d's (the lead's L1 call, 11-08)
+    # the baseline woman (the man's glb the same contract); the generator's spec and identity space are not in this
+    # table yet, so no spec keys. The glb: the canonical human base
     'human': dict(
         family='hominid', status='built', glb='work/bestiary/human/h4d/build/glb/human_F.glb', spec={}, spec_ranges={},
         skin_class='dry_skin', layers=[], zones={}, extent_m=1.74,
@@ -586,7 +585,7 @@ AXOLOTL_ZONES = dict(
 SPECIES['axolotl'] = dict(
     family='limbed', status='built', glb='work/bestiary/axolotl/ax11/axolotl.glb', spec={}, spec_ranges={},
     skin_class='wet_skin', layers=[], zones=AXOLOTL_ZONES, extent_m=0.966, life_scale=0.25,
-    # 74.6 k triangles with the hero's 684 filaments (the lead's AX10 call: the LOD tiers thin them at AX14): the large
+    # 74.6 k triangles with the hero's 684 filaments (the LOD tiers thin them): the large
     # tier's 100 k holds it with an accessory
     budget_tier='large',
     sockets=['socket_crown', 'socket_eyes', 'socket_eye_L', 'socket_eye_R', 'socket_mouth', 'socket_jaw', 'socket_horn_L',
@@ -767,9 +766,9 @@ CYBORG_PARTS = {
     # (live: C5's knuckled tentacle on octopus arm L1 since stage 2, its hose and pads since stage 4)
     # (remix_r1 CROSS: REROOT forged it on the axolotl's tail too, at tail_mid on its own 17 joints: 13,797 triangles and a
     # 160-triangle band of the host's skin for the 1,352 the tail's end gave up; the range below is the octopus's)
-    # (r1c loop 3, 11-20: that tail was 396.0 mm, 1.98 x the host's own tail past tail_mid, its root 1.07 of the ring: the
-    # size gate's length and root bars both failed (graft.size_match, G-R13; Skye, 11-11: "when limbs and heads and stuff are
-    # remixed, they should match the size of the animal"). The DEFAULT size on the axolotl is now 'host': the same machine
+    # (That tail was 396.0 mm, 1.98 x the host's own tail past tail_mid, its root 1.07 of the ring: the size gate's length
+    # and root bars both failed (graft.size_match: a limb or a head from another animal matches the size of the one who
+    # wears it). The DEFAULT size on the axolotl is now 'host': the same machine
     # with EVERY SECOND KNUCKLE, the octopus's joints 10 .. 22 and the tip 23 (3 clevis, 4 cardan with their roll rings, 2
     # of them with pistons), each kept knuckle with its own section, kind and rest-motion limits, every kept segment 0.585
     # of its own length, the sections 0.975 of the ring's scale: 201.1 mm = 1.01 x the host's tail, the root 1.045 of the
@@ -789,12 +788,16 @@ CYBORG_PARTS = {
     # (`rigid`: the cyborg beetle's mech fore leg, live in its cyborg variants)
     # `sprung_paw`: the four-legged foreleg (work/bestiary/cyborg_parts/quadruped_leg/game): one drawing, one baked and painted page, a mesh of its own for every host's measures (drawn_per_host). A size is
     # two files, left and right, that the runtime mounts on the host's own bones (bestiary.js, kind mech_leg); k: its girth against the first wolf's; tris: what one leg adds, less the limb it takes away
-    'mech_leg': dict(status='built', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=(8300, 11900), hosts=dict(rigid=('beetle',), sprung_paw=('wolf', 'axolotl', 'coyote', 'brown_bear', 'desert_cottontail', 'llama'), split_hoof=('red_deer', 'red_deer_hind'), climbing_hoof=('desert_bighorn',), two_toed_pad=('llama',), split_hock=('red_deer', 'red_deer_hind', 'desert_bighorn', 'llama')), drawn_per_host=('sprung_paw', 'sprung_hoof', 'split_hoof', 'climbing_hoof', 'two_toed_pad', 'sprung_hock', 'split_hock', 'sprung_sole'),
+    'mech_leg': dict(status='built', needs=['slot_kinds', 'chain_cut', 'mech_leg'], tris=(8300, 11900), hosts=dict(rigid=('beetle',), sprung_paw=('wolf', 'axolotl', 'coyote', 'brown_bear', 'desert_cottontail', 'llama', 'horse'), sprung_hoof=('horse',), split_hoof=('red_deer', 'red_deer_hind'), climbing_hoof=('desert_bighorn',), two_toed_pad=('llama',), sprung_hock=('horse',), split_hock=('red_deer', 'red_deer_hind', 'desert_bighorn', 'llama')), drawn_per_host=('sprung_paw', 'sprung_hoof', 'split_hoof', 'climbing_hoof', 'two_toed_pad', 'sprung_hock', 'split_hock', 'sprung_sole'),
                      sizes=dict(wolf=dict(default='own', own=dict(k=1.0, triangles=(11861, 5284, 1073), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/wolf_sprung_paw_L.glb',
                                                                                                                                     R='work/bestiary/cyborg_parts/both_sides/build/wolf_sprung_paw_R.glb'))),
                                 axolotl=dict(default='own', own=dict(k=0.28, triangles=(11287, 4972, 1017), tris=(8300, 11900), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/axolotl_sprung_paw_L.glb',
                                                                                                                                          R='work/bestiary/cyborg_parts/both_sides/build/axolotl_sprung_paw_R.glb'))),
                                 # the hoofed foreleg (work/bestiary/cyborg_parts/hoofed_leg): drawn on the horse, laid on the stag by one map of space; k: its hardware against the horse's
+                                horse=dict(default='own', own=dict(k=1.0, triangles=(11943, 4278, 1100), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/horse_hoofed_fore_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/horse_hoofed_fore_R.glb')),
+                                           # (a host's part of another variant has its row under the variant's name: his hind leg, a paw for the fun of it)
+                                           sprung_paw=dict(k=2.66, triangles=(11888, 5294, 1073), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/horse_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/horse_sprung_paw_R.glb')),
+                                           sprung_hock=dict(k=1.0, triangles=(11932, 4258, 1194), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/hoofed_leg/build/horse_hoofed_hind_L.glb', R='work/bestiary/cyborg_parts/hoofed_leg/build/horse_hoofed_hind_R.glb'))),
                                 # every wearer left and right (work/bestiary/cyborg_parts/both_sides); one page for all paws, one for all split hoofs
                                 coyote=dict(default='own', own=dict(k=0.81, triangles=(11893, 5288, 1074), tris=(8300, 12000), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/coyote_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/coyote_sprung_paw_R.glb'))),
                                 brown_bear=dict(default='own', own=dict(k=2.1, triangles=(13012, 5410, 1245), tris=(8300, 13100), glb=dict(L='work/bestiary/cyborg_parts/both_sides/build/bear_sprung_paw_L.glb', R='work/bestiary/cyborg_parts/both_sides/build/bear_sprung_paw_R.glb'))),
@@ -820,9 +823,9 @@ CYBORG_PARTS = {
     'machine_head': dict(status='planned', needs=['slot_kinds', 'machine_head'], tris=None),
 }
 assert set(CYBORG_PARTS) == set(SL.CYBORG_FAMILIES), 'CYBORG_PARTS and remix/slots.py\'s cyborg families must agree'
-# GRAFT_PARTS: the ORGAN families' catalog (research/CROSSBREED_DESIGN.md §6.1; the lead's decision 6: a graft seats by
-# KIND on slots.py's one closed table through the recipe's graft section, never as a cyborg row). Per VARIANT (the
-# FAMILY round, 11-09): its status ('live', 'built', or 'designed': in a plan, its part never generated), the HOSTS its
+# GRAFT_PARTS: the ORGAN families' catalog (a graft seats by
+# KIND on the slot rule's one closed table, through the recipe's graft section, never as a cyborg row). Per VARIANT:
+# its status ('live', 'built', or 'designed': in a plan, its part never generated), the HOSTS its
 # part has been forged on at their own ring (on another host it waits for REROOT: FORGE_CAPS reroot), and its NET
 # triangles there where measured, (low, high): M2's part (the collar from the ring, the shells, the sleeves: 2,416) and
 # its re-made suckers (188) less the native group it drops (arm 0 past cut 8: 1,568 skin and 3,588 sucker triangles).
@@ -835,17 +838,16 @@ GRAFT_PARTS = {f: dict(needs=['ring_records', 'assemble'], variants={v: dict(_DE
 # forged on, and its net triangles PER HOST where measured (tris: (low, high), or { base: (low, high) }: graft_tris): on the
 # axolotl a stag beetle fore leg at an axilla nets 23,462 .. 23,627 (its shells and 727 / 716 setae for the 1,982 the limb
 # gave up), the octopus arm at tail_mid 6,894 (its skin and 41 suckers for 1,340), the octopus eyes 768 an eye)
-# (r1c, 11-10, the lead's call (b): on the axolotl the leg is forged from the FEMUR with its ROOT FILLING THE HOST'S RING and
+# (On the axolotl the leg is forged from the FEMUR with its ROOT FILLING THE HOST'S RING and
 # its length the host limb's: the beetle's own generator on a chain shortened by one factor lam, its sections at the ring's
 # scale (graft_socket.femur_chain; forge_leg_donor cut='femur', lam 0.1817): 13,698 an axilla, its 256-triangle collar and
 # 15,424 of shells and sleeves for the 1,982 the limb gave up. Two more SIZES stay creatable, the catalog's `sizes` naming
 # each one's forge terms (the prep stage's --scale / --lam): 'slender' (the beetle's own girth at the host's length, every
 # segment at lam 1.0: 16,146) and 'long' (REROOT's knee-down leg, its root filling the ring at M2c's lam 0.6433: 222 mm,
 # 23,462 .. 23,627). tris spans the three, so a budget counts the largest)
-# (r1c loop 2, 11-12: the quality check read the 'ring' size as "a clawed hoof on a pipe of axolotl skin", its femur and
-# tibia wider than long (0.83, 0.82; the beetle's own 4.6), and Skye, 11-11: "when limbs and heads and stuff are remixed,
-# they should match the size of the animal". The DEFAULT is now 'knee_down', the one size that passes the forge's size
-# gate (graft.size_match, G-R13: length 0.85 .. 1.2 of the host's own limb past the ring, root 0.5 .. 1.05 of the ring,
+# (The 'ring' size looked like a clawed hoof on a pipe of axolotl skin, its femur and tibia wider than long (0.83, 0.82;
+# the beetle's own 4.6), and a limb from another animal should match the size of the one who wears it. The DEFAULT is now 'knee_down', the one size that passes the forge's size
+# gate (graft.size_match: length 0.85 .. 1.2 of the host's own limb past the ring, root 0.5 .. 1.05 of the ring,
 # no segment squashed past 2 x): the leg as long as the host's limb (91.8 mm), the beetle's own leg from the KNEE down at
 # M2's lam 0.64 (tibia length / width 2.84), its femur a swollen thigh whose root is 0.683 of the ring (femur_girth 3.2;
 # 11-14, graft_socket.femur_girth_gain: the swell held, then rounded off into the knee, where the first loop-2 build's
@@ -871,8 +873,8 @@ GRAFT_PARTS['leg_graft']['variants']['stag_beetle_fore'] = dict(
         'at the axolotl\'s axilla rings, the host limb\'s length, the beetle\'s own leg from the knee down at M2\'s '
         'proportions, the beetle\'s own maps carried, the two legs one stacked texture set '
         '(work/bestiary/remix_r1/cross/out/ax5hb/glb/ax5hb_baked.glb; the other sizes: sizes)')
-# (r1c loop 3, 11-20: that arm, at the octopus's own proportion, is 486.6 mm on the axolotl: 2.44 x the host's own tail past
-# tail_mid, the size gate's length bar failed (G-R13; Skye, 11-11: "they should match the size of the animal"). The DEFAULT
+# (That arm, at the octopus's own proportion, is 486.6 mm on the axolotl: 2.44 x the host's own tail past
+# tail_mid, the size gate's length bar failed (a limb should match the size of the animal who wears it). The DEFAULT
 # size on the axolotl is now 'host': the arm AS LONG AS THE HOST'S TAIL (199.9 mm = 1.00 x, its root 0.90 of the ring), the
 # octopus's own arm generator run on that shorter arm (its spec's arm length x 0.41, nothing else): a steeper taper, 14
 # geometric suckers where the long arm carries 41, each its own size by its share of the arm (never the long row squeezed),
@@ -896,7 +898,7 @@ GRAFT_PARTS['tentacle_graft']['variants']['octopus_arm'] = dict(
         'with the band\'s fold + margin dressing (work/bestiary/remix_r1/cross/out/ax2fold/glb/ax2fold_baked.glb); CROSS '
         'r1c loop 3: the arm at the host\'s length, the default on the axolotl '
         '(work/bestiary/remix_r1/cross/out/ax2host/glb/ax2host_baked.glb; the other size: sizes)')
-# (r1c, the lead's call (g): the eye to cite is the one whose iris is painted at the DONOR's relative cell scale, the octopus's
+# (The eye to cite is the one whose iris is painted at the DONOR's relative cell scale, the octopus's
 # own 15 mm eye radius; REROOT's first, painted at the axolotl's 2.32 mm life radius, read as a calico marble and is kept
 # only as the before: work/bestiary/remix_r1/reroot/out/ax4/glb/ax4_baked.glb)
 GRAFT_PARTS['eye_graft']['variants']['octopus'] = dict(
@@ -1108,7 +1110,7 @@ MOOD_SRC = ('DESIGN.md skin display families: blanch (alarm, near white), flush 
 DISPLAY_KEYS = ('dark', 'eyering', 'spots', 'mottle', 'clouds', 'rings', 'glow', 'leuco')
 
 # budgets (DESIGN.md: a medium creature 25-50k triangles with its attachments, a large one up to ~100k; growths 5-15k;
-# the hero tier 150k, the lead 10-21: the octopus is 122,560 before any cyborg part)
+# the hero tier 150k: the octopus is 122,560 before any cyborg part)
 BUDGET_TRIS = dict(small=50000, medium=50000, large=100000, elite=100000, hero=150000)
 GROWTH_MESH_TRIS = 10000
 
@@ -1354,8 +1356,8 @@ def resolve_auto(r):
 
 
 def vary(r, seed, amount=0.15, sections=('spec', 'palette', 'display'), _op='vary'):
-    """a deterministic NATURAL VARIATION (base features, not a mutation: Skye 11-09, "basic base model hair/eye/skin
-    color changes are not mutations"; the E1 re-file's item 3): spec numbers x (1 +- amount) inside the species' ranges
+    """a deterministic NATURAL VARIATION (base features, not a mutation: another colour of hair, eyes or
+    skin is no mutation): spec numbers x (1 +- amount) inside the species' ranges
     (coupled keys follow their driver: the neck scales with the varied ML; the end taper stays under t18's slope
     limit), palette colours jittered (hue +-30 x amount degrees, value +-amount), the passing clouds' wavenumber and
     speed x (1 +- amount). Its roll keys keep their old 'mut.*' names: they are RNG SALTS, and a new name would change
@@ -1719,7 +1721,7 @@ def resolve_runtime(r, manifest=None):
 
 
 def runtime_assets(block, assets=None, out_dir=None, log=print, feed_dir=None):
-    """ASSEMBLY (C5e, the lead's C5e call 4): the engine's asset map for a runtime block (resolve_runtime's).
+    """ASSEMBLY: the engine's asset map for a runtime block (resolve_runtime's).
     `assets` holds what is prebuilt (asset name -> path: the base's glb, the eye implant, the mech tentacle); every
     cyborg HOSE part is built ON DEMAND for its seed by the forge (forge/cyborg_cable.py assemble_assets: through
     cyborg_hose.hose_for_seed, the hose drawn in that seed's rest pose with the cable's data in its extras, cached
@@ -2453,7 +2455,7 @@ def _check_accessories(r, man, out, caps):
                          'interpenetrate'))
 
 
-# ENCLOSING accessories (the lead's C0b call): an item that closes over more of the head than its seat claims every
+# ENCLOSING accessories: an item that closes over more of the head than its seat claims every
 # typed socket of these kinds for cyborg.seat_shared. The space helmet's bubble closes over the whole head: the face
 # (a visor's seat), any other head seat, the horns and antennae (an antenna probe's), the eyes and ears; a ball eye
 # implant takes no seat and stays allowed under it. The hardhat closes over the crown only, its own seat. Kept apart
@@ -2470,8 +2472,8 @@ def _accessory_seats(r, man=None):
     (slots.SEAT_KINDS) or shares a seat group with such a kind, when they ride that joint or the joint is one a
     socket of their kind may ride on this base (slots.BASES joints): a hat on bone:mantle_0 is on socket_head_top's
     seat (the C0 check: it passed beside a head module), one on bone:mantle_3 on the apex, one on bone:mantle_1 or
-    bone:mantle_2 on the dome between them (no socket rides those) and one on bone:head on the head seat (the C0b
-    check), the octopus's head too (the lead's C0b call), while the octopus's bow tie on bone:head holds no cyborg
+    bone:mantle_2 on the dome between them (no socket rides those) and one on bone:head on the head seat,
+    the octopus's head too, while the octopus's bow tie on bone:head holds no cyborg
     seat (a tie seats under chest kinds only). An ENCLOSING item (ACCESSORY_ENCLOSES) also holds every typed socket
     of the kinds it encloses: the space helmet on socket_head_top holds socket_eyes (C0b)"""
     out = []
@@ -2503,7 +2505,7 @@ def _accessory_seats(r, man=None):
     return out
 
 
-# COVERING LAYERS (cyborg.covered: CYBORG_PLAN A.6; the lead's A.9 decision 4, an error): what a recipe stands on the
+# COVERING LAYERS (cyborg.covered, an error): what a recipe stands on the
 # flesh beyond the base's own skin. A sculpt layer the recipe ADDS or SWAPS IN covers when it carries its own material
 # id or its own mesh (a growth or a vein in any mode, plates, pustules, coat cards: SCULPT_KINDS' material_ids need or
 # mesh mode, or a material that is not skin); so do the element's growth at a tier that grows it, every cyborg surface
@@ -2915,9 +2917,9 @@ def feed_parts(cyb, base, seed):
     return out
 
 
-# THE FIRST FULL CYBORG OCTOPUS (C5b, the lead's decision 5): the C3 default plates on the mantle with the C3b feed
-# lines, the C4 eye implant ('lens') on the left eye, the C5a mech tentacle on L1 (the left front arm) from cut 8
-# with its hose from the plates; the glow the C4 implant's (its cyb_glow row) as bestiary.js's create() takes it
+# THE FIRST FULL CYBORG OCTOPUS: the default plates on the mantle with the feed lines, the eye implant ('lens') on
+# the left eye, the mech tentacle on the left front arm from cut 8 with its hose from the plates; the glow the implant's
+# (its cyb_glow row) as bestiary.js's create() takes it
 CYBORG_OCTOPUS = dict(
     level=0, seed=5,
     surface=[dict(kind='plates', region='body', seed=5), dict(kind='feed', region='body')],
@@ -3023,7 +3025,7 @@ def _check_budget(r, man, out, cyborg=(), grafts=()):
     el = r['element'] if r['element'] in EL.ELEMENTS else 'normal'
     if 'growth' in EL.layers_for(el, el_tier(r['tier'])):
         extra += GROWTH_MESH_TRIS
-    # (stage 4, the lead's call after the stage-3 check's probe4) a placement whose row drew an error is REFUSED, never
+    # a placement whose row drew an error is REFUSED, never
     # placed, so it costs nothing: the sum leaves it out. plan() still lists such a placement: an organ family written as
     # a cyborg limb row (cyborg.organ) reached CYBORG_PARTS below and raised KeyError 'leg_graft' (GRAFT_PARTS holds it)
     bad = {p['where'] for p in out if p['severity'] == 'error'}
@@ -3055,9 +3057,9 @@ def _check_budget(r, man, out, cyborg=(), grafts=()):
     if g_unknown:
         out.append(P('warning', 'budget.graft_unknown', 'budget', f'the triangle budget leaves out {g_unknown}: no '
                                                                   'measured estimate on this host yet (GRAFT_PARTS)'))
-    # the cap: the recipe's tier, or the base species' own BUDGET tier where it is higher (the lead's C0b call: the
+    # the cap: the recipe's tier, or the base species' own BUDGET tier where it is higher (the
     # octopus is hero-class, 150,000, at any recipe tier; the recipe's tier keeps choosing its element stack and affixes)
-    # a species' own budget record (budget_kinds, the lead's L1 call: the octopus's suckers at t26's 192,000): a material
+    # a species' own budget record (budget_kinds: the octopus's suckers at 192,000): a material
     # of a listed kind is held to its own accepted budget and leaves the tier's sum; every drawn triangle is counted once
     held = []
     for kind_, cap_k in (SPECIES[r['base']].get('budget_kinds') or {}).items():
@@ -3695,7 +3697,7 @@ def _self_test(verbose=True):
                                                                                      material='octopus_eye')})), tm),
                                 'error'), 'an organ family named in the parts section is a part.seat error (R14: it '
                                           'grafts through the graft section)')
-    # ---- C0b (the lead's calls, 10-21; work/bestiary/tests/c00_slots.py G10 prints every case)
+    # ---- the sockets as ports, covering layers, empty rows
     port = copy.deepcopy(tm)
     port['sockets']['socket_head_top']['slot']['frame']['tangent'] = list(
         port['sockets']['socket_head_top']['slot']['frame']['normal'])
@@ -3790,15 +3792,15 @@ def _self_test(verbose=True):
           'needs.accessory_assets' not in _codes(validate(merge(r, dict(accessories=[dict(item='top_hat',
                                                                                           fit='proposal')]))), 'missing'),
           'the catalogs say what is live (the mech tentacle, the top hat): no stale \'missing\' for them')
-    # ---- the HERO tier (the lead, 10-21: 150,000 triangles beside large's 100,000), the octopus's budget tier (C0b)
+    # ---- the HERO tier (150,000 triangles beside large's 100,000), the octopus's budget tier
     big = typed_fixture(fake_manifest(budget=dict(tris=122560, joints=203)))
     at = lambda t: _codes(validate(merge(cy, dict(tier=t)), big), 'warning')
     check(SPECIES['octopus']['budget_tier'] == 'hero' and not any('budget.tris' in at(t) for t in TIERS) and
           'recipe.tier' not in _codes(validate(merge(r, dict(tier='hero')), man)),
           'the first target on the 122,560-triangle octopus (+6,846): inside its budget tier hero\'s 150,000 at every '
           'recipe tier')
-    # ---- the octopus's own budget record (the lead's L1 call): its suckers, one primitive of size classes all drawn,
-    # held to t26's 192,000 (= the forge's TRI_BUDGET, read from its source), the rest to hero's 150,000
+    # ---- the octopus's own budget record: its suckers, one primitive of size classes all drawn,
+    # held to 192,000 (= the forge's TRI_BUDGET, read from its source), the rest to hero's 150,000
     import ast as _ast
     _src = open(os.path.join(FORGE_SPECIES, 'octopus_suckers.py'), encoding='utf-8').read()
     _tb = [_ast.literal_eval(n.value) for n in _ast.parse(_src).body if isinstance(n, _ast.Assign) and
