@@ -42,6 +42,11 @@ export const RECIPES = {
         // (lying down he does not throw his head farther up than ten degrees: the horns' tips would touch his back)
         parts: { wings: { from: './skin_wings.js', wear: 'wearSkinWings' }, horns: { from: './horns.js', wear: 'wearHorns', as: 'komodo_dragon', path: 'work/bestiary/animals_in_progress/models/dragon_horns_WIP.glb', fringe: false } },
     },
+    // ---- winged_lion: his size, his colours and how the shut wing goes under the mane stand in WEARERS (worn_wings.js, row `lion`); c.wings.fold(0, 1.0) opens them, .beat(1.4) .. .beat(false), .fold(1, 1.2) shuts them; or { remix: 'winged_lion', wings: { schedule: [[0.6, { fold: 0, in: 1 }], [1.8, { beat: 1.4 }], [3.3, { beat: 0 }], [3.8, { fold: 1, in: 1.2 }]] } }
+    winged_lion: {
+        says: 'a lion whose wings grow out from under his mane: tan like him at the shoulder, cream feathers, the tips as dark as the mane, which every stroke blows about',
+        animal: { species: 'lion', wings: true },
+    },
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

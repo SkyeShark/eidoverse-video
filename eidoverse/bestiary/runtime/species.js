@@ -80,11 +80,26 @@ export const SPECIES = {
     // a mouth that opens; how he moves stands in his glb (motion.quad): c.speed(0.6) walks, 1.6 trots, 3 lopes, 6 gallops; c.animal.pose('listen' | 'sniff' | 'low' | 'watch' | 'sit' | 'yawn')
     red_fox: { path: 'work/bestiary/animals_in_progress/models/red_fox_WIP.glb', asset: 'red_fox', velvetEye: 1.3,
         coat: { path: 'work/bestiary/animals_in_progress/models/red_fox_fur_WIP.glb', asset: 'red_fox_coat', shadows: true } },
+    // THE LION, a grown male with his mane, about 190 kg, 1.10 m at the shoulder: a light mesh, the short coat painted hair by hair, the mane a painted core under some 3,200 locks as cards on hanging joints of their own (it swings late while he goes), living eyes (animal_eye.js), whiskers, a mouth that opens on gums, teeth and tongue.
+    // How he moves stands in his glb (motion.quad): c.speed(1.05) walks, 2.7 trots, 6.8 gallops; c.animal.pose('roar' | 'yawn' | 'half'), c.animal.pose('sit'), c.animal.pose('lie') (he sits down first, then his forefeet walk ahead till he lies), c.animal.pose('stand'): he takes his own time for it, 4.8 s down and 4.2 up, and the call gives back the seconds; told to walk while he lies he stands up first, c.animal.look(40, -10), c.animal.ears('back')
+    lion: { path: 'work/bestiary/animals_in_progress/models/lion_WIP.glb', asset: 'lion',
+        velvetEye: 1.4,
+        coat: { path: 'work/bestiary/animals_in_progress/models/lion_fur_WIP.glb', asset: 'lion_coat', shadows: true } },
     // THE TIGER, a grown male of about 200 kg, one metre at the shoulder: a light mesh, his stripes painted hair by hair, the long hair of ruff, throat and belly as cards over it, living eyes (animal_eye.js), a mouth that opens on gums, teeth and tongue.
     // How he moves stands in his glb (motion.quad): c.speed(0.95) walks (a stride of 1.06 m), 2.4 trots, 5 gallops; c.animal.pose('yawn' | 'hiss' | 'half'), c.animal.look(40, -10), c.animal.ears('back'); no sit and no lying down yet
     tiger: { path: 'work/bestiary/animals_in_progress/models/tiger_WIP.glb', asset: 'tiger',
         velvetEye: 1.4,
         coat: { path: 'work/bestiary/animals_in_progress/models/tiger_fur_WIP.glb', asset: 'tiger_coat', shadows: true } },
+    // THE COUGAR, a grown male of about 62 kg, 0.69 m at the shoulder: a light mesh, the short coat painted hair by hair, longer hair at throat, belly, seat, chin and tail as cards, living eyes (animal_eye.js), whiskers, a mouth that opens on gums, teeth and tongue.
+    // How he moves stands in his glb (motion.quad): c.speed(1.08) walks (a stride of 1.06 m), 2.2 trots, 5.6 gallops; c.animal.pose('yawn' | 'hiss' | 'half'), c.animal.look(40, -10), c.animal.ears('back'); no sit and no lying down yet
+    cougar: { path: 'work/bestiary/animals_in_progress/models/cougar_WIP.glb', asset: 'cougar',
+        velvetEye: 1.4,
+        coat: { path: 'work/bestiary/animals_in_progress/models/cougar_fur_WIP.glb', asset: 'cougar_coat', shadows: true } },
+    // THE HOUSE CAT: a light mesh drawn on the top of her short coat, the coat painted into the maps hair by hair, fins and locks as cards. The file is the base tabby; she wears any house cat's coat and changes it while she runs:
+    // create({ species: 'cat', fur: 'tuxedo' }), cat.fur({ coat: 'calico', seed: 7 }), cat.fur({ white: 0.4 }) (cat_coat.js names them); her eyes: cat.eyes.set({ pupil: 0 .. 1 }) (animal_eye.js: pupilFor(light))
+    cat: { path: 'work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb', asset: 'house_cat',
+        coat: { path: 'work/bestiary/animals_in_progress/models/tabby_cat_fur_WIP.glb', asset: 'house_cat_coat', shadows: false },
+        fur: { kind: 'cat', path: 'work/bestiary/animals_in_progress/models/tabby_cat_coats/' }, purr: true },
     // THE BROWN BEAR: a grown male in autumn weight; the volume of his fur lies in the mesh and in the maps, his coat is locks along outline, hump, belly, legs, cheeks and ears
     brown_bear: { path: 'work/bestiary/animals_in_progress/models/brown_bear_WIP.glb', asset: 'brown_bear',
         coat: { path: 'work/bestiary/animals_in_progress/models/brown_bear_fur_WIP.glb', asset: 'brown_bear_coat', shadows: true } },
@@ -130,6 +145,9 @@ export const SPECIES = {
     // THE PLATYPUS: her fur painted into the maps hair by hair, locks as cards over it, and one number that wets her: create({ species: 'platypus', wet: 0 .. 1, ultraviolet: 0 .. 1 })
     platypus: { path: 'work/bestiary/animals_in_progress/models/platypus_WIP.glb', asset: 'platypus',
         coat: { path: 'work/bestiary/animals_in_progress/models/platypus_fur_WIP.glb', asset: 'platypus_coat', shadows: true } },
+    // THE PALLID BAT (Antrozous pallidus, a grown one, span 37 cm): skin the sun shines through (runtime/bat_skin.js), hair cards, three draws, four levels; he hangs asleep at the group's origin, the wall at z = 0 behind him (runtime/bat_life.js):
+    // c.sleep(), c.wake(), c.open(), c.open('left'), c.shut(), c.walk(0.06), c.turn(0.5), c.walkTo(x, z), c.fly(), c.flyTo({ x, y, z }, { land: true, facing }); create({ species: 'pallid_bat', start: 'asleep' | 'awake' | 'open' | 'ground' | 'fly' })
+    pallid_bat: { path: 'work/bestiary/animals_in_progress/models/pallid_bat_WIP.glb', asset: 'pallid_bat' },
     // THE GROUND PANGOLIN: his horn by numbers (create({ species: 'ground_pangolin', dust: 0..2, tone: -1..1, wear: 0..1, wet: 0..1, coat: 0..2, slate: -1..1 })); how he moves stands in his glb (motion.roller): c.speed(0.22) on
     // his hind legs, c.animal.roll(), c.animal.open(), c.animal.dig(3), c.animal.sniff(1), c.animal.tongue(1), c.animal.look(30, -10)
     ground_pangolin: { path: 'work/bestiary/animals_in_progress/models/ground_pangolin_WIP.glb', asset: 'ground_pangolin' },
@@ -140,8 +158,13 @@ export const SPECIES = {
     komodo_dragon: { path: 'work/bestiary/animals_in_progress/models/komodo_dragon_WIP.glb', asset: 'komodo_dragon' },
     // THE ARIZONA ALLIGATOR LIZARD, five times life size in the file (life_scale 0.2); create({ gloss, dust, shed }): lizard_skin.js
     alligator_lizard: { path: 'work/bestiary/animals_in_progress/models/alligator_lizard_WIP.glb', asset: 'alligator_lizard' },
+    // THE SONORAN DESERT TOAD: sits like a stone and breathes with his throat, walks low, leaps and lands on his hands, pumps himself up, shoots his tongue out and swallows with his eyes; everything he does stands in his glb
+    // (motion.case 'toad'): c.speed(0.06), c.walkTo(x, z), c.leap(0.3), c.leap({ x, z }), c.snap({ x, y, z }), c.threat(true), c.blink(), c.gape(), c.look({ x, y, z }), c.pad() (where the pad of his tongue is)
+    sonoran_toad: { path: 'work/bestiary/animals_in_progress/models/sonoran_toad_WIP.glb', asset: 'sonoran_toad' },
     // THE RED-TAILED HAWK: his glb says what he is, his chains, his poses and how he flies (extras.bestiary; api.flight, api.takePose('perch' | 'soar')); he is born sitting, at life size
     red_tailed_hawk: { path: 'work/bestiary/animals_in_progress/models/red_tailed_hawk_WIP.glb', asset: 'red_tailed_hawk', motion: 'perched' },
+    // the red-crowned crane: a long bare neck of its own (runtime/bird_long.js), walks, flies, and DANCES: c.animal.act('bow' | 'leap' | 'sky' | 'wide' | 'toss' | 'feed'), in a plan [5, { act: 'leap', size: 1.1, turn: 90 }]
+    red_crowned_crane: { path: 'work/bestiary/animals_in_progress/models/red_crowned_crane_WIP.glb', asset: 'red_crowned_crane' },
     // THE GREATER ROADRUNNER, at life size; how he goes stands in his glb (motion.walk): c.speed(3), c.walkTo([2, 1]), c.speed(0): he stops dead, tail and crest up; c.animal.look(40, 5), .crest(1), .sun(6), .beat(4), .bob(2), .call()
     greater_roadrunner: { path: 'work/bestiary/animals_in_progress/models/greater_roadrunner_WIP.glb', asset: 'greater_roadrunner' },
     // THE WESTERN GULL, by the same program: walks with a roll, c.animal.call(5) the long call, .oneLeg(6), .hunch(6), .fly({ way: [[1, x, y, z], ..], wind: [0, 0.8, -8], land: true }), .swim(true) rides on the water
@@ -189,9 +212,6 @@ SPECIES.wolf = SPECIES.grey_wolf;
 
 // STILL BEING MADE, not public yet: create({ species }) says so instead of "unknown species"
 export const NOT_YET = {
-    lion: '',
-    cat: 'an earlier checkpoint that only stands lies in work/bestiary/animals_in_progress/models/tabby_cat_WIP.glb',
-    red_crowned_crane: '',
     chicken_hen: '',
     chicken_rooster: '',
     chicken_chick: '',

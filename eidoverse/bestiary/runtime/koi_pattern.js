@@ -113,8 +113,8 @@ function settle(field, share, half, but = null) {
 // ------------------------------------------------------------------------------------------------ the breeds
 // ground, hi, sumi: colours of skin, of the red, of the black; window: the pigment in the middle of each scale and how much of it (on the ground, on the red), from .. to: where round the flank it fades (0 back .. 1 belly); net: how pale the
 // rims are; metal: how much the skin shines from within; gin: single scales that glitter; bare: 1 without scales but for two rows; head: the bare head's own tone and how much of it; belly: another colour below and how much; base: black (+)
-// or red (-) at the breast fins' root; loud: how plainly one sees the scales; wide: how much of a scale its pigment fills; ragged: coasts torn like a map's; rays: how many of the fins' rays are black; ring: the eye's ring
-const WHITE = 0xf1e9e4, RED = 0xdf4114, DEEP = 0xc92b0e, SUMI = 0x2d3039;          // (black skin gives back about a tenth of what white skin does; darker he is gone in dark water)
+// or red (-) at the breast fins' root; loud: how plainly one sees the scales; wide: how much of a scale its pigment fills; soft: how softly it ends (0 a net's clear window .. 1); ragged: coasts torn like a map's; rays: how many of the fins' rays are black; ring: the eye's ring
+const WHITE = 0xf1e9e4, RED = 0xdf4114, DEEP = 0xc92b0e, SUMI = 0x1f2734;          // (black skin gives back about a tenth of what white skin does; darker he is gone in dark water)
 const PLAIN = { ground: WHITE, hi: RED, sumi: SUMI, window: 0xe6cdb6, on: 0.30, onHi: 0.10, from: 0.75, to: 1.0, net: 0.12, loud: 0.09, haze: 0, metal: 0, gin: 0, bare: 0, head: 0xf2e6e6, headIs: 0.35, belly: WHITE, bellyIs: 0, base: 0, rays: 0, ring: 0xa3b8ca, fin: 0xf2ece4 };
 const breeds = {
     kohaku: (r) => ({ red: plates(r), much: r(0.36, 0.56), hi: r.one(RED, RED, DEEP, 0xd6431a) }),
@@ -132,14 +132,14 @@ const breeds = {
     goshiki: (r) => ({ red: plates(r), ground: 0xb7bcc0, window: 0x22262d, loud: 0.4, on: 0.82, onHi: 0.25, from: 0.7, to: 1.0, net: 0.55, hi: DEEP, head: 0xe9e4dd, headIs: 0.8, headAlone: true }),
     ochiba: (r) => ({ red: plates(r, { lips: 0 }), ground: 0xa9b2b5, window: 0x77858c, loud: 0.35, on: 0.45, onHi: 0.25, net: 0.7, hi: r.one(0x9a5f26, 0x8a5424), head: 0xc3c6c2, headIs: 0.6, headAlone: true }),
     hariwake: (r) => ({ red: plates(r, { lips: 0 }), ground: 0xefece6, metal: 0.75, hi: r.one(0xe9a52a, 0xe67a22), window: 0xcfcac2, loud: 0.5, on: 0.35, net: 0.7, headIs: 0.05 }),
-    yamabuki: () => ({ ground: 0xf7d060, metal: 0.55, window: 0xe9a318, loud: 0.6, on: 0.85, net: 0.95, head: 0xf1b524, headIs: 0.88, belly: 0xf6dd98, bellyIs: 0.5, fin: 0xf8f0d6, ring: 0xe4d3a0 }),          // (lemon gold, the rims of the scales pale)
+    yamabuki: () => ({ ground: 0xf9dc82, metal: 0.55, window: 0xeba91c, loud: 0.6, wide: 1.42, soft: 0.8, on: 0.95, net: 0.95, head: 0xf1b524, headIs: 0.88, belly: 0xf6dd98, bellyIs: 0.5, fin: 0xf8f0d6, ring: 0xe4d3a0 }),          // (lemon gold, the rims of the scales pale)
     platinum: () => ({ ground: 0xeeece6, metal: 0.85, window: 0xc9c7c0, loud: 0.6, on: 0.50, net: 0.9, headIs: 0.05, ring: 0xc6cdd0 }),
-    orenji: () => ({ ground: 0xe0691c, metal: 0.62, window: 0xb44408, loud: 0.5, on: 0.62, net: 0.7, headIs: 0, belly: 0xe89a54, bellyIs: 0.4, fin: 0xf0c090, ring: 0xd9b48a }),
+    orenji: () => ({ ground: 0xe87a2c, metal: 0.62, window: 0xc04c0c, loud: 0.5, wide: 1.35, soft: 0.8, on: 0.62, net: 0.7, headIs: 0, belly: 0xe89a54, bellyIs: 0.4, fin: 0xf0c090, ring: 0xd9b48a }),
     aka_matsuba: () => ({ ground: 0xd6521c, window: 0x33120a, loud: 0.6, on: 0.90, from: 0.52, to: 0.85, net: 0.45, headIs: 0, belly: 0xdf7a38, bellyIs: 0.5, fin: 0xdf7a40, ring: 0xc79a70 }),
     ki_matsuba: () => ({ ground: 0xe3aa2c, window: 0x33260c, loud: 0.6, on: 0.88, from: 0.52, to: 0.85, net: 0.6, headIs: 0, metal: 0.4, belly: 0xecd084, bellyIs: 0.5, fin: 0xe9cf8a, ring: 0xd2bf94 }),
     gin_matsuba: () => ({ ground: 0xdcdedd, window: 0x1f1c1c, loud: 0.6, on: 0.88, from: 0.50, to: 0.80, net: 0.9, headIs: 0.05, metal: 0.6 }),
-    chagoi: () => ({ ground: 0x8a6a3c, window: 0x5a4224, loud: 0.6, on: 0.55, net: 0.6, head: 0x957344, headIs: 0.5, belly: 0xb99a68, bellyIs: 0.6, fin: 0xa98a58, ring: 0xb09a70 }),
-    karashi: () => ({ ground: 0xe6b650, window: 0xd9973a, loud: 0.45, on: 0.62, net: 0.8, head: 0xeab93f, headIs: 0.8, belly: 0xeed9a0, bellyIs: 0.5, fin: 0xeed48c, ring: 0xcdbd94 }),
+    chagoi: () => ({ ground: 0x8a6a3c, window: 0x5a4224, loud: 0.6, wide: 1.25, soft: 0.6, on: 0.55, net: 0.6, head: 0x957344, headIs: 0.5, belly: 0xb99a68, bellyIs: 0.6, fin: 0xa98a58, ring: 0xb09a70 }),
+    karashi: () => ({ ground: 0xecc46a, window: 0xdc9c3c, loud: 0.45, wide: 1.40, soft: 0.8, on: 0.80, net: 0.8, head: 0xeab93f, headIs: 0.8, belly: 0xeed9a0, bellyIs: 0.5, fin: 0xeed48c, ring: 0xcdbd94 }),
     soragoi: () => ({ ground: 0x8b969b, window: 0x5c686f, loud: 0.5, on: 0.6, net: 0.7, head: 0x98a2a5, headIs: 0.5, belly: 0xc4c6c2, bellyIs: 0.6, fin: 0xa9b0b0 }),
     benigoi: () => ({ ground: 0xcf3e1a, window: 0x9e220e, on: 0.35, net: 0.35, headIs: 0, belly: 0xd9552a, bellyIs: 0.5, fin: 0xe6b096, ring: 0xc79a86 }),
     shiro_muji: () => ({}),
@@ -187,16 +187,21 @@ export function koiCoat(kind, seed, table, own = {}) {
         const s = HEAD_S[0] + (HEAD_S[1] - HEAD_S[0]) * i / (HW - 1), l = ((j / (HH - 1)) * 2 - 1) * half(s), o = 4 * (j * HW + i);
         head[o] = byte(0.5 + hi_(s, l) / FIELD); head[o + 1] = byte(0.5 + sumi_(s, l) / FIELD); head[o + 2] = byte(0.5 + 0.5 * n2(s, l, 0.10)); head[o + 3] = 255;
     }
-    const [KW, KH] = INK, ink = new Uint8Array(KW * KH * 4);
+    const [KW, KH] = INK, ink = new Uint8Array(KW * KH * 4), fr = new Float32Array(KW * KH), fb = new Float32Array(KW * KH);
     for (let j = 0; j < KH; j++) for (let i = 0; i < KW; i++) {
-        const s = sOf(INK_I * i / (KW - 1)), l = ((j / (KH - 1)) * 2 - 1) * half(s), o = 4 * (j * KW + i);
-        ink[o] = byte(0.5 + hi_(s, l) / REACH); ink[o + 1] = byte(0.5 + sumi_(s, l) / REACH); ink[o + 2] = byte(haze_(s, l)); ink[o + 3] = 255;
+        const s = sOf(INK_I * i / (KW - 1)), l = ((j / (KH - 1)) * 2 - 1) * half(s), k = j * KW + i, o = 4 * k;
+        ink[o] = byte(0.5 + (fr[k] = hi_(s, l)) / REACH); ink[o + 1] = byte(0.5 + (fb[k] = sumi_(s, l)) / REACH); ink[o + 2] = byte(haze_(s, l));
+    }
+    // (the fourth: does the nearest coast run across the rows, 1, there a patch ends in whole scales, or along them, 0, there the coast itself is drawn)
+    for (let j = 0; j < KH; j++) for (let i = 0; i < KW; i++) {
+        const k = j * KW + i, f = Math.abs(fr[k]) < Math.abs(fb[k]) ? fr : fb, at = (x, y) => f[Math.min(KH - 1, Math.max(0, y)) * KW + Math.min(KW - 1, Math.max(0, x))], gi = at(i + 1, j) - at(i - 1, j), gr = at(i, j + 1) - at(i, j - 1), c = Math.min(1, Math.max(0, (Math.abs(gi) / Math.max(1e-9, Math.hypot(gi, gr)) - 0.45) / 0.40));
+        ink[4 * k + 3] = byte(c * c * (3 - 2 * c));
     }
     const num = new Float32Array(NUMBERS * 4), put = (k, ...v) => num.set(v, 4 * k), c = (h) => (Array.isArray(h) ? h : lin(h));
     // no two of one colour are of one tone: a little lighter or deeper, a little redder or greener (own.tone: how much, 0 .. 1)
     const T = B.tone ?? (B.red || B.black ? 0.35 : 1), t1 = 1 + 0.16 * T * r.bell(), t2 = 0.10 * T * r.bell(), hue = [t1 * (1 + t2), t1, t1 * (1 - 1.6 * t2)], tint = (h, k = 1) => c(h).map((v, i) => Math.min(0.93, v * (1 + k * (hue[i] - 1))));
     put(0, ...tint(B.ground, B.ground === WHITE ? 0.25 : 1), B.metal); put(1, ...tint(B.hi), B.gin); put(2, ...c(B.sumi), B.bare); put(3, ...tint(B.window), B.on);
     put(4, B.onHi, B.from, B.to, B.net); put(5, ...c(B.belly), B.bellyIs); put(6, ...tint(B.head, B.ground === WHITE ? 0.25 : 1), B.headIs); put(7, ...c(B.fin), B.headAlone ? 1 : 0);
-    put(8, B.base, B.rays, r(0, 64), B.sashi ?? 1); put(9, ...c(B.ring), B.blush ?? 1); put(10, B.loud, B.wide ?? 1, 0, 0);
+    put(8, B.base, B.rays, r(0, 64), B.sashi ?? 1); put(9, ...c(B.ring), B.blush ?? 1); put(10, B.loud, B.wide ?? 1, B.soft ?? 0, 0);
     return { kind, seed, scales, head, ink, numbers: num, weight: 0.75 + 0.5 * r(), size: 0.9 + 0.2 * r() };
 }

@@ -664,7 +664,10 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
 
     // ------------------------------------------------------------------------------------------------ what he is told besides the way: a list a channel, each entry eased into from what was before
     const lists = { pose: [], look: [], ears: [], chew: [], lids: [], tail: [], mouth: [], wash: [], snarl: [], tongue: [], hold: [], sniff: [] };
-    const add = (ch, t, v, o = {}) => { const a = lists[ch]; while (a.length && a.at(-1).t > t) a.pop(); a.push({ t, v, d: ch === 'pose' && GU ? GU.time(stance(a.at(-1)?.v ?? 'stand').lie, stance(v).lie, o.in ?? 0.6) : o.in ?? 0.6 }); if (ch === 'pose') clock.cut(t); cutWool(t); };
+    // one who is laid down joint by joint says in his table how long the whole way takes him at least: laid.takes = [down, up], seconds; half the way half of it. Told less he keeps his own time: in a second his forefeet flew over the ground. He ends his last step first, and told to go while he sits or lies he stands up first, like those who lie down on folded legs
+    const LT = rec.laid?.takes ?? null, floored = (v) => (GU ? stance(v).lie > 0 : !!LT && stance(v).laid > 0);
+    const timeOf = (from, to, asked) => { if (GU) return GU.time(stance(from).lie, stance(to).lie, asked); const way = LT ? stance(to).laid - stance(from).laid : 0; return LT ? Math.max(asked, Math.abs(way) * LT[way > 0 ? 0 : 1]) : asked; };
+    const add = (ch, t, v, o = {}) => { const a = lists[ch]; while (a.length && a.at(-1).t > t) a.pop(); a.push({ t, v, d: ch === 'pose' ? timeOf(a.at(-1)?.v ?? 'stand', v, o.in ?? 0.6) : o.in ?? 0.6 }); if (ch === 'pose') clock.cut(t); cutWool(t); };
     const EARS = { rest: { turn: 0, back: 0, out: 0 }, forward: { turn: -6, back: -6, out: -2 }, side: { turn: 62, back: 14, out: 16 }, back: { turn: 100, back: 78, out: 4 }, droop: { turn: 70, back: 20, out: 48 }, ...(rec.ears || {}) };
     const tell = (t, o) => {
         if (o.pose != null) add('pose', t, o.pose, o);
@@ -733,13 +736,13 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const waitOf = (e) => {
         if (e.wait != null) return e.wait;
         const b = lists.pose[lists.pose.indexOf(e) - 1];
-        if (GU && stance(e.v).lie > 0 && !(b && stance(b.v).lie > 0)) { const w = clock.atRest(e.t); return w === Infinity ? 1e9 : (e.wait = w - e.t); }          // (lying down on folded legs: first the last step, then the knees)
+        if (floored(e.v) && !(b && floored(b.v))) { const w = clock.atRest(e.t); return w === Infinity ? 1e9 : (e.wait = w - e.t); }          // (lying down on folded legs: first the last step, then the knees)
         if (!rests(e.v)) return (e.wait = 0);
         if (b && rests(b.v)) return Math.max(0, b.t + waitOf(b) - e.t);                               // (from one rest to the next: at once, or when the first one begins)
         const w = clock.seated(e.t); if (w === Infinity) return 1e9;                                  // (his last steps go on farther than the clock has been worked out)
         return (e.wait = w != null && w - e.t > 0.05 ? w - e.t : 0);
     };
-    const poseAt = (t, late = 0) => { let p = stance('stand'); for (const e of lists.pose) { if (e.t + late > t) break; if (GU && stance(e.v).lie > 0 && waitOf(e) > 0) p = mixPose(p, stance('stand'), smoother((t - late - e.t) / 0.8)); p = mixPose(p, stance(e.v), smoother((t - late - e.t - waitOf(e)) / Math.max(e.d, 1e-3))); } return p; };          // (he lies down out of a stand)
+    const poseAt = (t, late = 0) => { let p = stance('stand'); for (const e of lists.pose) { if (e.t + late > t) break; if (floored(e.v) && waitOf(e) > 0) p = mixPose(p, stance('stand'), smoother((t - late - e.t) / 0.8)); p = mixPose(p, stance(e.v), smoother((t - late - e.t - waitOf(e)) / Math.max(e.d, 1e-3))); } return p; };          // (he lies down out of a stand)
 
     // (does he get up from lying (1), or is he on his way down, or going back the same way (0))
     const rises = (t) => { let r = 0; for (const e of lists.pose) { if (e.t > t) break; e.l0 ??= poseAt(e.t).lie; r = stance(e.v).lie > 0.5 ? (e.l0 < 5e-4 ? 0 : r) : e.l0 > 1 - 5e-4 ? 1 : r; } return r; };
@@ -1224,6 +1227,9 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 K.set(u.name, Dhead.clone().multiply(K.local(u, XAX, -((cu(upR, 3) + 1.2 * to + 14 * pick) * (1 - cl) + cr[0]) * R)), step(u, -(LP.along ?? 0.85) * slide, cu(upR, 1) * (1 - cl) + cr[1], (cu(upR, 2) + 2 * pick) * (1 - cl) + cr[2], Dhead));
                 K.set(l.name, Dj.clone().multiply(K.local(l, XAX, cu(loR, 3) * R)), step(l, 0, cu(loR, 1), cu(loR, 2), Dj));
             }
+            // THE MOUTH'S CORNER: a yawning horse draws it a hand's breadth back over his cheek, or his lower lip is a stump. Two joints, `lip_corner_up` under the skull and `lip_corner_lo` under the jaw, go back alike, so the corner stays round;
+            // rec.lips.corner: [[the jaw's degrees, the upper one's millimetres up, both ones' forward, the lower one's up], ...]; chewing, the upper one goes aside with the upper lip (rec.lips.along, millimetres a degree of the jaw)
+            if (LP.corner && K.has('lip_corner_up')) for (const [n, D, k] of [['lip_corner_up', Dhead, 1], ['lip_corner_lo', Dj, 3]]) K.set(n, D.clone(), step(J(n), k === 1 ? -(LP.along ?? 0.85) * slide : 0, cu(LP.corner, k), cu(LP.corner, 2), D));
         }
         if (!rec.mouth && jw && K.has('tongue_0')) {
             // the tongue lies along the jaw's floor and pushes toward the side he chews on; wide open its back sinks and its tip comes up a little
@@ -1251,7 +1257,8 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
                 K.set(j.name, D, i === 0 ? new V3(0, 0, (rec.mouth.out ?? 0.02) * Math.max(0, tg[0]) / 30).applyQuaternion(Dj) : null);
             }
         }
-        if (FACE) FACE.move({ snarl: Math.max(told('snarl', t, 0), po.snarl), purse: po.purse }, Dhead);
+        // rec.mouth.purse: how much of face.purse a mouth opened by yawn(), mouth(), a bite or chewing takes along, by its share of `wide`, less what a snarl already holds: for lips whose shares were solved together with that shift. Without the word nothing changes
+        if (FACE) { const sn_ = Math.max(told('snarl', t, 0), po.snarl); FACE.move({ snarl: sn_, purse: rec.mouth?.purse ? Math.max(po.purse, rec.mouth.purse * clamp((opn + mouth) / (rec.mouth.wide ?? 35) - sn_, 0, 1)) : po.purse }, Dhead); }
         // ---- lids and eyes
         const bl = event(t, 1, 2.4, 6.5, 0.08, 0.16).w, lid = clamp(po.lids + told('lids', t, 0) + bl, 0, 1.0), ga = [told2('look', t + 0.09), told2('look', t)];
         const sac = 1.6 * D_[6](t * 0.6), eyeTurn = clamp((ga[0][0] - ga[1][0]) * 0.6, -14, 14) + sac * 0.6;
@@ -1315,7 +1322,9 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         // ================================================================ 7 what hangs behind
         // (upright or on his haunches belly and hams sag: rec.hinds.<stance>.sag: { joint: [aside, up, ahead] as he stands on four feet, metres })
         const sag = (n) => { const v = new V3(), sd = n.endsWith('_R') ? -1 : 1; for (const { w, r } of HL_) { const b = r.sag?.[n.replace(/_[LR]$/, '')]; if (b) v.add(new V3(b[0] * sd, b[1], b[2]).multiplyScalar(ss(0.2, 1, w))); } return v; };
-        if (wool) for (const [n, w] of wool) { const j = J(n), pa = (w.fresh && K.bring(j.parent), K.list[j.parent]); if (K.at.has(n)) K.set(n, pa.D.clone().multiply(w.q), hind ? (w.s ? w.s.clone() : new V3()).add(sag(n)).applyQuaternion(pa.D) : FACE?.lifts(n, w.s, pa.D) ?? (w.s ? w.s.clone().applyQuaternion(pa.D) : null)); }
+        // (laid.combs, 0 to 1: hair joints that a laid stance turns lie where it says, a mane between the forelegs along the ground; the pendulum keeps the rest of the say, so that it still lives)
+        const comb = LAID && rec.laid.combs && po.laid > 0 ? rec.laid.combs * ss(0, 0.35, po.laid) : 0;
+        if (wool) for (const [n, w] of wool) { const j = J(n), pa = (w.fresh && K.bring(j.parent), K.list[j.parent]); if (K.at.has(n)) K.set(n, comb && LAID.tells.has(n) ? pa.D.clone().multiply(w.q).slerp(j.D, comb) : pa.D.clone().multiply(w.q), hind ? (w.s ? w.s.clone() : new V3()).add(sag(n)).applyQuaternion(pa.D) : FACE?.lifts(n, w.s, pa.D) ?? (w.s ? w.s.clone().applyQuaternion(pa.D) : null)); }
         last = { feet, C, po, b, noseY };
         return last;
     }
@@ -1376,14 +1385,14 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const standsAt = (t) => {
         let e = null; for (const q of lists.pose) { if (q.t > t) break; e = q; }
         if (!e) return t;
-        const lies = poseAt(t).lie > 0;
-        if (stance(e.v).lie > 0) { tell(t, { pose: 'stand', in: 0 }); return lies ? t + lists.pose.at(-1).d : t; }
+        const p = poseAt(t), lies = GU ? p.lie > 0 : p.laid > 0;
+        if (floored(e.v)) { tell(t, { pose: 'stand', in: 0 }); return lies ? t + lists.pose.at(-1).d : t; }
         return lies ? Math.max(t, e.t + waitOf(e) + e.d) : t;
     };
     const wrapCall = (n) => {
         const f = ctl[n], how = n === 'speed' || n === 'turn';
         ctl[n] = (...a) => {
-            const t = ctl.now, t1 = GU && (!how || Math.abs(a[0]) > 0) ? standsAt(t) : t; let r;
+            const t = ctl.now, t1 = (GU || LT) && (!how || Math.abs(a[0]) > 0) ? standsAt(t) : t; let r;
             if (t1 > t) { ctl.now = t1; if (how && a[1] != null) a[1] = Math.max(a[1], t1); }
             try { r = f(...a); } finally { ctl.now = t; }
             clock.cut(t); cutWool(t); return r;
@@ -1393,7 +1402,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
     const at = (o) => o?.at ?? ctl.now;
     const animal = {
         // (pose() gives back the seconds until he is there; takes() says them without telling him: lying down and getting up take the time his size needs)
-        pose: (n, o = {}) => { tell(at(o), { pose: n, in: 1.2, ...o }); return lists.pose.at(-1).d; }, takes: (n, o = {}) => { let v = 'stand'; for (const e of lists.pose) if (e.t <= at(o)) v = e.v; return GU ? GU.time(stance(v).lie, stance(n).lie, o.in ?? 1.2) : o.in ?? 1.2; },
+        pose: (n, o = {}) => { tell(at(o), { pose: n, in: 1.2, ...o }); return lists.pose.at(-1).d; }, takes: (n, o = {}) => { let v = 'stand'; for (const e of lists.pose) if (e.t <= at(o)) v = e.v; return timeOf(v, n, o.in ?? 1.2); },
         look: (y, p = 0, o = {}) => tell(at(o), { look: [y, p], in: 0.5, ...o }), ears: (e, o = {}) => tell(at(o), { ears: e, ...o }),
         chew: (on = true, o = {}) => tell(at(o), { chew: on ? 1 : 0, ...o }), lids: (x, o = {}) => tell(at(o), { lids: x, ...o }), tail: (x, o = {}) => tell(at(o), { tail: x, ...o }), mouth: (x, o = {}) => tell(at(o), { mouth: x, ...o }),
         snarl: (x, o = {}) => tell(at(o), { snarl: x, ...o }), tongue: (out, aside = 0, o = {}) => tell(at(o), { tongue: [out, aside], ...o }), wash: (on = true, o = {}) => tell(at(o), { wash: on ? 1 : 0, ...o }), hold: (on = true, o = {}) => tell(at(o), { hold: on ? 1 : 0, ...o }), sniff: (on = true, o = {}) => tell(at(o), { sniff: +on, ...o }), trunk: nose ? (v, o = {}) => nose.say(at(o), v, o.in ?? 1.2) : undefined,
@@ -1403,6 +1412,7 @@ export function quadMotion(bones, seed, group, sp, opts = {}, chains = [], recor
         yawn: (o = {}) => {
             if (rec.mouth) { const t = at(o), k = o.long ?? 1, w = o.wide ?? rec.mouth?.wide ?? 32; tell(t, { mouth: w, in: 1.1 * k }); tell(t + 0.15 * k, { look: [0, -16], in: 1.0 * k }); tell(t + 0.45 * k, { lids: 0.85, in: 0.5 * k }); tell(t + 0.5 * k, { tongue: [10, 0], in: 0.8 * k }); tell(t + 1.75 * k, { mouth: 0, in: 0.55 * k }); tell(t + 1.7 * k, { look: [0, 0], in: 0.8 * k }); tell(t + 1.8 * k, { tongue: [0, 0], in: 0.4 * k }); tell(t + 2.1 * k, { lids: 0, in: 0.4 * k }); return; }
             const a = at(o), k = o.slow ?? 1, b = a + 1.15 * k;
+            if (rec.yawnUp) { tell(a, { look: [0, -rec.yawnUp], in: 0.75 * k }); tell(b + 0.15 * k, { look: [0, 0], in: 0.8 * k }); }                  // (a horse raises and stretches his head to it; degrees)
             tell(a, { mouth: o.wide ?? rec.yawn ?? 17, in: 0.62 * k }); tell(a + 0.05, { ears: { turn: 46, back: 40, out: 14 }, in: 0.55 * k }); tell(a + 0.08, { lids: 0.8, in: 0.45 * k });
             tell(b, { mouth: 0, in: 0.34 * k }); tell(b + 0.14 * k, { lids: 0, in: 0.3 }); tell(b + 0.18 * k, { ears: 'rest', in: 0.25 });
         },

@@ -7,7 +7,7 @@
 //   c.animal.crest(1)  .tail({ down, fan, yaw })  .bill(0.5)  .lids(1)  .blink()  .bob(2)  .beat(4)  .sun(6)  .call()  .shake()          .crest(null), .tail(null): as he likes
 //   c.animal.glide({ metres: 2.5, high: 300 })   while he runs: a leap, two or three beats, a glide on open wings, and he runs on
 //   c.animal.fly({ way: [[1, x, y, z], ..], wind: [0, 0.8, -8], land: true })   into the air and down again (bird_air.js; for a bird whose table has `air`)   .oneLeg(6)  .hunch(6)   .swim(true): he rides on the water, whose swell is swell(x, z, t)
-//   c.animal.act('leap', { size: 1.1, slow: 1, ahead: 0.5, turn: 90 })   a word made of states (bird_long.js makeActs; for a bird whose table has `acts`: bow, leap, sky, wide, toss, feed; the first of them, a crane, follows); in a plan: [5, { act: 'bow' }]
+//   c.animal.act('leap', { size: 1.1, slow: 1, ahead: 0.5, turn: 90 })   a word made of states (bird_long.js makeActs; for a bird whose table has `acts`: the crane's bow, leap, sky, wide, toss, feed); in a plan: [5, { act: 'bow' }]
 //   create({ walk: { schedule: [[0, 0, 0], [1, 3, 0], [3, 0, 0]] }, life: { schedule: [[0, { look: [30, 0] }], [4, { sun: 5 }]] } })
 //
 // EVERYTHING IS A FUNCTION OF TIME: path, clock, feet, head, tail and crest are worked out on one fixed grid from 0 and kept, so a picture reached by a jump is the picture reached step by step; a command changes only what comes after it.
@@ -109,7 +109,7 @@ export function makeWalk(table, opts = {}) {
             const a = p.feet[j], q = { ...a }, c1 = r.c + off, ph = c1 - Math.floor(c1), ph0 = c0 + off - Math.floor(c0 + off);
             if (a.on) {
                 q.s = Math.min(1, ph / du);
-                if (f > 0 && ph >= du && (ph0 < du || p.f === 0 || (a.s < 1 && !!N.steps)) && r.feet?.[1 - j]?.on !== false) {
+                if (f > 0 && ph >= du && (ph0 < du || p.f === 0 || a.s < 1) && r.feet?.[1 - j]?.on !== false) {
                     const to = place(sd, t + (1 - ph) / f, v), far = [(to[0] - a.x) * Math.sin(b.th) + (to[1] - a.z) * Math.cos(b.th), (to[0] - a.x) * Math.cos(b.th) - (to[1] - a.z) * Math.sin(b.th)];
                     if (moving || Math.abs(far[0]) > N.near[0] || Math.abs(far[1]) > N.near[1] || Math.abs(to[2] - a.th) > 0.3) Object.assign(q, { on: false, from: [a.x, a.z, a.th, hipAt(b, v), b.x, b.z], to, du: ph, s: 0, t });
                 }
@@ -315,7 +315,7 @@ export function birdMotion(bones, seed, group, sp, opts = {}, record = null, ex 
             if (parent[i] < 0) Q.copy(A); else Q.multiplyMatrices(P.copy(mats[parent[i]]).invert(), A);
             Q.decompose(x, q, one); J[i].position.copy(x); J[i].quaternion.copy(q);
         });
-        for (const o of shapes) { const D = o.morphTargetDictionary, F = o.morphTargetInfluences; F[D.sleek] = Math.max(S.sleek ?? 0, N.spread ? N.spread[2] * slimBy(S.wings) : S.open ?? 0); if (D.laid !== undefined) F[D.laid] = S.laid ?? 0; if (D.open !== undefined) F[D.open] = S.open ?? 0; if (D.rouse !== undefined) F[D.rouse] = S.rouse ?? 0; }
+        for (const o of shapes) { const D = o.morphTargetDictionary, F = o.morphTargetInfluences; F[D.sleek] = Math.max(S.sleek ?? 0, N.spread ? N.spread[2] * slimBy(S.wings) : S.open ?? 0); if (D.laid !== undefined) F[D.laid] = Math.max(S.laid ?? 0, (N.spread?.[3] ?? 0) * slimBy(S.wings)); if (D.open !== undefined) F[D.open] = S.open ?? 0; if (D.rouse !== undefined) F[D.rouse] = S.rouse ?? 0; for (const k in N.opens ?? {}) if (D[k] !== undefined) F[D[k]] = sm((N.opens[k][0] - Math.min(S.wings.L.fold, S.wings.R.fold)) / N.opens[k][1]); }      // (N.opens: feathers that change places in turn as the wing folds: shape: [the fold at which it is done, over how much of it])
         const air = host?.uniforms?.plumage?.air; if (air) air.value = S.open ?? 0;                      // (the sun comes through an open wing)
         group.updateMatrixWorld(true);
         return (last = S);

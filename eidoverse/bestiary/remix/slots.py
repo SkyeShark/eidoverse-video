@@ -1,5 +1,4 @@
-"""SLOTS: the cyborg mutation's slot vocabulary and its CLOSED TABLE (work/bestiary/research/CYBORG_PLAN.md §4.1, §7;
-the lead's decisions on its §9.1 and the plan check's four amendments, work/bestiary/PLAN.md 10-21; stage C0).
+"""SLOTS: where on a creature a cyborg part may sit, and the CLOSED TABLE of what fits where.
 
 SKYE'S STANDING RULE (said twice): a cyborg part MATCHES ITS BODY SLOT. "a robot arm for a head? an antenna probe for a
 hand?? doesn't make sense"; the old cyborg wolf wore a folded arm "as a huge sombrero hat". A head slot takes a head or
@@ -49,27 +48,26 @@ THE LEAD'S C0b CALLS (10-21; CYBORG_PLAN A.6, A.8, A.9) built in:
   - cyborg.covered is an ERROR: a covering layer (growths and veins, plates, a cyborg surface region, an organic part, an
     accessory) left on a chain a part replaces, or seated on a socket a mount covers, floats (check_covered());
   - a kind table may hold a 'none' row: a level band picks no part, explicitly and by the seeded pick;
-  - a BACK takes only mounts: head, limb and siphon parts never on a back kind (Skye's rule, its third clause);
+  - a BACK takes only mounts: head, limb and siphon parts never on a back kind (the never-rule, its third clause);
   - for seat_shared, a base's SEAT GROUP is one seat (the octopus's head top and mantle apex: the dome reads as one
     head), and an ENCLOSING accessory claims every socket it encloses (the space helmet: the face as well as its head
     seat; recipe.py's accessory seats); an eye implant (a ball, no seat) stays allowed under either.
 
-THE ORGAN HALF (remix-machinery-r1's FAMILY round, 11-09; REMIX_LIBRARY §7 rank 2). Skye, 11-09: "these creatures are
-going to be remixed with each other, share each others limbs, have strange skins and growths". The organic half of the
-one closed table (CROSSBREED_DESIGN.md §1.2 and the lead's decision 6) is written here beside the cyborg half:
+THE ORGAN HALF. Creatures are remixed with each other, share each other's limbs, have strange skins and growths. The
+organic half of the one closed table is written here beside the cyborg half:
   - the ORGAN FAMILIES: CROSSBREED §1.2's thirteen, AXOLOTL_PLAN §7.1's gill, fin and stump, LOBSTER_PLAN §7's chela,
     every variant the base plans design (HAWK_PLAN §8.3, LOBSTER_PLAN §7, AXOLOTL_PLAN §7.2) named by its DONOR, each
     with the donor's base and material class (the class sets the seam: WELD, SOCKET, SOCKET reversed, ARTICULATION,
     CROSSBREED §1.1). A family with both a chain and a port interface is SPLIT (R9, decision 6): antenna_graft (a port)
     and antenna_chain_graft (a chain), gill_graft and gill_chain_graft, wing_graft and wing_chain_graft;
-  - FITS LIMB FOR LIMB on Skye's words: every limb family fits every limb chain (an octopus arm, a beetle leg, an
+  - FITS LIMB FOR LIMB: every limb family fits every limb chain (an octopus arm, a beetle leg, an
     axolotl or a human limb, a hawk's wing chain), a foot or a chela at a DISTAL cut of any of them. The head families
-    stay one to one by anatomy (decision 6: until Skye says which head crosses make sense);
+    stay one to one by anatomy (until it is decided which head crosses make sense);
   - designed fits that wait for her word are data too (a family's ask_skye: the coverings on a back, decision 12; the
     gills on a wolf's ears), and a row asking for one is refused naming the question (graft.skye);
   - the recipe's GRAFT section (CROSSBREED §6.1): {level, seed, size, harmonize, parts: {kind: [rows]}, limbs: [rows],
     eyes: {count}}, resolved by plan_graft() on a built creature's manifest (its ring records, chain cuts and regions),
-    with the cyborg's rules (kinds, Skye's rule, sides, bands, the seeded pick) and its own (a ring record at every
+    with the cyborg's rules (kinds, the never-rule, sides, bands, the seeded pick) and its own (a ring record at every
     site, cut names and cut classes, one replacement per site across the graft and the cyborg sections: graft.shared);
   - graft JOINTS (CROSSBREED §4.2: <chain stem>_g<kk>[_L|_R], M2c's arm0_g09..g15) are the base's own on a grafted
     chain (BASES[...]['graft_joints']), and a part's distal sockets may hang on them;
@@ -83,7 +81,7 @@ a parts row {part, variant, level, weight, side, site, cut (a region's ring), ha
 limbs row {kind, chain, cut (a cut's NAME, or its joint index where the base names none), part, variant, level,
 weight, harmonize, dressing, element_policy}.
 
-    python eidoverse/bestiary/remix/slots.py      prints the closed table, Skye's rule and the per-base tables
+    python eidoverse/bestiary/remix/slots.py      prints the closed table, the never-rule and the per-base tables
 """
 import math
 import numbers
@@ -210,7 +208,7 @@ SEAMS = ('WELD', 'SOCKET', 'SOCKET_REVERSED', 'ARTICULATION')
 # CUT CLASSES (R13; LOBSTER_PLAN §6.1, AXOLOTL_PLAN §6.3's table): a donor's part starts at its own cut of the class the
 # host's cut has (M2: the octopus's mid cut 8 took the stag beetle's right fore leg from its knee, the beetle's mid cut)
 CUT_CLASSES = ('proximal', 'mid', 'distal')
-# THE LIMB CHAINS: Skye's 11-09 "share each others limbs" as data. Every chain kind that is a creature's LIMB (an
+# THE LIMB CHAINS: that creatures share each other's limbs, as data. Every chain kind that is a creature's LIMB (an
 # octopus's arm, a forelimb, a hindlimb, an arthropod leg, a bird's wing: a bird's wing is its forelimb), not its tail
 # and not the head's chains (antennae, gill rami); every limb family fits them all (FITS limb for limb)
 # (and a spider's palp: a scorpion's pincers sit on it)
@@ -250,8 +248,7 @@ FAMILIES = {
     'gripper': dict(
         interfaces=('mount',), fits=('limb_tip',), seat='tip', variants=('claw',), requires=('chain_replaced',),
         stage='C5', doc="a gripper on a MECH chain's tip (§4.4.3; K10): never on an organic tip"),
-    # (the FAMILY round, 11-09: FITS LIMB FOR LIMB on Skye's 11-09 "share each others limbs" for the C5 mech tentacle,
-    # the cyborg limb she named: REMIX_LIBRARY §4.1 marks FAMILY on its row for the beetle, the axolotl and the wolf)
+    # (LIMB FOR LIMB for the mech tentacle too: the beetle, the axolotl and the wolf can wear it)
     # on any limb chain and on a tail, as the organic arm's tentacle_graft (the cyborg-tailed axolotl). The mech leg keeps
     # its legs (§4.1: "no" on the octopus; c00 G4 refuses a mech leg on an arm), the robot hand an ARM's (ROADMAP
     # decision 2), the mech tail a tail's
@@ -295,12 +292,11 @@ FAMILIES = {
         interfaces=('region',), fits=('head_region',), seat=None,
         variants=('industrial', 'military', 'utility', 'scout'), requires=('keeps_jaw',), stage='C13',
         doc="a head-region swap that KEEPS the jaw joint and the talk (K7, N4, G6)"),
-    # ORGAN FAMILIES (research/CROSSBREED_DESIGN.md §1.2; the lead's decision 6: ONE closed table, the organic half
+    # ORGAN FAMILIES (ONE closed table, the organic half
     # beside the cyborg one): their parts are GRAFTS, forged for their socket and assembled (forge/graft.py,
     # graft_socket.py, assemble.py), never cyborg rows (check_recipe refuses them: cyborg.organ), seated through the
-    # recipe's graft section (plan_graft). THE FAMILY ROUND (11-09): every family the plans design; FITS LIMB FOR LIMB
-    # on Skye's 11-09 words ("share each others limbs": every limb family on every LIMB_CHAINS kind) and one to one by
-    # anatomy for the head (decision 6, until she says which head crosses make sense). Each family's VARIANTS are named
+    # recipe's graft section (plan_graft). They FIT LIMB FOR LIMB (every limb family on every LIMB_CHAINS kind) and one to
+    # one by anatomy for the head (until it is decided which head crosses make sense). Each family's VARIANTS are named
     # by their DONOR, and `donors` gives each its base, its material class (the seam: MATERIAL_CLASSES; None for a ball
     # or dome eye, which a lid or a port holds with no seam; 'host' for a stump, the base's own skin) and, for a part
     # cut from a donor chain, that chain's kind (and a beetle leg's pair, a sided claw). `articulated`: the part brings
@@ -582,7 +578,7 @@ FAMILIES = {
             "1-2 r long (the regenerating axolotl). A PORT's stump is its own plug, which the base already renders"),
 }
 
-# ============================================================================================ Skye's rule (apart from FITS)
+# ============================================================================================ what never goes together: the never-rule (apart from FITS)
 # The kinds' anatomical region and the families' part class, kept APART from the closed table: no FITS pair may break
 # NEVER (check_table refuses the table at import), and plan() refuses a never pair whatever FITS says (cyborg.never).
 # Written from her words: "a robot arm for a head? an antenna probe for a hand??" and the sombrero (a folded arm worn
@@ -601,7 +597,7 @@ KIND_REGION = dict(
     # (the FAMILY round) the hawk's wing chain is a limb (its forelimb); the snout region reads as the head
     wing_chain='limb', snout_region='head',
     palp_chain='limb',                                     # a spider's palp: a jointed limb, not a sense organ of the head
-    # a real back takes a MOUNT and nothing else (her rule's third clause; the lead's C0b call)
+    # a real back takes a MOUNT and nothing else (the never-rule's third clause)
     back='back',
     # HUMAN H4: an added limb's port on the back is a limb kind (a limb part there is a limb on a limb port, never
     # "a limb part on the back"); the scalp and the gills read as the head; the lower body as the body
@@ -641,9 +637,9 @@ NEVER = {('limb', 'head'): 'a limb part on the head ("a robot arm for a head?")'
                            'mounts)',
          ('limb', 'back'): 'a limb part on the back (a limb or a gripper: a back takes only mounts)',
          ('siphon', 'back'): 'a jet nozzle on the back (the funnel\'s own replacement: a back takes only back mounts)',
-         # (the FAMILY round; CROSSBREED §1.4) a COVERING (a shell, a fin) stands on a body's surface: never on the head
-         # or a limb; and on a BACK only by Skye's word (the lead's decision 12 put organic shells on backs to her; until
-         # she answers a back takes only mounts, the C0b call). A stump closes a cut chain, never a back
+         # a COVERING (a shell, a fin) stands on a body's surface: never on the head
+         # or a limb; and on a BACK not yet (organic shells on backs wait for a decision: until then a back takes only
+         # mounts). A stump closes a cut chain, never a back
          ('covering', 'head'): 'a covering on the head (a shell or a fin: a head slot takes a head part)',
          ('covering', 'limb'): 'a covering on a limb (a shell or a fin: a limb slot takes a limb)',
          ('covering', 'back'): 'a covering on the back (an organic shell or fin waits for Skye\'s word, decision 12: a '
@@ -652,7 +648,7 @@ NEVER = {('limb', 'head'): 'a limb part on the head ("a robot arm for a head?")'
 
 
 def never(family, kind, part_class=None, kind_region=None):
-    """Skye's rule for a (family, kind) pair: the reason it is never allowed, or None"""
+    """The never-rule for a (family, kind) pair: the reason it is never allowed, or None"""
     pc, kr = (part_class or PART_CLASS).get(family), (kind_region or KIND_REGION).get(kind)
     return NEVER.get((pc, kr))
 
@@ -691,7 +687,7 @@ BASES = {
         head_region=r'head|mantle_[0-3]|eye_[LR]|funnel_[01]',
         # the mantle's p50 section radius, 56.9 mm (CYBORG_PLAN §3.4 [D-pl])
         head_margin=0.057,
-        # SEAT GROUPS (the lead's C0b call): the head top and the mantle apex are ONE seat for module-xor-hat, the dome
+        # SEAT GROUPS: the head top and the mantle apex are ONE seat for module-xor-hat, the dome
         # reads as one head (a hat explicitly on the apex beside a head module is cyborg.seat_shared)
         seat_groups=[('head', 'mantle')],
         # cyborg.covered: each chain kind's region in the recipe's layer masks (recipe.SPECIES regions), and where the
@@ -1163,6 +1159,10 @@ for _b in ('greater_roadrunner', 'western_gull'):
     BASES[_b] = {k: v for k, v in BASES['red_tailed_hawk'].items() if k != 'waiting'}
     BASES[_b].update(src='the hawk\'s joint names', joints={**BASES['red_tailed_hawk']['joints'], 'claw': r'(hallux_2|d2_3|d3_4|d4_[45])_[LR]'}, head_region=BASES['red_tailed_hawk']['head_region'] + r'|crest_\d', head_margin=0.02)
     ORGAN_BASES[_b] = ORGAN_BASES['red_tailed_hawk']
+# THE RED-CROWNED CRANE: the hawk's joints and cuts, but twelve in the neck: the head goes with neck_3 .. neck_11
+BASES['red_crowned_crane'] = {k: v for k, v in BASES['red_tailed_hawk'].items() if k != 'waiting'}
+BASES['red_crowned_crane'].update(src='the hawk\'s joint names', joints={**BASES['red_tailed_hawk']['joints'], 'claw': r'(hallux_2|d2_3|d3_4|d4_4)_[LR]'}, head_region=BASES['red_tailed_hawk']['head_region'] + r'|neck_(?:[3-9]|1[01])', head_margin=0.02)
+ORGAN_BASES['red_crowned_crane'] = ORGAN_BASES['red_tailed_hawk']
 # THE FARMYARD FOWL: hen and rooster wear the hawk's joint names: wings, heads, feet and tails change between them; comb and wattles go with the head (the chick has only stubs: nothing of it is taken off)
 for _b in ('chicken_hen', 'chicken_rooster'):
     BASES[_b] = {k: v for k, v in BASES['red_tailed_hawk'].items() if k != 'waiting'}
@@ -1181,14 +1181,14 @@ LIMB_KEYS = ('kind', 'chain', 'cut_joint', 'part', 'variant', 'level', 'hose', '
 # a limb row's SIZE (one of recipe.CYBORG_PARTS' sizes for its base: a person's F or M) and its LOOK, for a part whose runtime takes one: shell = a colour of the family's table or '#rrggbb'; wear = 0 new, 1 as painted, up to 3
 LOOK_KEYS = ('shell', 'wear')
 SHELLS = ('ceramic', 'bone', 'sand', 'ochre', 'oxide red', 'forest', 'sea', 'slate', 'graphite', 'rose')
-# a limb row's HOSE (C5b, the lead's decision 4; A.9 decision 6: both ends on a plate or a mount, never a free
+# a limb row's HOSE (both ends on a plate or a mount, never a free
 # end): 'plates' runs one braided hose from the section's plated region (its plates row) to the part's flange
 # (forge/cyborg_hose.py: its own mesh, never paint); absent or None: no hose
 HOSE_FROM = ('plates',)
 AFFIXES = ('seam_glow', 'scan', 'overheat')       # the cyborg runtime affixes (§6.3; C8 draws them)
 SIDES = ('', 'L', 'R')
-# the explicit NO-PART row of a kind table (CYBORG_PLAN A.6, A.8; study T gives every appearance class a Null entry): the
-# seeded weighted pick takes it like any row, and the site then stays empty, deterministically (the lead's C0b call)
+# the explicit NO-PART row of a kind table: the
+# seeded weighted pick takes it like any row, and the site then stays empty, deterministically
 NONE = 'none'
 assert NONE not in FAMILIES, 'the none row\'s name is reserved'
 
@@ -1229,7 +1229,7 @@ EYE_PORTS = dict(
 )
 
 # ============================================================================================ the surface layer (C1)
-# PLATE REGIONS per base (CYBORG_PLAN §4.2.6; the lead's C1 call: plates on UNIQUE texels; the octopus's arms set is
+# PLATE REGIONS per base (plates on UNIQUE texels; the octopus's arms set is
 # STACKED, so plates go on the mantle first). A surface row names one by `region`, a name of its base's own regions
 # (recipe.SPECIES 'regions'); each carries the chart forge/cyborg.py lays it out on, its texture set, whether that set
 # is stacked, the canonical low's region ids it may cover (the forge refuses a row that leaves them: nothing is clipped
@@ -1239,11 +1239,11 @@ EYE_PORTS = dict(
 # base without an entry takes no plates yet (cyborg.surface; C11, C12). [D] on the canonical low (work/bestiary/octopus/
 # low.npz, tests/c01_layout.py prints it): arm 0's aboral strip is the head set's crown top (region 1, its own texels)
 # to s 0.33, the stacked arms set (region 3) from 0.34; the mantle region is §4.2.3's.
-# ROWS AND SIZES ARE THE REGION'S RULE (the lead's C2 call 1; the layout keeps every plate inside its plate_R by
-# construction and c01 gates exactly that, no tolerance past it): rows=<int> rows along the chart, each row's plates
+# ROWS AND SIZES ARE THE REGION'S RULE (the layout keeps every plate inside its plate_R by
+# construction, no tolerance past it): rows=<int> rows along the chart, each row's plates
 # sized inside plate_R (no sliver at a row's end: its remainder spreads over the row's plates); rows='joints' ONE ROW PER
 # JOINT SEGMENT (A.2.2 "plates follow segments": no plate spans a bend; a partial segment at the region's end too short
-# for one row of heads stays bare). THE ARM (the lead's C3 call 1): per_row=1, ONE PLATE PER JOINT SEGMENT across its
+# for one row of heads stays bare). THE ARM: per_row=1, ONE PLATE PER JOINT SEGMENT across its
 # strip (about 40 x 55 mm on the crown top: the armour lames' read, each rigid segment one plate, the joints the seams),
 # 'ends' heads at both of its joint ends; its plate_R is the rows' own size (C2's 0.8-1.4 R cut each segment into 3
 # staves of 3.7-11.5 : 1 that held no heads)
@@ -1277,8 +1277,8 @@ SURFACE_KEYS = ('kind', 'region', 'chart', 'arms', 's', 'theta_deg', 'plate_R', 
                 'seed', 'note')
 SEAM_TX = dict(standard=3, chunky=4)
 RIVET_PITCH_D = 3.4
-# the two PLATE LOOKS for Skye (CYBORG_PLAN §4.2.3, §9.2 item 1; C3 builds each its own run): the region's own sizes
-# (the octopus mantle: the plan's 0.45-0.70 R in 3 rows, about 13-15 plates), and 'large', study G's median 0.91 R
+# the two PLATE LOOKS: the region's own sizes
+# (the octopus mantle: 0.45-0.70 R in 3 rows, about 13-15 plates), and 'large', about 0.91 R
 # (0.80-1.05 in 2 rows, about 5 plates): surface-row overrides
 PLATE_LOOKS = dict(default=dict(), large=dict(plate_R=(0.80, 1.05), rows=2))
 SURFACE_DEFAULTS = dict(plate_R=(0.45, 0.70), seams='standard', seam_depth=0.5, fasteners='ends', heads=(2, 4),
@@ -1292,8 +1292,8 @@ SURFACE_CHOICES = dict(seams=tuple(SEAM_TX), fasteners=('ends', 'riveted', 'none
 _RETIRED_SURFACE = dict(seam_depth_mm='the depth is seam_depth, a ratio of the width (A.8: 0.5)',
                         fastener_mm='heads are sized in texels (fastener_tx, 10)', seam_mm='seams are sized in texels '
                         '(seams / seam_tx)')
-# THE FEED LINES (the lead's C3b; CYBORG_PLAN A.2.2 "feed lines", the lead's A.9 decision 6: "a surface-region kind
-# `feed` whose two ends must land on a plate or a mount (the contact gate: never a free end)"): a surface row of kind
+# THE FEED LINES (a surface-region kind
+# `feed` whose two ends must land on a plate or a mount, never a free end): a surface row of kind
 # 'feed' lays cables over a PLATED region: LINKS between two of its plates (crossing the seams between them under
 # clamps) and DIVES from one of its plates into the skin through a GROMMET (the line's own mount, sunk into the skin).
 # Its ends land on its region's plates (or, from C10, a mount), so a feed row needs a plates row of the same section on
@@ -1418,7 +1418,7 @@ STEEP, LOW = 60.0, 50.0
 def check_table(families=None, kind_region=None, part_class=None):
     """the closed table's consistency (run at import; the arguments let a test check a WIDENED table): every family's
     kinds known, its interfaces in INTERFACES and matching its kinds' class, its variants and default present, its
-    seat's kinds all its own; Skye's rule data covering every kind and family; and NO fits pair breaking NEVER.
+    seat's kinds all its own; the never-rule's data covering every kind and family; and NO fits pair breaking NEVER.
     Returns problem strings ([] = consistent)"""
     fam = families if families is not None else FAMILIES
     kr = kind_region if kind_region is not None else KIND_REGION
@@ -1571,7 +1571,7 @@ CYBORG_FAMILIES = tuple(f for f in FAMILIES if f not in ORGAN_FAMILIES)
 
 
 # ============================================================================================ sockets as ports
-# A socket is a PORT, as the robotics kit's are (CYBORG_PLAN A.6, A.7 U1; the lead's C0b call): besides its kind,
+# A socket is a PORT: besides its kind,
 # side, interface and joint, its extras.slot carries a FRAME, Z the outward normal and X the tangent, unit vectors IN
 # ITS JOINT'S FRAME (the kit's frameMatrix: eidoverse/robotics/index.js:55-71), and the DIMS of its interface in the
 # kit's port pattern (research/cyborg_work/games/kit_body/NOTES.md §2.3: radius_m, bolt_circle_radius_m, bolt_count,
@@ -2020,7 +2020,7 @@ def check_recipe(cyb, base=None):
     """the cyborg section alone, no manifest (amendment 1: EVERY kind-keyed row is tested against its part's fits at
     validate time, not only a row that names a site): unknown keys, kinds, families, variants (cyborg.unknown); a row
     whose part does not fit its table's kind (cyborg.kind); a part on a kind of the wrong class (cyborg.interface: a
-    chain part named in a kind table, a mount in a chain's); Skye's rule (cyborg.never); malformed bands, sides, cuts;
+    chain part named in a kind table, a mount in a chain's); the never-rule (cyborg.never); malformed bands, sides, cuts;
     the surface rows (check_surface, by the base when given: C1)"""
     out = []
     if cyb is None:
@@ -2204,7 +2204,7 @@ def check_recipe(cyb, base=None):
 def check_manifest(man, base, base_data=None):
     """amendment 2 on a manifest's typing: every socket typed or none; each slot's kind, interface and side from the
     vocabulary, its joint the node's own, its keys known, its FRAME sound and its interface's DIMS present and
-    consistent (the lead's C0b call: a degenerate frame and a mount without dims are errors); the KIND ON ITS ANATOMY (the base's joints for that kind: a back slot on a
+    consistent (a degenerate frame and a mount without dims are errors); the KIND ON ITS ANATOMY (the base's joints for that kind: a back slot on a
     neck bone, a back slot on the octopus are errors); each seat archetype only under sockets of its kinds; the chain
     records' kinds, joints (a parent chain on the base's joints), shares (rising 0..1; each cut's between its two
     joints': cyborg.covered reads them), cuts and tips; the region records. An untyped
@@ -2267,7 +2267,7 @@ def check_manifest(man, base, base_data=None):
             out.append(_P('error', 'manifest.slot_interface', s, f'{s} ({kind}) declares {iface!r}; the {base}\'s '
                                                                  f'{kind!r} is {B["interfaces"][kind]!r} (G8: the eye '
                                                                  'archetype is the base\'s)'))
-        # the PORT (the lead's C0b call, A.6): every typed socket carries a sound frame, and its interface's dims
+        # the PORT: every typed socket carries a sound frame, and its interface's dims
         extra = [k for k in slot if k not in SLOT_KEYS]
         if extra:
             out.append(_P('error', 'manifest.slot', s, f'{s}: unknown slot keys {extra} (have: {", ".join(SLOT_KEYS)}): '
@@ -2474,7 +2474,7 @@ def head_clearance(man, base, site, seat=None, base_data=None):
 
 
 def head_probe(man, base, site, reach, seat=None, base_data=None):
-    """G5 (the lead, 10-21): the base's HEAD REGION is its head-region joints' bones as capsules of radius
+    """The base's HEAD REGION is its head-region joints' bones as capsules of radius
     head_margin; a back mount's site must not ride one of those joints, and its WHOLE reach envelope (a sphere of radius
     reach about its seat: every pose its joints can take, not only the rest pose) must stay outside the region.
     Returns [(message, numbers)]: empty = clear"""
@@ -2513,7 +2513,7 @@ def group_kinds(kinds, base, base_data=None):
 
 def seat_groups(man, base, base_data=None):
     """{socket: its seat group's sockets, sorted} for every typed socket of a kind in one of the base's seat groups:
-    for seat_shared the group is ONE seat (the lead's C0b call: the octopus's head top and mantle apex)"""
+    for seat_shared the group is ONE seat (the octopus's head top and mantle apex)"""
     B = base_data if base_data is not None else BASES.get(base)
     socks = {s: d for s, d in (man.get('sockets') or {}).items() if isinstance(d.get('slot'), dict)}
     out = {}
@@ -2526,7 +2526,7 @@ def seat_groups(man, base, base_data=None):
 
 # ============================================================================================ cyborg.covered
 def check_covered(placements, man, base, layers, base_data=None, code='cyborg.covered'):
-    """cyborg.covered (CYBORG_PLAN A.6; the lead's A.9 decision 4, an ERROR): a covering layer the recipe stands on
+    """cyborg.covered (an ERROR): a covering layer the recipe stands on
     flesh a part replaces, or on a socket a mount covers. Left there it floats, and floating is impossible by
     construction (study T hides EVERY layer over a prosthesis by the same region code). placements: plan()'s. layers:
     [(where, what, reach)] from the recipe (recipe._covering_layers), reach = dict(regions: the base regions its sites
@@ -2621,9 +2621,9 @@ def plan(cyb, man, base, level=0, seed=0, pick=None, accessories=(), base_data=N
     matches is an error (it would place nothing); every limb row replaces its chain record from a listed cut, and is
     checked at any level (its band gates only the placement). Each placement is then checked: the socket's interface
     (and the variant's), the typed seat and its validated entry, what the family requires (a gripper's replaced
-    chain, a back mount's mount plate and G5's hat probe over its whole reach, a machine head's jaw), sides, Skye's
-    rule, and seat_shared over every accessory seated on the socket or on its SEAT GROUP (amendment 4; the lead's C0b
-    call; accessories = [(socket, item, archetype[, how])], how = why the item holds that socket: an ENCLOSING item
+    chain, a back mount's mount plate and the hat probe over its whole reach, a machine head's jaw), sides, the
+    never-rule, and seat_shared over every accessory seated on the socket or on its SEAT GROUP
+    (accessories = [(socket, item, archetype[, how])], how = why the item holds that socket: an ENCLOSING item
     claims every socket it encloses, recipe._accessory_seats). A 'none' row the pick takes places nothing: the site
     stays empty, by the seed (C0b). check_man adds check_manifest()'s problems (amendment 2). recipe.resolve_cyborg
     raises SlotError on any error"""
@@ -2658,7 +2658,7 @@ def plan(cyb, man, base, level=0, seed=0, pick=None, accessories=(), base_data=N
             sites = sorted(n for n, g in regions.items() if g.get('kind') == K)
         else:
             sites = sorted(s for s, d in typed.items() if d['slot'].get('kind') == K)
-        # amendment 1, the resolver's half: a row whose part does not fit K, or breaks Skye's rule on K whatever FITS
+        # the resolver's half: a row whose part does not fit K, or breaks the never-rule on K whatever FITS
         # says, is never a candidate on K's sites (the 'none' row fits every table: it places nothing)
         fits_k = lambda F: F == NONE or (K in FAMILIES[F]['fits'] and 'chain' not in FAMILIES[F]['interfaces'] and
                                          (KINDS[K]['cls'] == 'region') == ('region' in FAMILIES[F]['interfaces']) and
@@ -2887,7 +2887,7 @@ def plan(cyb, man, base, level=0, seed=0, pick=None, accessories=(), base_data=N
             elif pl['chain'] not in replaced:
                 out.append(_P('error', 'cyborg.requires', w, f'{pl["part"]} on {pl["site"]}: an ORGANIC tip ({pl["chain"]} '
                                                              'is not replaced): a gripper rides a mech chain only'))
-    # seat_shared (amendment 4; the lead's C0b calls): a cyborg mount and ANY accessory holding the same socket, or a
+    # seat_shared: a cyborg mount and ANY accessory holding the same socket, or a
     # socket of its SEAT GROUP (the octopus's head top and mantle apex: one head), or two mounts on one seat or group.
     # An accessory holds its seat, the sockets its bone carries (recipe._accessory_seats), and, an ENCLOSING one, every
     # socket it encloses (the space helmet: the face)
@@ -2922,8 +2922,8 @@ def plan(cyb, man, base, level=0, seed=0, pick=None, accessories=(), base_data=N
 
 
 # ============================================================================================ THE GRAFT SECTION
-# (the FAMILY round, 11-09; CROSSBREED §6.1, §6.6, R9, R13) the organ half's resolver beside the cyborg's plan(): the one
-# closed table, Skye's rule, the seeded weighted pick, the chain records and the sides and bands as the cyborg reads
+# the organ half's resolver beside the cyborg's plan(): the one
+# closed table, the never-rule, the seeded weighted pick, the chain records and the sides and bands as the cyborg reads
 # them; and its own rules: every graft seats in a RING RECORD (a chain cut's, a port's, a region's; the octopus's made at
 # the cut), a chain graft from a listed cut the row NAMES (or its joint index where the base names none), a foot or a
 # claw at a distal cut only, the cut's class matched on the donor (R13), the seam set by the two material classes, ONE
@@ -3125,8 +3125,8 @@ def _graft_row_common(row, where, keys, out):
 
 def _graft_family(F, K, row, where, out):
     """a row's family against its table's kind: an ORGAN family (a cyborg family is graft.cyborg; unknown graft.unknown),
-    its variant, its interface on the kind's class (graft.interface), FITS (graft.kind) or a fit that waits for Skye
-    (graft.skye), Skye's rule (graft.never). True when the pair is placeable"""
+    its variant, its interface on the kind's class (graft.interface), FITS (graft.kind) or a fit that waits for
+    a decision, the never-rule (graft.never). True when the pair is placeable"""
     if F == NONE:
         if row.get('variant') is not None:
             out.append(_gp('unknown', where, f'the {NONE!r} row keeps the native and takes no variant ({row["variant"]!r})'))
@@ -3169,7 +3169,7 @@ def _graft_family(F, K, row, where, out):
 def check_graft(gr, base=None):
     """the GRAFT section alone, no manifest (the cyborg section's check_recipe, for the organ half): unknown keys, kinds,
     families and variants (graft.unknown); a cyborg family (graft.cyborg); a row whose part does not fit its kind
-    (graft.kind), or fits it only by Skye's word (graft.skye); Skye's rule (graft.never); a chain part in a kind table or
+    (graft.kind), or waits for a decision; the never-rule (graft.never); a chain part in a kind table or
     a port part as a limb (graft.interface); malformed bands, weights, sides, sites, cuts, harmonize modes, dressings and
     policies; the size class; the eyes op's count against the base's eye ports (graft.eyes)"""
     out = []
@@ -3582,7 +3582,7 @@ def plan_graft(gr, man, base, level=0, seed=0, pick=None, cyborg=(), base_data=N
 
 
 def describe():
-    """the closed table, Skye's rule and the per-base tables, as text"""
+    """the closed table, the never-rule and the per-base tables, as text"""
     pairs = allowed_pairs()
     nev = [(f, k) for f in FAMILIES for k in KINDS if never(f, k)]
     lines = [f'[slots] {len(FAMILIES)} families x {len(KINDS)} kinds ({len(SOCKET_KINDS)} socket, {len(CHAIN_KINDS)} '

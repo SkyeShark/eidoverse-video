@@ -7,10 +7,9 @@
 //     const c = await Bestiary.create({ path: '.../tiger_shark_rig.glb' });       (its glb says motion.case 'swim')
 //     c.speed(0.9);  c.turn(0.3);  c.depth(-2);  c.rise(0.2)                      m/s, rad/s (+ to its left), a height in the group's parent, m/s up. They hold until the next order
 //     c.swimTo(x, y, z, { speed, near });  c.circle(x, y, z, radius, { speed });  c.setHeading(a)        points of the group's parent; heading 0 looks along +z
-//     c.beg(x, y, z, { face })  he stands there begging, mouth out, until he is told something else; face: the way he looks (as a heading)
 //     c.feed(x, y, z, { times });  c.suck()                                       he comes up under the place, tilts, breaks the surface with his lips and sucks so many times, then lets himself sink; one suck where he is
-//     c.beg(x, y, z)                                                             he stays there with his lips at the surface, the mouth opening and shutting slowly, until he is told something else
-//     c.gait.controls.order({ drift: [x, y, z] })                                metres a second the water itself carries him: a current, or the push of another body close by
+//     c.beg(x, y, z, { face })                                                    he stays there and bobs: lips out of the water with the mouth open, then under with it shut, until he is told something else; face: the way he looks, as a heading
+//     c.gait.controls.order({ drift: [0.1, 0, 0] })                               metres a second the water itself carries him (null: no more): a current, or the push of another body close by
 //     c.lookAt({ x, y, z } | an object | null);  c.mouth(0..1);  c.bite();  c.lid(0..1);  c.glide(true | false | 'auto')
 //     create({ swim: { schedule: [[0, { speed: 0.9 }], [4, { turn: 0.4 }], [6, { bite: true }]], start: { at: [0, 0, 0], heading: 0, under_way: true } } })       the same orders written down beforehand
 // Without any order it swims on the spot, slowly.
@@ -27,7 +26,7 @@
 //     hang        { every, bob, sway }: how he rises, sinks and leans while he stands in the water
 //     feed        { tilt, reach, every, near }: nose up by so many degrees, how far ahead of and above the held joint his lips are then, seconds a suck; beg, lift: begging he stands so much steeper and holds his lips so far out of the water; begs, dip: and every so many seconds he lets them sink by so much, mouth shut, and comes up again with it open; dash { turn, up, gain, brake, stop, rise }: how he comes: so many times quicker round, up to so many degrees steep, gathering and losing so many lengths a second each second, how hard the spread fins stop him, how quickly he settles at the height
 //     wings       [{ joints, side, at, out, share, up, down, inner, outer: { raise, twist, sweep }, soft }]            blades   [{ joint, at, out, bend, twist, late, droop }]: a fin that trails behind the swing of its root
-//     life        gaze, eyes, lids, jaw, upper, snout (pressed flat while the upper lip is out), corners, teeth, throat, gills, breath, bite, suck, wander
+//     life        gaze, eyes, lids, jaw, upper, lower, snout (pressed flat while the upper lip is out), corners, teeth, throat, gills, breath, bite, suck, wander
 const THREE = globalThis.THREE;
 const { Vector3: V3, Quaternion: Q, Matrix4: M4 } = THREE;
 const RAD = Math.PI / 180, TAU = Math.PI * 2, DT = 1 / 120, KEEP = 40;
@@ -326,7 +325,7 @@ export function swimMotion(bones, seed, group, sp, opts = {}) {
     for (const g of blades) if (g.part) g.part.X = g;
     const G_ = LF.suck, sip = G_ ? Object.fromEntries(['jaw', 'upper', 'gills', 'throat'].map((k) => [k, G_[k] ? stroke(G_[k]) : () => 0])) : null;
     const B = LF.bite, bite = B.jaw ? Object.fromEntries(['lift', 'jaw', 'upper', 'throat', 'gills', 'lids'].map((k) => [k, B[k] ? stroke(B[k]) : () => 0])) : null;
-    const life = { jaw: bone(LF.jaw?.joint), upper: bone(LF.upper?.joint), snout: bone(LF.snout?.joint), corners: (LF.corners?.joints || []).map(bone), throat: bone(LF.throat?.joint), rows: [bone(LF.teeth?.upper), bone(LF.teeth?.lower)], gills: (LF.gills?.joints || []).map(([l, r]) => [bone(l), bone(r)]), eyes: (LF.eyes?.joints || []).map(bone), lids: (LF.lids?.joints || []).map(bone) };
+    const life = { jaw: bone(LF.jaw?.joint), upper: bone(LF.upper?.joint), snout: bone(LF.snout?.joint), lower: bone(LF.lower?.joint), corners: (LF.corners?.joints || []).map(bone), throat: bone(LF.throat?.joint), rows: [bone(LF.teeth?.upper), bone(LF.teeth?.lower)], gills: (LF.gills?.joints || []).map(([l, r]) => [bone(l), bone(r)]), eyes: (LF.eyes?.joints || []).map(bone), lids: (LF.lids?.joints || []).map(bone) };
     const lidAxis = new V3(...(LF.lids?.axis || [1, 0, 0]));
 
     // ------------------------------------------------------------------------------------------- a frame
@@ -408,6 +407,7 @@ export function swimMotion(bones, seed, group, sp, opts = {}) {
         life.corners.forEach((b, i) => { if (b) { const c = LF.corners; shift(b, (i ? 1 : -1) * ahead_ * c.in * L, -ahead_ * c.down * L, ahead_ * c.fore * L); } });
         if (life.jaw) turn(life.jaw, R.setFromAxisAngle(X, RAD * ((LF.jaw.gape ?? 0) + (br.jaw ?? 0) * breath(0) + open * LF.jaw.open)));
         if (life.upper) { const k = ahead_, m = LF.upper; shift(life.upper, 0, -k * m.down * L, k * m.fore * L); turn(life.upper, R.setFromAxisAngle(X, RAD * k * (m.turn ?? 0))); }
+        if (life.lower) shift(life.lower, 0, -ahead_ * LF.lower.down * L, ahead_ * LF.lower.fore * L);          // (the lower lip comes out of its fold farther than the chin behind it)
         if (life.snout) { const k = Math.min(1, 1.3 * ahead_), m = LF.snout; shift(life.snout, 0, -k * m.down * L, k * m.fore * L); if (ring) ring.value = k; }          // (while the ring is out the skin between nostrils and lip is drawn smooth: the knob over it goes flat)
         if (life.rows[0] || life.rows[1]) {                                           // (teeth lie back in their gums until the mouth opens)
             const k = LF.teeth.tuck * L * (1 - soft(Math.max(open, b_('upper')) / LF.teeth.out));

@@ -1,4 +1,4 @@
-// bird_long.js: WHAT A BIRD WITH A LONG BARE NECK NEEDS (crane, heron, swan, flamingo; the first of them, a crane, follows): bird_body.js leads the short necks as one soft curve of plumage whose length gives way; here every vertebra keeps its length.
+// bird_long.js: WHAT A BIRD WITH A LONG BARE NECK NEEDS (crane; heron, swan, flamingo): bird_body.js leads the short necks as one soft curve of plumage whose length gives way; here every vertebra keeps its length.
 //   the body's record says  neck: { long: true, chest: .5, skull: .3, far: .985 }        chest, skull: how stiffly the first link follows the chest and the last one the skull (1: like any joint between two vertebrae); far: the most he stretches, share of the neck's length
 // No numbers of this kind in a record: nothing here is called.
 import { maths } from './bird_body.js';
@@ -117,7 +117,7 @@ export function slimBy(w) { const { sm } = maths; return 1 - sm((Math.max(w.L.fo
 
 // WORDS MADE OF STATES. A table may have acts: { word: { takes: seconds, air: [from, to] (shares of it: no foot on the ground), way: [[share, state], ..] } }: a crane's dance (bow, leap, sky, wide), feeding: every word a list of states, {} = as he would stand or walk anyway; between them one smooth line, no stop at any of them.
 //   state: up, ahead, side (mm, of the hips), pitch, roll, turn (degrees, of the trunk), neck: [degrees over the level, share of its whole length, degrees the bill points up], wings: { the words of wing_law.js, for both; L: { }, R: { } for one }, legs: { L: [out, up, ahead] from the hips, R }, femur, toes, curl (in the air), bill 0 .. 1, call (notes a second), fan, tail (down), rouse
-//   say({ act: 'leap', size: 1.2, slow: 1, ahead: 0.6, side: 0, turn: 90 })     size: how high and wide, slow: how much longer it takes, ahead, side (metres of the living bird) and turn: where he comes down
+//   c.animal.act('leap', { size: 1.2, slow: 1, ahead: 0.6, side: 0, turn: 90 })     size: how high and wide, slow: how much longer it takes, ahead, side (metres of the living bird) and turn: where he comes down
 const SHUT_ = { fold: 1, up: 0, fore: 0, nose: 0, hand: 0, tips: 0, open: 1 };
 export function makeActs(N) {
     const { mix, clamp, sm, RAD, turned, way, add, sub, len } = maths, D = N.acts, acts = [], foot = N.air?.foot ?? [0, 115, 313], LAG = { hand: 0.045, tips: 0.07, fold: 0.02, wash: 0.05 };

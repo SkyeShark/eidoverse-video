@@ -14,6 +14,7 @@ const P = 'work/bestiary/cyborg_parts/', HOOF = P + 'hoofed_leg/build/', ARM = P
 export const WEARS = {
     grey_wolf: { foreleg: { sprung_paw: HERE + 'wolf_sprung_paw_%.glb' } },                          // (drawn on the wolf in his fur; the first one, quadruped_leg/game/build, was measured on bare skin and lends the page)
     coyote: { foreleg: { sprung_paw: HERE + 'coyote_sprung_paw_%.glb' } },
+    house_cat: { foreleg: { sprung_paw: HERE + 'cat_sprung_paw_%.glb' } },
     desert_cottontail: { foreleg: { sprung_paw: HERE + 'rabbit_sprung_paw_%.glb' } },
     brown_bear: { foreleg: { sprung_paw: HERE + 'bear_sprung_paw_%.glb' } },
     horse: { foreleg: { sprung_hoof: HOOF + 'horse_hoofed_fore_%.glb', sprung_paw: HERE + 'horse_sprung_paw_%.glb' }, hindleg: { sprung_hock: HOOF + 'horse_hoofed_hind_%.glb' } },      // (fore and hind leg wear one page)

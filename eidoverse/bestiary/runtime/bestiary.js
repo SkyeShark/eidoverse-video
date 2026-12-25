@@ -63,6 +63,9 @@ import { SPECIES, NOT_YET, registerSpecies, manifestOf } from './species.js';
 import { hexapodMotion, limbedMotion, armSeeds, armCoilMul, armCurvature, eyeSaccade } from './locomotion.js';
 // whatever brings its own loops in its file: motion.case 'clips' (runtime/clip_walk.js)
 import { clipMotion } from './clip_walk.js';
+// sits, breathes, walks, leaps, pumps himself up, shoots his tongue out, by the numbers in his glb: motion.case 'toad' (runtime/toad_life.js); his moist leather, by his material's extras bestiary 'toad_hide' (runtime/toad_skin.js)
+import { toadMotion } from './toad_life.js';
+import { dressToad } from './toad_skin.js';
 // a long low lizard whose file brings its numbers (motion.squamate): walks, glides like a snake, basks, looks, tastes the air, threatens, holds on in twigs, drops its tail
 import { squamateMotion } from './squamate.js';
 // the alligator lizard's coat of plates on anybody: create({ plates: { plate, bands, .. } }), api.plates
@@ -71,6 +74,8 @@ import { wearPlates } from './plated_skin.js';
 import { swimMotion } from './swim.js';
 // a jumping spider: darts, looks, crouches, fixes a thread, leaps, by the numbers in her glb: motion.case 'jumper' (runtime/jumper_life.js); scales, metal jaws and deep eyes, by a material's extras bestiary 'jumper_skin' (runtime/jumper_skin.js)
 import { jumperMotion } from './jumper_life.js';
+import { batMotion } from './bat_life.js';                                    // the pallid bat: motion.case 'bat'
+import { batUniforms, dressBat } from './bat_skin.js';
 import { dressJumper, jumperUniforms } from './jumper_skin.js';
 // whatever crawls by stretching and shortening its rings, from the numbers in its glb: motion.case 'crawl' (runtime/crawl.js); its wet skin, by its material's extras bestiary 'ringed_skin' (runtime/ringed_skin.js)
 import { crawlMotion } from './crawl.js';
@@ -134,6 +139,8 @@ import { catCoat } from './cat_coat.js';
 const FURS = { horse: horseCoat, tones: toneCoat, wolf: wolfCoat, cat: catCoat };
 // a cat purrs: a tremble over any motion, and its loudness for the sound (runtime/cat_purr.js)
 import { catPurr } from './cat_purr.js';
+// WHAT A FOUR-LEGGED ANIMAL DOES WHEN IT GOES NOWHERE: sits, lies, tucks its paws in, lies on its side, stretches, washes, leaps onto a wall, greets with its tail up: for a table (quadruped.js) that has `rests` (runtime/cat_life.js)
+import { catLife } from './cat_life.js';
 // a thick bare hide, dry and creased, with a tiling net and light through the ears, by its material's extras bestiary 'hide' (runtime/thick_hide.js)
 import { dressHairs, dressHide, hideUniforms } from './thick_hide.js';
 // a cone of bracts that listens and opens, for any creature whose glb carries a mesh with extras { bestiary_cone } (runtime/cone_mantle.js)
@@ -2808,6 +2815,8 @@ export async function create(opts = {}) {
         if (bk === 'cone') { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return; }
         if (bk === 'insect_shell' || bk === 'bristles') { dressInsect(o, (U.insect ??= insectUniforms(opts.shell, U))); return; }
         if (bk === 'ringed_skin') { U.ringed = dressRinged(o, ringedUniforms(opts.skin, U)); return; }
+        if (bk === 'toad_hide') { U.toad = dressToad(o, U.toad, opts.skin); return; }
+        if (bk === 'bat_hide' || bk === 'bat_wing' || bk === 'bat_hair') { dressBat(o, (U.bat ??= batUniforms(opts.skin || {}))); return; }               // the pallid bat: thin skin the sun shines through (bat_skin.js)
         if (bk === 'jumper_skin') { U.jumper = dressJumper(o, jumperUniforms(opts.skin, U)); return; }
         if (bk === 'horn_hide') { dressHorn(o, (U.horn ??= hornUniforms(opts))); return; }
         if (bk === 'bristled_hide' || bk === 'bristle_cards') { dressBristled(o, (U.bristled ??= bristledUniforms({ ...(gltf.userData?.bestiary?.hide || {}), ...(gltf.userData?.bestiary?.coats?.[opts.colours] || {}), ...(sp.hide || {}), ...(typeof opts.hide === 'object' && !opts.hide?.scene ? opts.hide : {}) }))); return; }
@@ -2880,6 +2889,7 @@ export async function create(opts = {}) {
     // (or a table handed over with the call, quad: { ... }: a file that says nothing of how he walks yet walks by it)
     const quad = opts.motion !== 'none' && !limbed && (sp.motion === 'quad' || (opts.quad && sp.motion === 'none'))
         ? quadMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.quad ?? sp.quad ?? gltf.userData?.bestiary?.motion?.quad ?? null) : null;
+    if (quad?.G?.rests) catLife(quad, opts);                          // c.animal.pose('sit'), .leap([0, .3, .5]), .tail('up'), .face('yawn'), .blink({ slow: 1 })
     // THE SHELLED CASE (shelled.js): a stiff box on four sprawling legs, a neck that rolls in: for a glb that brings its numbers (extras.bestiary.motion.shelled)
     const shelled = opts.motion !== 'none' && !limbed && sp.motion === 'shelled' ? shelledMotion(bones, opts.seed ?? 1, group, sp, opts, gltf.userData?.bestiary?.motion?.shelled ?? null) : null;
     // THE ROLLER CASE (roller.js): on two hind legs, a coat of stiff plates, into a ball and out again: for a glb that brings its numbers (extras.bestiary.motion.roller)
@@ -2893,14 +2903,16 @@ export async function create(opts = {}) {
     // A SPRAWLING LIZARD (sprawl.js): legs out to the sides, a trunk that bends like a wave, planted feet, a tongue, stances: for a glb that brings its numbers (extras.bestiary.motion.sprawl)
     const sprawl = opts.motion !== 'none' && !limbed && sp.motion === 'sprawl'
         ? sprawlMotion(bones, opts.seed ?? 1, group, sp, opts, sp.chains, opts.sprawl ?? sp.sprawl ?? gltf.userData?.bestiary?.motion?.sprawl ?? null) : null;
+    const hangs = sp.motion === 'bat' && !opts.motion ? await batMotion(gltf, bones, group, sp, opts) : null;                          // THE BAT (bat_life.js): hangs, wakes, opens his wings, walks on his wrists, flies
+    const hops = sp.motion === 'toad' && !opts.motion ? toadMotion(gltf, bones, group, sp, opts) : null;                                // THE TOAD (toad_life.js)
     const crawls = sp.motion === 'crawl' && !opts.motion ? crawlMotion(bones, opts.seed ?? 1, group, { ...sp, crawl: gltf.userData?.bestiary?.motion?.crawl }, opts) : null;
     const jumps = sp.motion === 'jumper' && !opts.motion ? jumperMotion(bones, opts.seed ?? 1, group, { ...sp, motionRecord: gltf.userData?.bestiary?.motion }, opts) : null;
     const arms8 = opts.motion !== 'none' && !limbed && sp.motion === 'soft_arms' ? softArms(bones, opts.seed ?? 1, group, sp, opts, gltf.userData.bestiary.motion.soft_arms, { mounts: cyb?.mounts, U, level: () => { try { return api.bodyCtl?.level ?? 0; } catch { return 0; } } }) : null;      // (level: far away on the screen a cheaper step does)
-    const loco = hex || limbed || swims || quad || shelled || rolling || clipped || paddles || sprawl || crawls || jumps || walker || fowl || arms8;
+    const loco = hex || limbed || swims || quad || shelled || rolling || clipped || paddles || sprawl || crawls || hops || hangs || jumps || walker || fowl || arms8;
     const motion = opts.motion === 'none' ? () => {}
         : limbed ? limbed.motion
         : sp.motion === 'radial' ? radialMotion(bones, opts.seed ?? 1, group, sp, opts.pose, cyb?.mounts, reach, chains)
-        : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : arms8 ? arms8.motion : () => {};
+        : hex ? hex.motion : swims ? swims.motion : quad ? quad.motion : shelled ? shelled.motion : rolling ? rolling.motion : clipped ? clipped.motion : paddles ? paddles.motion : sprawl ? sprawl.motion : crawls ? crawls.motion : hops ? hops.motion : hangs ? hangs.motion : jumps ? jumps.motion : walker ? walker.motion : fowl ? fowl.motion : arms8 ? arms8.motion : () => {};
     const cables = cyb?.cables || [];
     // The contact shadow's sweep toward the sun. The scene's brightest shadow-casting
     // directional light, looked for from the group's root when the creature joins a scene (the first update can come
@@ -3154,6 +3166,7 @@ export async function create(opts = {}) {
         const inner = api.update, p = catPurr(bones);
         api.update = (t) => { p.undo(); inner(t); p.apply(t); };
         api.purr = p.purr;
+        if (quad) quad.purr = p.purr;                    // her breath goes deeper with it
     }
     // A BIRD'S POSES, kept in its glb as clips of one key: api.takePose(name, share) sets one (or stands between it and the one before); it sits when it is born
     if (U.plumage) mountPlumage(api, gltf, U.plumage, bones, group, opts);
@@ -3233,6 +3246,7 @@ export async function create(opts = {}) {
     // under ultraviolet light: one call and one number (0 .. 1) for every animal that glows
     if (U.scorpion) { const glow0 = api.ultraviolet; api.ultraviolet = (v = 1, ...lamp) => { glow0?.(v, ...lamp); U.scorpion.ultraviolet.value = v; return api; }; }
     if (clipped) clipped.extend(api);
+    if (hops) hops.extend(api);                                       // c.leap(0.3 | { x, z }), c.snap({ x, y, z }), c.threat(true), c.blink(), c.gape(), c.look({ x, y, z }), c.pad() (where the pad of his tongue is)
     if (opts.plates) api.plates = wearPlates(api, opts.plates === true ? {} : opts.plates);
     // THE MOUTH of an insect whose file has its record: c.mouth(0..1), c.drink(0..1), c.chew(on). Until a call is made it touches nothing
     if (gltf.userData?.bestiary?.motion?.mouth) attachInsectMouth(api, { record: gltf.userData.bestiary.motion.mouth, bones, group });
@@ -3245,6 +3259,7 @@ export async function create(opts = {}) {
     if (swims) swims.extend(api, U);
     if (U.koi) api.koi = U.koi.calls;
     if (jumps) jumps.extend(api, U);                                 // c.life: programme([...]), do({ ... }), land(f), where(t); c.jump(x, z), c.look(x, z)
+    if (hangs) hangs.extend(api);                                    // c.sleep(), c.wake(), c.open('left'), c.shut(), c.walk(0.06), c.walkTo(x, z), c.fly(), c.flyTo({ x, y, z }, { land: true })
     if (crawls) crawls.extend(api);                                  // c.life: programme([...]), do({ ... }), land(f), where(t)
     if (paddles) paddles.extend(api, U);
     // THE MOTION A WALKER LEAVES IN THE PICTURE is its own again: body, coat and mounted parts (true_motion.js). opts.trueMotion false: as three writes it, twice the step

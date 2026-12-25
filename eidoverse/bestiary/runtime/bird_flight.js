@@ -360,7 +360,8 @@ export function mountFlight(api, gltf, bones, group, opts = {}) {
             const w = u - ts;
             if (w < 0 || w > 2.4) continue;
             const up = step(0, 0.55, w) * (1 - step(1.35, 2.2, w)), sh = step(0.45, 0.62, w) * (1 - step(1.10, 1.45, w)), a_ = 2 * Math.PI * 8.6 * (w - 0.45);
-            S.eyes = Math.max(S.eyes ?? 0, step(0.36, 0.48, w) * (1 - step(1.30, 1.50, w))); S.rouse = Math.max(S.rouse, up); S.bank += 6.5 * D * sh * Math.sin(a_); S.p.x += 0.004 * sh * Math.sin(a_); S.tailYaw += 11 * sh * Math.sin(a_ - 1.9); S.fan += 16 * sh; S.pitch -= 7 * D * up; S.p.y += 0.004 * up;
+            S.eyes = Math.max(S.eyes ?? 0, step(0.36, 0.48, w) * (1 - step(1.30, 1.50, w))); S.rouse = Math.max(S.rouse, up); S.bank += 6.5 * D * sh * Math.sin(a_); S.p.x += 0.004 * sh * Math.sin(a_); S.tailYaw += 11 * sh * Math.sin(a_ - 1.9); S.fan += 16 * sh; S.tail += 6 * up;                                            // (the tail gives way: his loosened wings sink by five millimetres, and their black tips came through it)
+            S.pitch -= 7 * D * up; S.p.y += 0.004 * up;
             S.look = [S.look[0] * (1 - up) + 17 * sh * Math.sin(a_ - 1.1), S.look[1] + 8 * up, S.look[2] + 15 * sh * Math.sin(a_ - 0.9)];
             const l = 0.055 * up + 0.02 * sh * Math.sin(a_); S.wL.fold -= l; S.wR.fold -= l;
         }

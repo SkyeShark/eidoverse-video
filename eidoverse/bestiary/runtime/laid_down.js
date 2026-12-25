@@ -5,6 +5,9 @@
 //                wake: { neck_0: [x, y, z, w], ... },                                                                  the same for the joints that change when he lifts his head and looks
 //                breathes: { joint: [aside, up, ahead] } }                                                             how far a joint goes with one breath, metres, in the rest frame (here for lying; standing: rec.breathes)
 //                paws: [{ top: 'humerus_L', mid: 'radius_L', end: 'carpus_L', low: ['f_digit5_1_L', ..], high: 0.017 }, ..]   a leg whose paw would go under the ground on the way down or up folds so far that none of `low` lies lower than `high` (metres; as they lie at rest)
+//                takes: [4.8, 4.2],                                                                                    the seconds the whole way takes him at least, down and up (quadruped.js keeps them when he is told less, or nothing)
+//                combs: 0.85,                                                                                          hair joints among the told ones lie where the keys say (0.85 of the way; the rest is the pendulum's); without it they only hang
+//                flow: true }                                                                                          he goes THROUGH the keys in one motion and does not stop at each: for a way of many steps, a paw lifted, set down, the next (the lion: down on his haunch at 0.5, then his forefeet walk ahead till he lies)
 //   rec.poses.curl = { laid: 1, lids: 1, ears: {...} }      rec.poses.curl_look = { laid: 1, wake: 1 }
 // WHAT IS TOLD, LIES; WHAT IS NOT TOLD GOES WITH ITS PARENT as it did a moment ago: jaw, lids, eyes, ears, twist joints keep their own small life on the moved head.
 const THREE = globalThis.THREE, V3 = THREE.Vector3, Q = THREE.Quaternion, R = Math.PI / 180;
@@ -41,13 +44,21 @@ export function laidDown(K, J, rec, { D_, told2 }) {
         const a = i ? keys[i - 1].at : 0;
         return { i, u: ss(0, 1, clamp((w - a) / (keys[i].at - a), 0, 1)) };
     };
+    // (flow) what the keys before and after give to a place between them: shares of the last but one, the last, the next and the one after it (key -1: he stands). A curve through all of them, whose speed at a key is that of the way from its neighbour to its neighbour; at both ends he rests
+    const shares = (w, i) => {
+        const a = i ? keys[i - 1].at : 0, d = keys[i].at - a, u = clamp((w - a) / d, 0, 1), h0 = u * u * (2 * u - 3) + 1, h1 = u * (u * (u - 2) + 1), h3 = u * u * (u - 1), c = [0, h0, 1 - h0, 0];
+        if (i > 0) { const s = h1 * d / (keys[i].at - (i > 1 ? keys[i - 2].at : 0)); c[2] += s; c[0] -= s; }
+        if (i < keys.length - 1) { const s = h3 * d / (keys[i + 1].at - a); c[3] += s; c[1] -= s; }
+        return c;
+    };
     return {
+        tells: new Set(keys.flatMap((k) => [...k.D.keys()])),                                          // (the joints it lays: quadruped.js asks for the hair among them)
         // t: his time; po: the stance now (laid, wake: 0 to 1); b: where he is and which way he looks; breath -1 to 1
         lay(t, po, { b, th, breath }) {
             const { i, u } = at(clamp(po.laid, 0, 1)), A = i ? keys[i - 1] : null, B = keys[i], root = J('root').D.clone(), wk = po.wake ?? 0, lk = told2('look', t);
             for (let k = 0; k < K.list.length; k++) K.place(k);
             K.list.forEach((j, k) => was[k].copy(j.D));
-            const slow = breath * (L.deep ?? 1.0);
+            const slow = breath * (L.deep ?? 1.0), c = L.flow ? shares(clamp(po.laid, 0, 1), i) : null, calm = c ? Math.min(1, 2 * po.laid) : 1, back = c ? root.clone().invert() : null;
             K.list.forEach((j, k) => {
                 if (k === 0) return;
                 const pa = K.list[j.parent], n = j.name, to = B.D.get(n);
@@ -60,20 +71,29 @@ export function laidDown(K, J, rec, { D_, told2 }) {
                     return;
                 }
                 const goal = to.clone(), up = wake.get(n);
+                if (c) {
+                    const st = back.clone().multiply(was[k]); let x = 0, y = 0, z = 0, w = 0;
+                    for (let m = 0; m < 4; m++) if (c[m]) { const v = i - 2 + m < 0 ? st : keys[i - 2 + m].D.get(n) ?? to, s = v.dot(to) < 0 ? -c[m] : c[m]; x += s * v.x; y += s * v.y; z += s * v.z; w += s * v.w; }
+                    goal.set(x, y, z, w).normalize();
+                }
                 if (up && wk > 0) goal.slerp(up, wk);
                 const m = neck.indexOf(n);
                 if (m >= 0) {                                                                       // a sleeping head is never quite still; awake it looks where it is told
                     const f = (m + 1) / neck.length;
-                    goal.premultiply(qy((wk * f * lk[0] + (0.25 + wk) * f * 1.2 * D_[5](0.5 * t)) * R)).multiply(qx((wk * f * lk[1] + (0.15 + 0.8 * wk) * D_[3](0.6 * t)) * R));
+                    goal.premultiply(qy(calm * (wk * f * lk[0] + (0.25 + wk) * f * 1.2 * D_[5](0.5 * t)) * R)).multiply(qx(calm * (wk * f * lk[1] + (0.15 + 0.8 * wk) * D_[3](0.6 * t)) * R));
                 }
                 goal.premultiply(root);
                 const from = A ? root.clone().multiply(A.D.get(n) ?? to) : was[k];
-                j.own = from.clone().slerp(goal, u);
+                j.own = c ? goal.clone() : from.clone().slerp(goal, u);
                 if (n === hips) {
                     const p = j.off.clone().applyQuaternion(pa.D).add(pa.p), low = B.pelvis.clone(), a = A ? A.pelvis.clone() : null;
                     const world = (v) => v.applyQuaternion(root).add(new V3(b.x, 0, b.z));
                     const now = a ? world(a) : p.clone().add(j.shift ?? new V3());
-                    j.shift = now.lerp(world(low), u).sub(p);
+                    if (c) {
+                        const st = p.clone().add(j.shift ?? new V3()).sub(new V3(b.x, 0, b.z)).applyQuaternion(back), v = new V3();
+                        for (let m = 0; m < 4; m++) if (c[m]) v.addScaledVector(i - 2 + m < 0 ? st : keys[i - 2 + m].pelvis, c[m]);
+                        j.shift = world(v).sub(p);
+                    } else j.shift = now.lerp(world(low), u).sub(p);
                 } else if (j.shift) j.shift = A ? null : j.shift.clone().multiplyScalar(1 - u);
                 const br = L.breathes?.[n];
                 if (br) j.shift = (j.shift ?? new V3()).add(new V3(...br).multiplyScalar(slow * po.laid).applyQuaternion(pa.D));

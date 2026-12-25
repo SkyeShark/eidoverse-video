@@ -1,7 +1,8 @@
 // school.js: MANY SWIMMERS IN ONE WATER, each with a mind of his own: they drift together, keep apart, pass over and under one another, rest, go on, turn away from the bank; food brings them all.
 // It moves nobody itself. A few times a second it looks where everybody is and gives each of them an order (heading, speed, depth, feed); swim.js swims it.
 //
-//     const pond = school(fish, { seed: 3, water: 0, floor: -0.9, bank: (x, z) => 3 - Math.hypot(x, z), middle: [0, 0] });      fish: creatures from create() whose gait is swim.js; bank: how many metres to the bank (negative outside)
+//     const pond = school(fish, { seed: 3, water: 0, floor: -0.9, bank: (x, z) => 2.0 - Math.hypot(x, z), middle: [0, 0] });
+//                                              fish: creatures from create() whose gait is swim.js.   bank: metres from a place to the bank, less than nothing outside (here a round pond of two metres)
 //     every frame:  pond.update(t);                                                         it updates the fish as well (creature.update(t))
 //     pond.food(x, z, { n: 6, spread: 0.25 })     so many pellets on the water: who is near comes up and sucks them in.   pond.pellets: [{ x, z, t, eaten }] to draw them
 //     pond.enough()                            that was all: they let go of what still floats, sink and drift apart (until food() is called again)

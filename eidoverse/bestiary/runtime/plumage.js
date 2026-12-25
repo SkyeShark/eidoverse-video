@@ -4,14 +4,17 @@
 //   bestiary 'raptor_eye'  an iris behind a clear cornea. The mesh carries the eye's axis as its normal and the eye's own x as its tangent (w: the hand); the dome's shape lies in the normal map. The view ray bends at the surface
 //                          (extras.eye.ior) and is followed to the iris' disc `iris_at` mm from the globe's middle: round and awake from the front and from the side. `gaze` shifts it (radians), `pupil` opens it (1 as painted).
 // create({ ... }) hands U in; setAir(U, k) also drives the morph target 'sleek' of the meshes that have one.
+import { stanceSize } from './stance_size.js';
 const THREE = globalThis.THREE;
 
 export function plumageUniforms(opts = {}) {
-    return {
+    const U = {
         air: THREE.uniform(opts.air ?? 0.0), glow: THREE.uniform(opts.glow ?? 0.32),
         sun: THREE.uniform(new THREE.Vector3(0.4, 0.8, 0.45).normalize()), sunColor: THREE.uniform(new THREE.Color(2.2, 2.1, 1.9)),
         pupil: THREE.uniform(opts.pupil ?? 1.0), meshes: [],
     };
+    U.sun.onRenderUpdate((frame) => { if (frame.scene) seeSun(frame.scene, U); });
+    return U;
 }
 
 export function dressPlumage(o, U) {
@@ -79,18 +82,22 @@ export function setAir(U, k) {
     }
 }
 
-// the light that shines through the wings is the scene's strongest sun: looked for once a second (a scene may change its lights)
-export function followSun(U, group, t) {
-    if (U._t !== undefined && Math.abs(t - U._t) < 1.0) return;
-    U._t = t;
-    let root = group, best = null;
-    while (root.parent) root = root.parent;
-    root.traverse((l) => { if (l.isDirectionalLight && l.visible && (!best || l.intensity > best.intensity)) best = l; });
-    if (!best) return;
-    best.updateWorldMatrix(true, false); best.target.updateWorldMatrix(true, false);
-    const a = new THREE.Vector3().setFromMatrixPosition(best.matrixWorld), b = new THREE.Vector3().setFromMatrixPosition(best.target.matrixWorld);
-    U.sun.value.copy(a.sub(b)).normalize();
-    U.sunColor.value.copy(best.color).multiplyScalar(best.intensity);
+// THE SUN of the scene that is being drawn (its strongest directional light, looked for again now and then), asked at every render and never by the creature's own update: a scene that moves the creature first and places its sun afterwards
+// had it straight overhead for the first second, and in a row of stills for good (grey patches in white wings, a jagged shadow on the breast); and wings worn by an animal without feathers of its own were never told at all. It is a direction
+// in the world: the same for every camera. A scene without such a light keeps the value it has.
+const suns = new WeakMap(), aim = new THREE.Vector3();
+function seeSun(scene, U) {
+    let r = suns.get(scene);
+    if (!r || --r.wait < 0 || (r.light && !r.light.parent)) {
+        let best = null;
+        scene.traverse((l) => { if (l.isDirectionalLight && l.visible && (!best || l.intensity > best.intensity)) best = l; });
+        suns.set(scene, r = { light: best, wait: best ? 90 : 10 });
+    }
+    const l = r.light;
+    if (!l) return;
+    l.updateWorldMatrix(true, false); l.target.updateWorldMatrix(true, false);
+    U.sun.value.setFromMatrixPosition(l.matrixWorld).sub(aim.setFromMatrixPosition(l.target.matrixWorld)).normalize();
+    U.sunColor.value.copy(l.color).multiplyScalar(l.intensity);
 }
 
 export function raptorEye(src, U = null) {
@@ -112,12 +119,12 @@ export function raptorEye(src, U = null) {
     const c = texture(map, c0.add(vec2(h.x, h.y.negate()).mul(E.k)));
     m.colorNode = c.rgb.mul(mix(float(0.55), float(1.15), smoothstep(5.5, -5.5, h.y)));                          // light that falls in from above lights the iris' lower half
     m.normalNode = N;
-    m.roughness = 0.5; m.metalness = 0; m.clearcoat = 1.0; m.clearcoatRoughness = 0.02; m.clearcoatNormalNode = N; m.ior = E.ior;
+    m.roughness = 0.5; m.metalness = 0; m.clearcoat = E.coat ?? 1.0; if (E.coat !== undefined) m.specularIntensity = E.coat; m.clearcoatRoughness = 0.02; m.clearcoatNormalNode = N; m.ior = E.ior;
     if (U) {                                                                                                     // the wet glint: sun and bright sky mirrored in the cornea, brow or no brow
         const { cameraViewMatrix, vec4 } = THREE;
         const L = normalize(cameraViewMatrix.mul(vec4(U.sun, 0)).xyz), up = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz), V = positionViewDirection, R = V.negate().add(N.mul(dot(V, N).mul(2)));
         const sky = smoothstep(0.30, 0.62, dot(R, up)).mul(smoothstep(0.98, 0.80, dot(R, up)));
-        m.emissiveNode = U.sunColor.mul(smoothstep(0.9905, 0.9965, dot(R, L)).mul(1.5)).add(sky.mul(0.085));
+        m.emissiveNode = U.sunColor.mul(smoothstep(0.9905, 0.9965, dot(R, L)).mul(1.5)).add(sky.mul(E.sky ?? 0.085));
     }
     m.name = src.name;
     return m;
@@ -156,6 +163,5 @@ export function mountPlumage(api, gltf, U, bones, group, opts = {}) {
         group.updateMatrixWorld(true);
     };
     if (opts.pose !== false && clips[opts.pose ?? 'perch']) api.takePose(opts.pose ?? 'perch');
-    const inner = api.update;
-    api.update = (t) => { inner(t); followSun(U, group, t); };
+    stanceSize(api, group, gltf.userData?.bestiary?.levels_by_stance);                                                                                   // his lighter levels go by the size he has as he stands: wings shut, he is half of what he was built
 }
