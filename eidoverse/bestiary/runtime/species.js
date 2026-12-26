@@ -91,7 +91,7 @@ export const SPECIES = {
         velvetEye: 1.4,
         coat: { path: 'work/bestiary/animals_in_progress/models/tiger_fur_WIP.glb', asset: 'tiger_coat', shadows: true } },
     // THE COUGAR, a grown male of about 62 kg, 0.69 m at the shoulder: a light mesh, the short coat painted hair by hair, longer hair at throat, belly, seat, chin and tail as cards, living eyes (animal_eye.js), whiskers, a mouth that opens on gums, teeth and tongue.
-    // How he moves stands in his glb (motion.quad): c.speed(1.08) walks (a stride of 1.06 m), 2.2 trots, 5.6 gallops; c.animal.pose('yawn' | 'hiss' | 'half'), c.animal.look(40, -10), c.animal.ears('back'); no sit and no lying down yet
+    // How he moves stands in his glb (motion.quad): c.speed(1.08) walks (a stride of 1.06 m), 2.2 trots, 5.6 gallops; c.animal.pose('sit' | 'lie' | 'yawn' | 'hiss' | 'half') (sits down over his hind paws, lies down out of the sit, pose('stand') gets up), c.animal.look(40, -10), c.animal.ears('back')
     cougar: { path: 'work/bestiary/animals_in_progress/models/cougar_WIP.glb', asset: 'cougar',
         velvetEye: 1.4,
         coat: { path: 'work/bestiary/animals_in_progress/models/cougar_fur_WIP.glb', asset: 'cougar_coat', shadows: true } },
@@ -210,9 +210,13 @@ export const SPECIES = {
     harvester_ant: { path: 'work/bestiary/animals_in_progress/models/harvester_ant_WIP.glb', asset: 'harvester_ant' },
     // other ants out of the harvester's program by numbers
     big_headed_soldier: { path: 'work/bestiary/animals_in_progress/models/big_headed_soldier_WIP.glb', asset: 'big_headed_soldier' },
+    carpenter_ant: { path: 'work/bestiary/animals_in_progress/models/carpenter_ant_WIP.glb', asset: 'carpenter_ant' },
     leafcutter_ant: { path: 'work/bestiary/animals_in_progress/models/leafcutter_ant_WIP.glb', asset: 'leafcutter_ant' },
+    harvester_queen: { path: 'work/bestiary/animals_in_progress/models/harvester_queen_WIP.glb', asset: 'harvester_queen' },
     // the earthworm (Lumbricus terrestris, a grown nightcrawler, 145 mm at rest): 150 rings, wet skin light goes through (runtime/ringed_skin.js); one draw, four levels; how he crawls: runtime/crawl.js, c.life.programme([...]); crumbs of soil on him: runtime/crumbs.js
     earthworm: { path: 'work/bestiary/animals_in_progress/models/earthworm_WIP.glb', asset: 'earthworm' },
+    // THE STROBILISK, our own invented animal (60 cm at the shoulder): its glb says how it walks (extras.bestiary.motion, quadruped.js), its cone lives by runtime/cone_mantle.js
+    strobilisk: { path: 'work/bestiary/animals_in_progress/models/strobilisk_WIP.glb', asset: 'strobilisk' },
     // (A1) the human's glb (H4d, the canonical base) for the runtime's non-VRM path (the limbed biped case; B1 builds the VRM path)
     human: { path: 'work/bestiary/human/h4d/build/glb/human_F.glb', asset: 'human_F',
         variants: { M: { path: 'work/bestiary/human/h4d/build/glb/human_M.glb', asset: 'human_M' } } },
@@ -223,9 +227,6 @@ SPECIES.wolf = SPECIES.grey_wolf;
 
 // STILL BEING MADE, not public yet: create({ species }) says so instead of "unknown species"
 export const NOT_YET = {
-    carpenter_ant: '',
-    harvester_queen: '',
-    strobilisk: '',
 };
 
 // a new base by name (its glb's path or ASSETS key; the rest comes from the glb)

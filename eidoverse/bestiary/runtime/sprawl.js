@@ -26,7 +26,7 @@
 //              drag { touch, end, root, out } the tail's line: it reaches the ground after this share of its length, its end is carried so high, it leaves the hips and ends at these slopes; stand: the same while he stands
 //   tailUnder  how deep the tail's underside lies below each of its joints; slide: how far the shoulder runs along the breastbone; gular: how far the throat goes down as it pumps [at rest, after an effort]
 //   poses      { name: { at, turn, spine, neck, head, tail, lid, jaw, look, legs: { fL: { at, turn, swing }, ... } } } the whole stance, solved in the forge (belly, chin and tail truly on the ground); a leg with air: 1 hangs from its shoulder
-//              (hang: the wrist's place from it, sideways out, up, forward; loose: the foot hangs from its shank however that is turned); slump: his tail sinks to the ground whichever way his hips lie; kick: his limbs in the air strike out; heave: he is out of breath, his flanks go; sweep: his tail works from side to side (degrees a joint); knead: hands and claws seek a better hold; when, leave: { fL: [a, b], .. } when each foot goes on the way in and out (shares of the time), trunk, back: the same for the trunk;
+//              (hang: the wrist's place from it, sideways out, up, forward; loose: the foot hangs from its shank however that is turned); slump: his tail sinks to the ground whichever way his hips lie; kick: his limbs in the air strike out; heave: he is out of breath, his flanks go; sweep: his tail works from side to side (degrees a joint); trail: a tail that is laid down whole: it goes with the hips, its bend to the side arrives later toward the tip, by this share of the time, and its thin end lies on the ground; knead: hands and claws seek a better hold; when, leave: { fL: [a, b], .. } when each foot goes on the way in and out (shares of the time), trunk, back: the same for the trunk;
 //              flat: how the belly spreads as he lies [wider, flatter, up]; bag: how the throat's skin hangs [m down, wider, deeper]; calm: how much of his weight the ground carries; sway: how much he rocks
 import { gaitScheduler, hash01 } from './locomotion.js';
 import { skeletonOf, clockOf, drift } from './quadruped.js';
@@ -288,6 +288,8 @@ export function sprawlMotion(bones, seed, group, sp, opts = {}, chains = [], rec
         if (q.drag) { const s = q.tail.map((a) => (Array.isArray(a) ? a[0] : a)), u = tailLine(q.at, q.turn, s, q.drag, { x: 0, z: 0, th: 0 }, FLAT); POSE[n].tail = s.map((a, i) => [a, u[i]]); }
     }
     const poseOf = (n) => POSE[n] ?? null;
+    // (a tail that is laid down whole lies along the ground as it is, hills and hollows)
+    const laidOn = (q, b, lie) => { if (!GY || !q?.trail) return q; const s = q.tail.map((a) => a[0]), u = tailLine(q.at, q.turn, s, q.drag, b, lie); return { ...q, tail: s.map((a, i) => [a, u[i]]) }; };
     // (the same stance a little farther on: animal.pose('wrestle', { shift: [to his left, ahead] }) in metres: he steps there)
     const moved = new Map();
     function shifted(n, d) {
@@ -302,10 +304,12 @@ export function sprawlMotion(bones, seed, group, sp, opts = {}, chains = [], rec
     // (when: { fL: [a, b], .. } each foot's share of the time; trunk: [a, b] the trunk's)
     // (ease 'fall': a body that loses its footing goes faster and faster, strikes the ground at nine tenths of the time and gives once)
     const HIT = 0.88, falling = (x) => (x < HIT ? Math.pow(x / HIT, 2.1) : 1 - 0.035 * Math.sin(Math.PI * (x - HIT) / (1 - HIT)));
-    function between(A, B, k, when, trunk, ease) {
+    // (trail: his tail goes down and up with his hips, but its bend to the side runs along it like a wave: the tip begins, and arrives, later by this share of the time)
+    function between(A, B, k, when, trunk, ease, trail = 0) {
         if (k <= 0) return A;
         const x_ = clamp(trunk ? (k - trunk[0]) / (trunk[1] - trunk[0]) : k, 0, 1), e = ease === 'fall' ? falling(x_) : smoother(x_), o = {};
         for (const q of ['at', 'turn', 'spine', 'neck', 'head', 'tail', 'jaw', 'lid', 'look', 'flat', 'bag', 'thick', 'press', 'slump', 'kick', 'heave', 'sweep', 'knead']) o[q] = deep(A[q], B[q] ?? A[q], e);
+        if (trail > 0) { o.laid = true; o.tail = o.tail.map(([, up], i) => [mix(A.tail[i][0], B.tail[i][0], smoother((k - trail * i / (NT - 1)) / (1 - trail))), up]); }
         o.legs = {};
         for (const L of legs) {
             const a = A.legs[L.name], b = B.legs[L.name], f = 0.12 + 0.17 * ORDER[L.name], [f0, f1] = when?.[L.name] ?? [f, f + 0.30], u = clamp((k - f0) / (f1 - f0), 0, 1), s = ease === 'fall' ? e : smoother(u);
@@ -336,8 +340,8 @@ export function sprawlMotion(bones, seed, group, sp, opts = {}, chains = [], rec
         let S = S0, calm = 0, sway = 0, was = null;
         for (const e of lists.pose) {
             if (e.t > t) break;
-            const k = clamp((t - e.t) / Math.max(e.d, 1e-3), 0, 1), to = e.v == null || e.v === 'stand' ? null : shifted(e.v, e.shift);
-            S = to ? between(S, to, k, e.when ?? to.when, e.when ? e.trunk ?? to.trunk : to.trunk, e.ease) : between(S, S0, k, was?.leave, was?.back);
+            const k = clamp((t - e.t) / Math.max(e.d, 1e-3), 0, 1), to = e.v == null || e.v === 'stand' ? null : laidOn(shifted(e.v, e.shift), b, lie);
+            S = to ? between(S, to, k, e.when ?? to.when, e.when ? e.trunk ?? to.trunk : to.trunk, e.ease, to.trail) : between(S, S0, k, was?.leave, was?.back, undefined, was?.trail);
             calm = mix(calm, to ? to.calm ?? 1 : 0, smoother(k));
             sway = mix(sway, to?.sway ?? 0, smoother(k));
             was = to ?? was;
@@ -419,8 +423,8 @@ export function sprawlMotion(bones, seed, group, sp, opts = {}, chains = [], rec
             const sw = S.sweep ? S.sweep * (0.30 + 1.1 * i / NT) * Math.sin(TAU * 0.62 * t - 0.30 * i + 5 * hash01(403, seed)) * (0.75 + 0.4 * D_[5](0.9 * t)) : 0, lies = S.turn[2] * R;                 // (to his sides on his feet; along the ground, too, when he lies on one)
             D = D.clone().multiply(ypr(-(S.tail[i][0] + sw * Math.cos(lies)), -(S.tail[i][1] + sw * Math.sin(lies))));
             if (S !== S0 && i < NT - 1) {
-                const d = TR[i].clone().applyQuaternion(D), low = 0.004 + rec.tailUnder[i + 1] * 0.8 + rise(tp.x + TL[i] * d.x, tp.z + TL[i] * d.z), most = (i < 7 ? 19 : 13) * R, to = Math.asin(clamp((low - tp.y) / (1.7 * TL[i]), -0.97, 0.97)) - Math.asin(clamp(d.y, -1, 1)), under_ = tp.y + TL[i] * d.y < low;
-                const a = clamp(under_ ? Math.max(to, 0) : to * S.slump, -most, most), ax = new V3().crossVectors(d, UP);
+                const d = TR[i].clone().applyQuaternion(D), low = (S.laid ? Math.min(rec.tailUnder[i + 1] - 0.002, 0.004 + rec.tailUnder[i + 1] * 0.8) : 0.004 + rec.tailUnder[i + 1] * 0.8) + rise(tp.x + TL[i] * d.x, tp.z + TL[i] * d.z), most = (i < 7 ? 19 : 13) * R, to = Math.asin(clamp((low - tp.y) / (1.7 * TL[i]), -0.97, 0.97)) - Math.asin(clamp(d.y, -1, 1)), under_ = tp.y + TL[i] * d.y < low;
+                const a = clamp(under_ ? Math.max(to, 0) * (S.laid ? ss(0, 0.012, low - tp.y - TL[i] * d.y) : 1) : to * S.slump, -most, most), ax = new V3().crossVectors(d, UP);
                 if (a && ax.lengthSq() > 1e-6) D = new Q().setFromAxisAngle(ax.normalize(), a).multiply(D);
                 tp.addScaledVector(TR[i].clone().applyQuaternion(D), TL[i]);
             }

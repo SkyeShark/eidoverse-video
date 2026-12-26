@@ -1,7 +1,8 @@
 // remixes.js: THE DOOR OF ALL REMIXES. One short recipe a creature, by its name: which animal he is, what he wears of others, with which numbers. It loads what the recipe names and nothing else.
 //
 //     const d = await Bestiary.create({ remix: 'dragon' });                       every other word of the call goes to the animal himself: { remix: 'dragon', seed: 3, auto: false }
-//     const d = await Bestiary.create({ remix: { name: 'dragon', parts: { horns: false } } });     other words for one part, or a part left away (variant: '<name>': one of the recipe's variants)
+//     const d = await Bestiary.create({ remix: { name: 'dragon', parts: { horns: false } } });     other words for one part, or a part left away
+//     const j = await Bestiary.create({ remix: 'jackalope', variant: 'velvet' });   one of the recipe's variants
 //     d.worn.wings        each part under its name, as its module gave it (.group, its own words)
 //     d.remix             { name, variant, recipe, cost() }: cost() counts what is drawn of him now { triangles, draws, parts }
 //     everything the animal could do before he still can: d.speed(0.3), d.animal.pose('bask'), d.walkTo(1, 2) ...
@@ -41,6 +42,19 @@ export const RECIPES = {
         table: (q) => { for (const g of q.gaits) { g.hips += 0.007; g.pitch -= 1.0; g.tilt *= 1.35; g.sway *= 1.3; g.bend *= 0.86; g.bob = [g.bob[0] * 1.4, g.bob[1]]; g.stride = [g.stride[0] * 0.95, g.stride[1]]; for (const k of ['f', 'h']) g.duty[k] = Math.min(0.80, g.duty[k] + 0.012); } },
         // (lying down he does not throw his head farther up than ten degrees: the horns' tips would touch his back)
         parts: { wings: { from: './skin_wings.js', wear: 'wearSkinWings' }, horns: { from: './horns.js', wear: 'wearHorns', as: 'komodo_dragon', path: 'work/bestiary/animals_in_progress/models/dragon_horns_WIP.glb', fringe: false } },
+    },
+    // ---- jackalope: the horned hare of the American West. c.worn.antlers.tips(): where their ends are now
+    jackalope: {
+        says: 'a desert cottontail with a small crown of antlers: six points on real stalks between eye and ear, a burr of knobs, ends worn to ivory',
+        animal: { species: 'desert_cottontail' },
+        // (his head weighs a little more now: at rest the neck stands steeper and the crown over it; when his forepaws come down head and neck go on for a moment and come back late; in the bound he lifts his nose and the crown lies back)
+        table: (q) => {
+            const land = { creep: [0.52, 1.0, -3, -2], hop: [0.66, 3.0, -2, -2], bound: [0.75, 3.4, 1, -5], spot: [0, 0, -4, -2] };
+            for (const g of q.gaits) { const [at, dip, neck, nod] = land[g.name] ?? [0, 0, 0, 0]; for (const k of g.keys) { const c = Math.cos(2 * Math.PI * (k[0] - at)); k[4] += neck + dip * c; k[5] += nod + 1.2 * dip * c; } }
+            for (const [n, p] of Object.entries(q.poses)) if (n !== 'graze') { p.T[4] -= 4; p.T[5] -= 2; }
+        },
+        parts: { antlers: { from: './antlers.js', wear: 'wearAntlers' } },
+        variants: { velvet: { parts: { antlers: { velvet: 1 } } } },
     },
     // ---- winged_lion: his size, his colours and how the shut wing goes under the mane stand in WEARERS (worn_wings.js, row `lion`); c.wings.fold(0, 1.0) opens them, .beat(1.4) .. .beat(false), .fold(1, 1.2) shuts them; or { remix: 'winged_lion', wings: { schedule: [[0.6, { fold: 0, in: 1 }], [1.8, { beat: 1.4 }], [3.3, { beat: 0 }], [3.8, { fold: 1, in: 1.2 }]] } }
     winged_lion: {

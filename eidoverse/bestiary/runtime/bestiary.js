@@ -2614,7 +2614,7 @@ export function radialMotion(bones, seed, group, sp, opts = {}, mounts = {}, rea
 // beetle's life and pistons; its header there)
 
 export async function create(opts = {}) {
-    if (opts.remix) return (await import('./remixes.js')).remix(opts, create);          // A CREATURE PUT TOGETHER FROM SEVERAL ANIMALS, by its name: create({ remix: 'dragon' }) (runtime/remixes.js: the door, its recipes, its manual)
+    if (opts.remix) return (await import('./remixes.js')).remix(opts, create);          // A CREATURE PUT TOGETHER FROM SEVERAL ANIMALS, by its name: create({ remix: 'jackalope' }) (runtime/remixes.js: the door, its recipes, its manual)
     // (B1) THE HUMAN on the VRM path (runtime/human.js: the controller's walk, the face driver, the talk visemes; the body glb by
     // sex, outfit and hand, the hair a coat on its bones); opts.vrm false (or motion 'limbed' / 'none') keeps A1's limbed biped on
     // the plain glb below (the solver's case). Loaded only when asked: a scene without a human never reads human.js

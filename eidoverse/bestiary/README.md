@@ -31,23 +31,23 @@ own entry point: the existing `Bestiary.create` characters and outfit API below 
 
 ## Animals in progress
 
-[54 realistic animals that load by name](../../work/bestiary/animals_in_progress/README.md), with pictures, their
+[57 realistic animals that load by name](../../work/bestiary/animals_in_progress/README.md), with pictures, their
 costs and what is still wrong with each: grey wolf, coyote, red fox, lion, tiger, cougar, brown bear, house cat,
 desert cottontail, brown rat, llama, desert bighorn ram, horse, red deer stag, red deer hind, red deer calf, African
 elephant bull, domestic pig, entelodont, platypus, ground pangolin, desert tortoise, Komodo dragon, Arizona alligator
 lizard, pallid bat, Sonoran Desert toad, northern leopard frog, red-tailed hawk, greater roadrunner, western gull,
 red-crowned crane, hen, rooster, chick, tiger shark, Greenland shark, koi, honey bee, Mexican redknee tarantula,
 tarantula hawk, giant desert hairy scorpion, bold jumping spider, water strider, Eastern firefly, monarch butterfly,
-luna moth, yucca moth, earthworm, red harvester ant, big-headed ant soldier, leafcutter ant, and the octopus, the stag
-beetle and a lighter axolotl. They walk, swim, fly and rest by themselves, and can wear each other's wings, horns and
-hides, and machine legs on the left, the right or both sides. Everything there is **work in progress** and will still
-change.
+luna moth, yucca moth, earthworm, red harvester ant, big-headed ant soldier, carpenter ant, leafcutter ant, harvester
+ant, young queen, strobilisk, and the octopus, the stag beetle and a lighter axolotl. They walk, swim, fly and rest by
+themselves, and can wear each other's wings, horns and hides, and machine legs on the left, the right or both sides.
+Everything there is **work in progress** and will still change.
 
 ## What works today
 
 | Kind | What loads | How |
 |---|---|---|
-| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; and 51 [animals in progress](../../work/bestiary/animals_in_progress/README.md) | `Bestiary.create({ species, variant })` |
+| Creatures | octopus; stag beetle with five variants (cinematic, crystal, ice, cyborg, cyborg + crystal); axolotl; and 54 [animals in progress](../../work/bestiary/animals_in_progress/README.md) | `Bestiary.create({ species, variant })` |
 | Cyborg parts on an animal | machine forelegs with paws, legs with hooves, digging legs, eyes, a mechanical tentacle; left, right or both, in several looks | `Bestiary.create({ species: 'grey_wolf', cyborg: { foreleg: 'both', style: 'black_gold' } })` (who wears what: the animals' page above) |
 | Humans | a base woman and a base man (VRM 1.0, 116 joints), four outfits each, robot hands, 15 hair styles | `Bestiary.create({ species: 'human', sex, outfit, hand, hair })` |
 | Accessories | top hat, round glasses, peaked cap, monocle (in the runtime's table); more hats and soft props as files | `creature.wear(await Bestiary.accessory(name[, { path }]))` |
