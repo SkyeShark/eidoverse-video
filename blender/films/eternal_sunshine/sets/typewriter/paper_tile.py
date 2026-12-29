@@ -1,0 +1,19 @@
+"""typing paper as it is: 100,000 fibres of true size laid one over the other on a tile that repeats -> tex/paper.png (R height, G tone of the uppermost fibre, B how thick the sheet is there and its specks).   python paper_tile.py
+36 x 36 mm, 2048 pixels; fibres .6 to 2.6 mm long, .013 to .045 mm wide"""
+import cv2, os, time, numpy as np
+from scipy.ndimage import gaussian_filter
+H = os.path.dirname(os.path.abspath(__file__)); t0 = time.time(); SIZE, PX = 36.0, 2048; k = PX / SIZE; r = np.random.default_rng(4); h = np.zeros((PX, PX), np.float32); tone = np.full((PX, PX), .5, np.float32)
+g = lambda s, sd: (lambda a: a / a.std())(gaussian_filter(np.random.default_rng(sd).normal(size=(PX, PX)), s, mode='wrap')); floc = .6 * g(95, 1) + .5 * g(38, 2) + .25 * g(14, 3)                       # clouds one sees when the sheet is held to the light
+N, M, V = 1600, 40, np.linspace(-1, 1, 5)
+for b in range(66):
+    x, y = r.uniform(0, SIZE, N * 2), r.uniform(0, SIZE, N * 2); p = floc[(y * k).astype(int) % PX, (x * k).astype(int) % PX]; q = r.random(N * 2) < 1 / (1 + np.exp(-1.3 * p)); x, y = x[q][:N], y[q][:N]; n = len(x); L = np.clip(r.lognormal(np.log(1.35), .42, n), .4, 2.8); w = np.clip(r.lognormal(np.log(.026), .36, n), .012, .055); a = np.where(r.random(n) < .3, r.normal(0, .6, n), r.uniform(0, 6.283, n)); s = np.linspace(-.5, .5, M)[None]
+    th = a[:, None] + r.normal(0, .55, (n, 1)) * s * 2 + r.normal(0, .28, (n, 1)) * np.sin(6.283 * (s * r.uniform(.8, 2.4, (n, 1)) + r.random((n, 1)))); c, d = np.cos(th), np.sin(th); X = x[:, None] + np.cumsum(c, 1) * (L / M)[:, None]; Y = y[:, None] + np.cumsum(d, 1) * (L / M)[:, None]
+    ix = lambda A: np.floor(A * k).astype(np.int32) % PX; base = h[ix(Y), ix(X)]; z = base
+    for _ in range(4): z = np.maximum(base, .25 * np.roll(z, 1, 1) + .5 * z + .25 * np.roll(z, -1, 1)); z[:, 0] = z[:, 1]; z[:, -1] = z[:, -2]
+    z = base + (z - base) * .45; m = int(np.ceil(L.max() * k * 1.3 / M)); sub = (np.arange(m) / m)[None, None]; up = lambda A: (A[:, :-1, None] * (1 - sub) + A[:, 1:, None] * sub).reshape(n, -1); Xf, Yf, Zf, C, S = up(X), up(Y), up(z), up(c), up(d); t = w * .24
+    for v in V: xx, yy = Xf - S * v * w[:, None] / 2, Yf + C * v * w[:, None] / 2; j, i = ix(yy), ix(xx); zz = (Zf + (t * (1 - .75 * v * v + (.35 if abs(v) == .5 else 0)))[:, None]).astype(np.float32); top = zz > h[j, i]; np.maximum.at(h, (j, i), zz); tn = np.repeat(r.random(n)[:, None], zz.shape[1], 1); tone[j[top], i[top]] = tn[top]
+    h -= .0011 * (b > 6)                                                                        # pressed: what lies below sinks
+h = gaussian_filter(h, .55, mode='wrap'); low = gaussian_filter(h, 22, mode='wrap'); fine = h - low; fine = np.clip(fine, *np.percentile(fine, (.3, 99.7))); print('NOTE relief of the fibres, mm: spread', round(float(fine.std()), 4), 'from', round(float(fine.min()), 4), 'to', round(float(fine.max()), 4)); hh = fine / (fine.max() - fine.min()) + (low - low.mean()) * 4; hh = (hh - hh.min()) / (hh.max() - hh.min())
+sp = np.zeros((PX, PX), np.float32)
+for _ in range(70): cx, cy, rr = r.uniform(0, PX, 2).tolist() + [float(np.clip(r.lognormal(np.log(1.6), .5), .7, 5))]; cv2.ellipse(sp, (int(cx * 16), int(cy * 16)), (int(rr * 16), int(rr * r.uniform(8, 16))), float(r.uniform(0, 180)), 0, 360, float(r.uniform(.3, 1)), -1, cv2.LINE_AA, 4)
+f = np.clip(.5 + floc * .13, .02, .98) * .8; out = np.stack([np.where(sp > 0, .8 + .2 * sp, f), np.clip(gaussian_filter(tone, .7, mode='wrap'), 0, 1), hh], -1); cv2.imwrite(os.path.join(H, 'tex', 'paper.png'), (np.clip(out, 0, 1) * 65535).astype(np.uint16)); gy, gx = np.gradient(fine * 1000 / (1000 / k)); cv2.imwrite(os.path.join(H, 'looks', 'paper_tile.jpg'), np.clip(150 - 420 * (gx + .5 * gy) , 0, 255).astype(np.uint8)[:1000, :1400], [1, 92]); print('SAVED tex/paper.png', round(os.path.getsize(os.path.join(H, 'tex/paper.png')) / 1e6, 1), 'MB', round(time.time() - t0, 1), 's')

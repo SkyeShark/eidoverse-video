@@ -1,0 +1,15 @@
+# made here, never committed
+out/
+looks/
+cache/
+dev/
+__pycache__/
+*.blend1
+*.blend@
+# joined from sets/shore/parts by film/make.py unpack
+sets/shore/shore.blend
+sets/shore/shore_new.blend
+# made by audio/score.py and audio/mix.py
+audio/music/*.wav
+audio/mix.wav
+audio/mix_open.wav

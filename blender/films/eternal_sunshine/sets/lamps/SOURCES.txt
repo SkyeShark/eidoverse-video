@@ -1,0 +1,2 @@
+fingerprints on the enamel (painted into its roughness)   Fingerprints004, https://ambientcg.com/a/Fingerprints004, CC0
+Everything else (geometry, wear, drawing, materials) is made by the scripts in this folder.

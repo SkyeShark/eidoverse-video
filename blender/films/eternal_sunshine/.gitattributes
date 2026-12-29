@@ -1,0 +1,8 @@
+*.blend binary
+*.npz binary
+*.exr binary
+*.hdr binary
+*.ttf binary
+*.wav binary
+*.flac binary
+*.ogg binary
