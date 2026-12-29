@@ -1,0 +1,7 @@
+Everything taken from elsewhere is CC0 (public domain); the rest is built or painted by the scripts in this folder.
+polyhaven.com (https://polyhaven.com/a/<id>, CC0)
+  textures  raw_wooden_floor_01 (bare wood: wood_c, wood_n), wood_peeling_paint_weathered (how paint leaves wood), wood_table_worn (desk), distressed_painted_planks (dents, strokes and stains of all paint: plank_d, plank_n), rough_linen, caban, poly_wool_herringbone (cloth)
+  models    painted_wooden_chair_02 (chair), old_bed_frame (bed), desk_lamp_arm_01 (desk lamp, on a foot of its own, in its own colour), alarm_clock_01, namaqualand_stones_01 (three stones)
+ambientcg.com (https://ambientcg.com/a/<id>, CC0)
+  Scratches004, SurfaceImperfections014, Fingerprints006 (metal: traces.jpg), SurfaceImperfections013 (hairs and crumbs in the dust: lint.jpg)
+Numerals of the wall clock: drawn with PT Serif (Open Font License).

@@ -1,0 +1,3 @@
+type      Cutive Mono, SIL Open Font License 1.1, https://github.com/google/fonts/tree/main/ofl/cutivemono   (the letters of the machine, made heavier and rounder in glyphs.py)
+legends   Jost, SIL Open Font License 1.1, https://github.com/google/fonts/tree/main/ofl/jost   (key legends, figures of the scale)
+Everything else is own work: build.py, mats.py, glyphs.py, paper_tile.py, pencil_strokes.py, pencil_build.py, world_ground.py, world_build.py.

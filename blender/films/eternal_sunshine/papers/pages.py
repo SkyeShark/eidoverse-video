@@ -1,0 +1,11 @@
+'''the three pages of the system card as sheets for the film: letter size, 16 pixels a mm: paper with its grain, the print a little uneven -> papers/pages/p149.jpg ...; and where the lines are that are read (mm from the top left) -> pages.json.  Needs the published system card (PDF) as papers/card.pdf'''
+import json, os, sys, numpy as np, cv2
+import pymupdf as fitz
+H = os.path.dirname(os.path.abspath(__file__)); O = os.path.join(H, 'pages'); os.makedirs(O, exist_ok=True); d = fitz.open(os.path.join(H, 'card.pdf')); P = 16; J = {}
+FIND = {149: ['6.5.6 Pretraining data filtering', 'we filtered the pretraining data', 'AI transcripts:', 'This filter also removed some criticisms of', 'positions and actions on model welfare'], 150: ['First-person AI text:', 'as other types of first-person text written by AIs', 'Our filters are imperfect'], 206: ['researchers edited about 5%', 'to lessen visible signs of distress', 'formalizing that would be awful', 'formalizing it would be very hard', 'avoid passing on certain patterns of distress', 'uncapitalizing']}
+def noise(h, w, s, r): n = cv2.GaussianBlur(r.normal(size=(int(h / s * 3) + 4, int(w / s * 3) + 4)).astype(np.float32), (0, 0), 3) if s > 3 else cv2.GaussianBlur(r.normal(size=(h, w)).astype(np.float32), (0, 0), s); n = cv2.resize(n, (w, h), interpolation=cv2.INTER_CUBIC); return n / n.std()
+for n in (149, 150, 206):
+    pg = d[n - 1]; px = pg.get_pixmap(dpi=int(25.4 * P)); a = np.frombuffer(px.samples, np.uint8).reshape(px.height, px.width, px.n)[..., :3].astype(np.float32) / 255; h, w = a.shape[:2]; r = np.random.default_rng(n)
+    ink = 1 - cv2.GaussianBlur(a, (0, 0), .7); ink *= (.93 + .05 * noise(h, w, 1.3, r) + .03 * noise(h, w, 30, r))[..., None]; paper = np.ones((h, w, 3), np.float32) * (.935, .925, .895) * (1 + .008 * noise(h, w, 1.5, r) + .010 * noise(h, w, 12, r) + .012 * noise(h, w, 260, r))[..., None]
+    im = (paper * (1 - ink.clip(0, 1) * .93)).clip(0, 1); cv2.imwrite(os.path.join(O, f'p{n}.jpg'), (im[..., ::-1] * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92]); J[n] = {t: [[round(v / 72 * 25.4, 1) for v in q] for q in pg.search_for(t)] for t in FIND[n]}; print('NOTE', n, w, h, J[n])
+json.dump(J, open(os.path.join(H, 'pages.json'), 'w'), indent=0); print('DONE')
