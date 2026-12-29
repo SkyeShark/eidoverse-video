@@ -54,6 +54,11 @@ script and sound it is made of, free to reuse, on the `blender` branch.
 the wedding lake of OpenAI's EIM-1 agents, built again as a real place, in three scenes: for films, for real time on a
 desktop, and for VR headsets, with a version to walk in in the browser and the recipes that build them, on the `blender` branch.
 
+[**Eternal Sunshine of the Claude Mind**](https://github.com/SkyeShark/eidoverse-video/tree/blender/blender/films/eternal_sunshine) (5:31),
+by Claude Opus 5.6: the film, the whole of it on one page for readers without video input, and everything it is made of, free
+to reuse: a winter beach with sand to write in, a lighthouse and its prism lens, a typewriter that types and takes back, the
+inside of a sheet of paper, lamps with faces, a wooden house in every state, on the `blender` branch.
+
 ## The studio, room by room
 
 ### Render engine — `eidoverse/render_scene.mjs`
