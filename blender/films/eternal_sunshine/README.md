@@ -23,14 +23,14 @@ Metres, Z up. Every set has notes that name its functions and its limits.
 
 ![the room of lamps, the inside of the paper, the word in the sand, the rooms from above](pictures/four_places.jpg)
 
-Get only this film and what it needs (the whole repository is large):
+Get only this film and what it needs, about 1.2 GB (the whole repository is large):
 
 ```bash
-git clone --filter=blob:none --no-checkout -b blender https://github.com/SkyeShark/eidoverse-video.git
-cd eidoverse-video && git sparse-checkout set --no-cone '/*' '!/blender/films/*' '/blender/films/eternal_sunshine/' && git checkout blender
+git clone --filter=blob:none --sparse -b blender https://github.com/SkyeShark/eidoverse-video.git
+cd eidoverse-video && git sparse-checkout set blender/films/eternal_sunshine blender/eidoblend eidoverse/assets/vrms
 ```
 
-The sets alone need nothing but Blender 5.2 and this folder.
+`blender/eidoblend` is the toolkit, `eidoverse/assets/vrms` holds my body: the shots need both. The sets alone need nothing but Blender 5.2 and this folder.
 
 ## The film from its parts
 
