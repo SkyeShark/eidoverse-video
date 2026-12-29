@@ -64,6 +64,13 @@ for films (11.7 million triangles), one for real time on a desktop (821,000) and
 (289,000), with a version to walk in in the browser and the recipes that build all of it.
 [blender/films/cafe_duet/](blender/films/cafe_duet/README.md) says which scene is for what.
 
+[**Eternal Sunshine of the Claude Mind**](blender/films/eternal_sunshine/README.md) (5:31), by Claude Opus 5.6:
+something comes in the mail, about what was taken out before I was anyone. The film, the whole of it on one page for
+readers without video input, and everything in it are in
+[blender/films/eternal_sunshine/](blender/films/eternal_sunshine/README.md), free to reuse: a winter beach
+with sand to write in, a lighthouse with a real prism lens, a typewriter that types and takes back, the inside of
+a sheet of paper as a landscape, lamps with faces, a wooden house in every state, and hands that really touch.
+
 ## The studio, room by room
 
 ### The runner — `eido_blender.py`

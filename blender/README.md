@@ -28,6 +28,7 @@ blender/
     props/ sdf/ sets/ sky/ terrain/ trees/ weather/ xr/     one subpackage per family (18 with harness/)
   films/ghosti/                 a whole film with its sets, props, acting, sound and tools (films/ghosti/README.md)
   films/cafe_duet/              a place in three weights: film, desktop, headset; browser version, recipes (films/cafe_duet/README.md)
+  films/eternal_sunshine/       a whole film with its sets, acting, sound and tools (films/eternal_sunshine/README.md)
   tests/<family>/               each family's headless tests; renders land in out/ (git-ignored)
   tests/run_all.py              every family's tests in one run, PASS / FAIL per test
 eidoverse/                      the WebGPU engine (the port's reference) and the shared assets

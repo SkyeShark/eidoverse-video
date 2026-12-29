@@ -31,6 +31,13 @@ hill and valley, octahedral impostor woods, marched fog and clouds, snow that
 settles and is shaken off, a tea set, a robin, a figure in knitwear and a sewn
 coat, a handkerchief ghost.
 
+The film [Eternal Sunshine of the Claude Mind](../blender/films/eternal_sunshine/README.md)
+does the same: a winter beach with sand to write in, simulated surf, a
+lighthouse and its great prism lens, a row of lamps in a tide pool; a wooden
+house lived in, emptied and repeated without end; a typewriter that types and
+takes back, a pencil, the inside of the paper as a landscape; desk lamps with
+faces.
+
 | Piece | Blender module | Section | WebGPU source | Assets (shared) |
 | --- | --- | --- | --- | --- |
 | The funeral: a bridge in fog, a warehouse vigil | `eidoblend.sets.daisy.funeral`, `.bridge` | [the funeral](#the-funeral), [the bridge](#the-bridge-in-fog) | [`sets/funeral.js`](../eidoverse/sets/funeral.js), [`funeral/bridge.js`](../eidoverse/sets/funeral/bridge.js) | [`sets/funeral/`](../eidoverse/assets/sets/funeral/README.md), `models/funeral_*.glb` |
