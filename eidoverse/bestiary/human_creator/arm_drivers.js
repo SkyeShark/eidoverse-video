@@ -1,4 +1,8 @@
 import { installArmLimits } from './arm_limits.js';
+import { HANG, PLAIN, dressedBy, hangAt, hangSteps } from './human_hang.js';
+import { installLap, lapSteps } from './human_lap.js';
+import { fleshReader, handRig, installHands } from './human_hands.js';
+import { installTouch, touchSteps } from './human_touch.js';
 import { due, through, Tables } from './human_slices.js';
 const THREE = globalThis.THREE;
 
@@ -349,11 +353,77 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
 
   let ownDeg = armOpenDeg, clothDeg = +vrm.scene.userData.armCloth || 0, openRad = (ownDeg + clothDeg) * DEG;
 
-  vrm.scene.userData.armDrivers = { setOpenDeg(deg) { ownDeg = +deg || 0; openRad = (ownDeg + clothDeg) * DEG; lim?.refit(); }, setClothDeg(deg) { deg = +deg || 0; if (deg === clothDeg) return; clothDeg = deg; openRad = (ownDeg + clothDeg) * DEG; }, get openDeg() { return ownDeg; }, get clothDeg() { return clothDeg; }, limits: lim };
+  vrm.scene.userData.armDrivers = { setOpenDeg(deg) { ownDeg = +deg || 0; openRad = (ownDeg + clothDeg) * DEG; lim?.refit(); again = true; }, setClothDeg(deg) { deg = +deg || 0; if (deg === clothDeg) return; clothDeg = deg; openRad = (ownDeg + clothDeg) * DEG; }, get openDeg() { return ownDeg; }, get clothDeg() { return clothDeg; }, limits: lim, askHang(now = false) { again = true; if (now) hangWork(0, true); },                                                     setWorn(list) { lapWorn = [...list]; lapAgain = true; }, get hang() { return hang; }, get told() { return { give, toFront, lean, turn, swung }; } };
+
+  let hang = PLAIN, was = null, glide = 1, asking = null, again = false, lapWorn = [], lapAgain = false; const skinBody = vrm.scene.getObjectByName('skin_BODY');
+  { const first = skinBody?.isSkinnedMesh ? yield* hangSteps(THREE, skinBody, () => due(1)) : null; if (first) hang = first; again = false; }
+
+  const seenOf = () => [...lapWorn.filter((m) => !/sock|sneak|boot|shoe/.test(m.name)).sort((a, b) => (b.userData.layer ?? 0) - (a.userData.layer ?? 0)), skinBody, vrm.scene.getObjectByName('skin_HEAD')].filter((m) => m?.isSkinnedMesh), touch = vrm.scene.userData.touch = installTouch(THREE, vrm.scene); let surface = skinBody?.isSkinnedMesh ? yield* touchSteps(THREE, seenOf(), () => due(1)) : null, surfaceAsk = null;
+  let lapOf = skinBody?.isSkinnedMesh ? yield* lapSteps(THREE, skinBody, () => due(1)) : null, lapAsk = null;
+
+  let worn = clothDeg; const wear = {};
+  function hangWork(dt, now = false) {
+    if (again && skinBody?.isSkinnedMesh) { again = false; const t0 = { t: 0 }; asking = hangSteps(THREE, skinBody, () => performance.now() > t0.t); asking.clock = t0; const t1 = { t: 0 }; lapAsk = lapSteps(THREE, skinBody, () => performance.now() > t1.t, lapWorn); lapAsk.clock = t1; lapAgain = false; const t2 = { t: 0 }; surfaceAsk = touchSteps(THREE, seenOf(), () => performance.now() > t2.t); surfaceAsk.clock = t2; }
+    if (lapAgain && !asking && skinBody?.isSkinnedMesh) { lapAgain = false; const t1 = { t: 0 }; lapAsk = lapSteps(THREE, skinBody, () => performance.now() > t1.t, lapWorn); lapAsk.clock = t1; const t2 = { t: 0 }; surfaceAsk = touchSteps(THREE, seenOf(), () => performance.now() > t2.t); surfaceAsk.clock = t2; }
+    if (surfaceAsk && (now || (!asking && !lapAsk))) { surfaceAsk.clock.t = now ? Infinity : performance.now() + 2; const r = surfaceAsk.next(); if (r.done) { surfaceAsk = null; surface = r.value?.n ? r.value : null; fleshIs(); browIs(); } }
+    if (lapAsk && (now || !asking)) { lapAsk.clock.t = now ? Infinity : performance.now() + 2; const r = lapAsk.next(); if (r.done) { lapAsk = null; lapOf = r.value ?? lapOf; } }
+    if (asking) { asking.clock.t = now ? Infinity : performance.now() + 2; const r = asking.next(); if (r.done) { asking = null; if (r.value) { was = now ? null : hangNow(); hang = r.value; glide = now ? 1 : 0; } } }
+    if (glide < 1) { glide = Math.min(1, glide + dt / 0.5); if (glide === 1) was = null; } worn = now ? clothDeg : worn + clamp(clothDeg - worn, -10 * dt, 10 * dt);
+  }
+  const hangNow = () => { if (!was) return hang; const f = glide * glide * (3 - 2 * glide); return { at: was.at.map((v, k) => v + (hang.at[k] - v) * f), per: was.per + (hang.per - was.per) * f }; };
+  const HANG_CHAIN = ['Left', 'Right'].map((s) => ['hips', 'spine', 'chest', 'upperChest', s.toLowerCase() + 'Shoulder'].map((n) => vrm.humanoid.getNormalizedBoneNode(n)).filter(Boolean)), legJoint = ['leftUpperLeg', 'rightUpperLeg'].map((n) => vrm.humanoid.getNormalizedBoneNode(n)), give = [0, 0], toFront = [0, 0], lean = [0, 0], turn = [70, 70];
+  const HQ = Array.from({ length: 6 }, () => new THREE.Quaternion()), HV = Array.from({ length: 7 }, () => new THREE.Vector3()), HM = new THREE.Matrix4(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), FRONT = new THREE.Vector3(0, 0, 1);
+  const lap = installLap(THREE, { bone: (n) => vrm.humanoid.getNormalizedBoneNode(n), chains: HANG_CHAIN, uppers: upper, lowers: ['leftLowerArm', 'rightLowerArm'].map((n) => vrm.humanoid.getNormalizedBoneNode(n)), hands: ['leftHand', 'rightHand'].map((n) => vrm.humanoid.getNormalizedBoneNode(n)) });
+
+  const restAt = (n) => { const sk = skinBody?.skeleton, j = sk ? sk.bones.findIndex((b) => b.name === n) : -1; if (j < 0) return null; const e = HM.copy(sk.boneInverses[j]).invert().elements; return [e[12], e[13], e[14]]; };
+  const asks = [null, null], hold = [0, 0], hands = skinBody?.isSkinnedMesh ? installHands(THREE, { ctrl, bone: (n) => vrm.humanoid.getNormalizedBoneNode(n), rig: ['left', 'right'].map((k) => handRig(THREE, restAt, k)), state: () => vrm.scene.userData.handsState ?? (vrm.scene.userData.fingersOwn ? 'own' : null), sides: SIDES.map((sd) => lim?.flesh?.[sd] !== false) }) : null; vrm.scene.userData.hands = hands; const readers = hands?.hands.map((h, i) => (h.J ? fleshReader(THREE, skinBody, i ? 'right' : 'left') : null)), fleshIs = () => hands?.hands.forEach((h, i) => { if (!readers[i]) return; Object.assign(h.r, handRig(THREE, restAt, i ? 'right' : 'left')); hands.pivots(); h.flesh = readers[i](restAt, h.r, h.J.f[1][0].position.length() * 0.62, h.J.f[1][1].position.length() / 0.046); }); fleshIs();
+
+  const browIs = () => { const o = vrm.scene.getObjectByName('skin_HEAD'), h = restAt('head'), e = restAt('lid_upper_L') ?? restAt('eye_L'); if (!o || !h || !e) return; const P = o.geometry.attributes.position, x = e[0] + 0.030, y = e[1] + 0.033; let z = -9; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i) - x) < 0.006 && Math.abs(P.getY(i) - y) < 0.006 && P.getZ(i) > z) z = P.getZ(i); lap.brow(x - h[0], y - h[1], (z > -9 ? z : e[2]) + 0.004 - h[2]); }; browIs();
+  const standing = () => { const own = vrm.scene.userData.armsHang; if (own !== undefined) return clamp(+own || 0, 0, 1); const a = ctrl?.charCtrl?._actions?.idle; return a && a.enabled !== false && a.isRunning?.() !== false ? clamp(a.getEffectiveWeight?.() ?? 0, 0, 1) : 0; };
+
+  const SWING = { ARM: 0.78, FORE: 1.05, DAMP: 0.24, IN: 0.7, SIDE: 7, FRONT: 9, STEP: 1 / 120 }, bob = [0, 1].map(() => ({ on: false, x: 0, z: 0, p: new Float64Array(4), v: new Float64Array(4) })), swung = [0, 1].map(() => ({ side: 0, front: 0, side2: 0, front2: 0, lean: 0, bend: 0 }));
+  const most = (x, m) => m * Math.tanh(x / m), inward = (x) => { const m = SWING.IN * clamp(1 - worn / 3, 0, 1); return 0.5 * (x - m + Math.sqrt((x + m) * (x + m) + 1.4)); }, under = (a, b) => 0.5 * (a + b - Math.sqrt((a - b) * (a - b) + 3)), within = (x, a, b) => 0.5 * (a + b + (b - a) * Math.tanh((2 * x - a - b) / (b - a))), easy = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  function swingArm(i, dt, on) {
+    const life = vrm.scene.userData.standLife, g = life ? life.w : 0, w = swung[i], b = bob[i], chain = HANG_CHAIN[i], nl = bones['lowerarm_' + SIDES[i]]; if (!life || !(life.amount > 0) || !nl || chain.length < 2 || !upper[i]) { w.side = w.front = w.side2 = w.front2 = w.lean = w.bend = 0; b.on = false; return; }
+    const [P] = HQ, [v, at] = HV, sc = vrm.scene; P.identity(); at.copy(chain[0].position); for (let j = 0; j < chain.length; j++) { P.multiply(chain[j].quaternion); at.add(v.copy((j + 1 < chain.length ? chain[j + 1] : upper[i]).position).applyQuaternion(P)); } at.applyQuaternion(sc.quaternion).add(sc.position);
+    const dx = at.x - b.x, dz = at.z - b.z, far = Math.hypot(dx, dz) > 0.25 || !(dt > 0), A = 2 * Math.PI * SWING.ARM, F = 2 * Math.PI * SWING.FORE, la = 9.81 / (A * A), lf = 9.81 / (F * F), lu = nl.position.length() / la;
+    if (!on || !b.on || far) { b.p.set([at.x, at.z, at.x, at.z]); if (far || !b.on) b.v.fill(0); else b.v.set([dx / dt, dz / dt, dx / dt, dz / dt]); }
+    else { const n = Math.max(1, Math.ceil(dt / SWING.STEP - 1e-6)), h = dt / n, vx = [dx / dt, dz / dt]; for (let k = 1; k <= n; k++) for (let c = 0; c < 2; c++) { const x = (c ? b.z : b.x) + (c ? dz : dx) * k / n, pa = b.p[c], ea = x + lu * (pa - x), ve = vx[c] + lu * (b.v[c] - vx[c]); b.v[c] += h * (A * A * (x - pa) + 2 * SWING.DAMP * A * (vx[c] - b.v[c])); b.p[c] += h * b.v[c]; b.v[2 + c] += h * (F * F * (ea - b.p[2 + c]) + 2 * SWING.DAMP * F * (ve - b.v[2 + c])); b.p[2 + c] += h * b.v[2 + c]; } }
+    b.on = true; b.x = at.x; b.z = at.z; const k = i === 0 ? 1 : -1, tell = (px, pz, ax, az, l) => v.set((px - ax) / l / DEG, 0, (pz - az) / l / DEG).applyQuaternion(P.copy(sc.quaternion).invert());
+    const a = life.arms[i]; tell(b.p[0], b.p[1], at.x, at.z, la); w.side = g * inward(most(k * v.x, SWING.SIDE) + a.out); w.front = g * most(v.z, SWING.FRONT); tell(b.p[2], b.p[3], at.x + lu * (b.p[0] - at.x), at.z + lu * (b.p[1] - at.z), lf); w.side2 = g * inward(most(k * v.x, SWING.SIDE) + 1.4 * a.out); w.front2 = g * most(v.z, SWING.FRONT);
+    w.lean = g * (worn > 2 ? Math.max(-0.5, a.front) : a.front); w.bend = g * a.bend;
+  }
+
+  const back = (x) => 0.175 * x + 0.125 * (Math.sqrt(x * x + 9) - 3);
+  function giveWay(i, h) {
+    const k = i === 0 ? 1 : -1, chain = HANG_CHAIN[i], leg = legJoint[i], nl = bones['lowerarm_' + SIDES[i]], [P, U] = HQ, [v, at] = HV; give[i] = h.at[4] + wear.more; toFront[i] = HANG.PSI; lean[i] = wear.lean; turn[i] = wear.turn; if (!leg || !nl || chain.length < 2 || !upper[i]) return; P.identity(); at.set(0, 0, 0); let flank = 0, bent = 0, tilt = 0;
+    for (let j = 0; j < chain.length; j++) { P.multiply(chain[j].quaternion); const next = j + 1 < chain.length ? chain[j + 1] : upper[i]; at.add(v.copy(next.position).applyQuaternion(P)); at.sub(next.position); if (j === 1) flank = at.x; if (j === chain.length - 2) { v.copy(AY).applyQuaternion(P); tilt = 0.5 * clamp(Math.atan2(v.z, v.y) / DEG, -8, 8); } if (j === chain.length - 2) bent = 2 * Math.acos(clamp(Math.abs(P.x * -chain[0].quaternion.x + P.y * -chain[0].quaternion.y + P.z * -chain[0].quaternion.z - P.w * chain[0].quaternion.w), 0, 1)) / DEG; }
+    flank = k * (flank - at.x) / (0.28 * DEG);
+    U.copy(P).multiply(upper[i].quaternion); v.copy(AX).multiplyScalar(k).applyQuaternion(U); const ua = Math.atan2(v.z, -v.y) / DEG;
+    P.copy(chain[0].quaternion).multiply(leg.quaternion); v.copy(FRONT).applyQuaternion(P); const round = clamp(Math.atan2(k * v.x, v.z) / DEG, 0, 30); v.set(0, -0.18, 0).applyQuaternion(P); v.y += 0.18; v.sub(at).sub(leg.position); at.copy(leg.position).applyQuaternion(chain[0].quaternion); v.add(at);
+    const ahead = clamp(v.z, -0.05, 0.07), sw = swung[i]; lean[i] = wear.lean + tilt + back(clamp(ua - 2 * tilt, -20, 20)) + sw.lean + sw.front; toFront[i] = under(wear.most, HANG.PSI + 4.5 + 0.3 * (wear.lean + tilt) + clamp(ahead / 0.80 / DEG, -2, 4.5) + 0.6 * sw.lean + 0.5 * sw.bend) + sw.front2;
+
+    const room = clamp(k * v.x + 0.0009 * round, -0.08, 0.08), over = hangAt(h, lean[i] - ahead / 0.55 / DEG, toFront[i], room) - 8, past = 0.5 * (over + Math.sqrt(over * over + 1.5)); toFront[i] = under(wear.most, toFront[i] + 2 * past); lean[i] += Math.min(4, 0.8 * past) * clamp(4.5 - worn, 0, 1);
+    const more = Math.min(4.5, wear.bent * bent); turn[i] = Math.min(70, wear.turn + 5.5 * (more + clamp(flank, 0, 4)));
+    give[i] = Math.max(hangAt(h, lean[i] - ahead / 0.55 / DEG, toFront[i], room) + wear.more, 6 + ownDeg + worn + wear.off - HANG.OUT + clamp(flank, -1.5, wear.flankMost) + more);
+  }
+  function hangIn(i, s, opened, h) {
+    const k = i === 0 ? 1 : -1, nu = upper[i], nl = bones['lowerarm_' + SIDES[i]]; if (!nu || !nl) return;
+    const [P, U, F, Q, L, T] = HQ, [u, f, t, z, x, y] = HV; P.identity(); for (const n of HANG_CHAIN[i]) P.multiply(n.quaternion); U.copy(P).multiply(nu.quaternion); F.copy(U).multiply(nl.quaternion); u.copy(AX).multiplyScalar(k).applyQuaternion(U); f.copy(AX).multiplyScalar(k).applyQuaternion(F);
+    const bend = Math.acos(clamp(u.dot(f), -1, 1)) / DEG, down = Math.asin(clamp(-u.y, -1, 1)) / DEG + clamp(opened, 0, 25), w = s * easy((down - 40) / 20) * (1 - easy((bend - 34) / 22)); if (w <= 0) return;
+
+    const own = Math.atan2(k * u.x, -u.y) / DEG - opened, sw = swung[i], wide = 1 - 0.7 * easy((give[i] - 6) / 5), side = opened + 6 + 0.15 * wide * within(own - 6, -8, 14) + (sw.side > 0 ? wide : 1) * sw.side;
+     u.set(k * Math.tan(side * DEG), -1, Math.tan(lean[i] * DEG)).normalize();
+    const psi = toFront[i], out = Math.atan2(k * f.x, -f.y) / DEG, phi = Math.max(HANG.PHI + HANG.STEP * give[i] + wide * within(0.2 * (out - 6 - opened), 0, 3) + (sw.side2 > 0 ? wide : 1) * sw.side2, side - (psi - lean[i]) * Math.tan(turn[i] * DEG));
+    t.set(k * Math.tan(phi * DEG), -1, Math.tan(psi * DEG)).normalize(); z.copy(t).addScaledVector(u, -t.dot(u)); if (z.lengthSq() < 4e-4) return; z.normalize(); x.copy(u).multiplyScalar(k); y.crossVectors(z, x); HM.makeBasis(x, y, z); Q.setFromRotationMatrix(HM).premultiply(P.invert());
+    const q = nl.quaternion, tw = wear.roll * DEG + 0.5 * clamp(twistOf(q, 1, 0, 0), -0.35, 0.35); L.setFromAxisAngle(AY, -k * Math.acos(clamp(u.dot(t), -1, 1))).multiply(T.setFromAxisAngle(AX, tw)); nu.quaternion.slerp(Q, w); q.slerp(L, w);
+    const nh = bones['hand_' + SIDES[i]]; if (nh) nh.quaternion.slerp(T.identity(), 0.65 * w);
+  }
 
   const sexOf = sex || spec.sex || null;
   if (due(2)) yield;
   const fingers = installFingerPivots(vrm, sexOf);
+  if (hands && fingers) hands.pivots(FINGER_PIVOTS[/^m/i.test(sexOf || '') ? 'M' : 'F']);
   const cup = installPalmCup(vrm, sexOf);
   const blade = installBlade(vrm);
   const slide = installSlide(vrm);
@@ -391,6 +461,7 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
       leaf.scale.set(bind.x, bind.y * (1 + .064*amount), bind.z * (1 + .008*amount));
     }
   }
+  const ways = vrm.scene.userData.ways; if (ways) ways.arms = true;
   ctrl.onPreVrmUpdate = (dt) => {
 
     if (lim && lim.enabled) lim.keep();
@@ -400,10 +471,15 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
     const currentClip=lim && lim.enabled ? lim.name() : null;
     for (let i=0;i<2;i++) {
       const sd=SIDES[i];
-      has[sd]=!!(contacts && contacts(sd));
+      has[sd]=!!(contacts && contacts(sd)) && !hands?.lays(i);
     }
-    if (openRad) {
+    if (again || asking || glide < 1 || worn !== clothDeg || lapAsk || lapAgain || surfaceAsk) hangWork(dt || 0);
+    const still = standing(), hn = still > 0 ? hangNow() : null; if (hn) dressedBy(worn, wear, sexOf);
+    for (let i = 0; i < 2; i++) swingArm(i, dt || 0, still > 0);
+    const opened = [0, 1].map((i) => { if (still <= 0) return ownDeg + clothDeg; giveWay(i, hn); return ownDeg + clothDeg + (HANG.OUT + give[i] - 6 - ownDeg - clothDeg) * still; });
+    {
       for (let i = 0; i < 2; i++) {
+        const openRad = opened[i] * DEG; if (!openRad) continue;
         const n = upper[i];
         if (!n) continue;
         const sg = i === 0 ? 1 : -1, q = n.quaternion;
@@ -415,9 +491,13 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
         put(q, c * q.x - s * q.y, c * q.y + s * q.x, c * q.z + s * q.w, c * q.w - s * q.z);
       }
     }
+    if (still > 0) for (let i = 0; i < 2; i++) if (!has[SIDES[i]]) hangIn(i, still, opened[i], hn);
+    ways?.over();
+    if (hands) { hands.write(dt, still, has); for (let i = 0; i < 2; i++) asks[i] = has[SIDES[i]] ? null : hands.lies[i]; }
+    lap(lapOf, dt, [0, 1].map((i) => (has[SIDES[i]] ? 1 : still)), hands ? asks : null, hands, touch, surface);
     for (let i = 0; i < 2; i++) {
       const sd = SIDES[i];
-      if (has[sd]) {
+      const mine = (hold[i] = has[sd] ? 1 : lap.holds(i)); if (mine > 0) {
         const ha = bones['hand_' + sd];
         ha.updateWorldMatrix(true, false);
         ha.getWorldPosition(keepW[sd]); ha.getWorldQuaternion(keepQ[sd]);
@@ -428,12 +508,12 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
       lim.playing(currentClip);
 
       const act = lim.range === 'active', bear = !act && lim.bearing, pas = lim.range === 'passive' || bear;
-      lim.run(pas || (!act && has.L), pas || (!act && has.R), bear && !has.L, bear && !has.R);
+      lim.run(pas || (!act && (has.L || lap.lying(0))), pas || (!act && (has.R || lap.lying(1))), bear && !has.L && !(lap.lying(0)), bear && !has.R && !(lap.lying(1)));
     }
     run.d1();
     for (let i = 0; i < 2; i++) {
       const sd = SIDES[i];
-      if (!has[sd]) continue;
+      if (!(hold[i] > 0)) continue; if (hold[i] < 1) { const ha = bones['hand_' + sd]; ha.updateWorldMatrix(true, false); keepW[sd].lerp(ha.getWorldPosition(S.W2), 1 - hold[i]); keepQ[sd].slerp(ha.getWorldQuaternion(S.q4), 1 - hold[i]); }
       restoreHand(bones, sd, keepW[sd], keepQ[sd], spec, S);
       if (lim && lim.enabled) lim.runSide(sd);
     }
@@ -1486,10 +1566,14 @@ function* fitDeltoid(vrm, skin, sex) {
   const rec=skinShapes(skin);
   if(rec.n!==n) throw Error('Missing 201 shape fields');
   for (const k of slots) rec.claimed.add(k);
+  let given=null;
   rec.remakers.push((pos,NP)=>{
+    if(given) for(const i of given) for(const slot of [14,15,0,1,2,3,4,5]) for(let d=0;d<3;d++){ mp[slots[slot]].array[3*i+d]=0; mn[slots[slot]].array[3*i+d]=0; }
+    given=null;
 
-    const top=pos[3*(female?5470:5708)+1];
-    const ratio=(top-pos[3*(female?5789:5759)+1])/Math.max(.1,top);
+    const were=skin.userData.deltoidBack?.were;
+    const top=were?were[female?0:2]:pos[3*(female?5470:5708)+1];
+    const ratio=(top-(were?were[female?1:3]:pos[3*(female?5789:5759)+1]))/Math.max(.1,top);
     const u=female?clamp((ratio-.09638053)/.02242945,0,1):clamp((ratio-.09344)/.01806,0,1);
     const scale=clamp(top/(female?1.323034+.018972*u:1.445),.75,1.25);
     for(let j=0;j<6;j++){
@@ -1628,6 +1712,20 @@ function* fitDeltoid(vrm, skin, sex) {
           const sign=d===0 && side===1?-1:1, h=col+d;
           p[3*i+d]=sign*size*1e-6*((1-mix)*row[h]+mix*row[h+6]);
           norm[3*i+d]=sign*1e-4*((1-mix)*row[h+3]+mix*row[h+9]);
+        }
+      }
+    }
+
+    const back=skin.userData.deltoidBack;
+    if(back?.i.length){
+      const up=Float32Array.from(pos), N2=new Float64Array(3*rec.nw);
+      for(let q=0;q<back.i.length;q++) for(let d=0;d<3;d++) up[3*back.i[q]+d]+=back.d[3*q+d];
+      rec.welded(up,N2); given=back.i;
+      for(let q=0;q<back.i.length;q++){
+        const i=back.i[q], side=pos[3*i]>0?0:1, w=3*rec.wid[i];
+        for(const [slot,share] of [[14+side,.95],[3*side,.8],[3*side+1,.8],[3*side+2,.8]]){
+          const k=slots[slot], p=mp[k].array, nr=mn[k].array;
+          for(let d=0;d<3;d++){ p[3*i+d]+=share*back.d[3*q+d]; nr[3*i+d]+=share*(N2[w+d]-NP[w+d]); }
         }
       }
     }

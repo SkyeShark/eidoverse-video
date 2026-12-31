@@ -19,14 +19,14 @@ export const YELLOW_K = [0.0, 0.14, 1.0];
 export const LIVING = { blood: [0.0009, 0.0046], yellow: [-0.10, 0.14] };
 
 export const EYE_COLOURS = {
-    dark_brown: { iris: 0x2e1d12, irisInner: [0.78, 0.76, 0.80], limbal: [0.84, 0.35] },
-    brown: { iris: 0x563d29, irisInner: [0.71, 0.77, 0.93], limbal: [0.80, 0.45] },
-    hazel: { iris: 0x433a2c, irisInner: [1.95, 1.51, 0.91], limbal: [0.80, 0.45] },
-    amber: { iris: 0x6a5230, irisInner: [1.15, 1.00, 0.75], limbal: [0.80, 0.55] },
-    green: { iris: 0x535d44, irisInner: [1.55, 1.16, 0.60], limbal: [0.78, 0.66] },
-    blue_grey: { iris: 0x566571, irisInner: [1.22, 1.12, 0.92], limbal: [0.78, 0.72] },
-    blue: { iris: 0x52677f, irisInner: [1.24, 1.14, 0.92], limbal: [0.78, 0.74] },
-    grey: { iris: 0x6a7376, irisInner: [1.18, 1.10, 0.94], limbal: [0.78, 0.70] },
+    dark_brown: { iris: 0x392d27, irisInner: [0.73, 0.74, 0.31], limbal: [0.84, 0.35] },
+    brown: { iris: 0x553f34, irisInner: [0.76, 0.76, 0.37], limbal: [0.80, 0.45] },
+    hazel: { iris: 0x565042, irisInner: [1.16, 0.96, 0.73], limbal: [0.80, 0.45] },
+    amber: { iris: 0x68563c, irisInner: [1.08, 1.00, 0.35], limbal: [0.80, 0.55] },
+    green: { iris: 0x56594a, irisInner: [1.25, 1.09, 0.84], limbal: [0.78, 0.66] },
+    blue_grey: { iris: 0x5b6268, irisInner: [1.16, 1.15, 1.04], limbal: [0.78, 0.72] },
+    blue: { iris: 0x526574, irisInner: [1.20, 1.16, 1.00], limbal: [0.78, 0.74] },
+    grey: { iris: 0x66686a, irisInner: [1.09, 1.08, 1.02], limbal: [0.78, 0.70] },
 };
 
 export const LIPSTICKS = {

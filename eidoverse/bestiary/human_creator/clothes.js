@@ -46,8 +46,8 @@ globalThis.setup = async function () {
     scene.background = new THREE.Color(0x2a3840);
     scene.environmentNode = studioSky();
     const camera = new THREE.PerspectiveCamera(22, WIDTH / HEIGHT, 0.05, 30);
-    camera.position.set(0.7, 1.2, 5.35);
-    camera.lookAt(0, 0.92, 0);
+    camera.position.set(0.6, 1.2, 5.95);
+    camera.lookAt(0.02, 0.94, 0);
 
     const { createHumanCandidate, portraitWindow } =
         await import(new URL('bestiary/human_creator/human_creator.js', EIDOVERSE_DIR).href);
@@ -63,12 +63,12 @@ globalThis.setup = async function () {
     // a list is worn from the skin outwards; `dye` gives any of it another colour
     const her = await createHumanCandidate({
         sex: 'F', age: 31, face: { seed: 611 }, body: { height_cm: 169, bmi: 22.5 }, skin: { tone: 'tan' }, eyes: 'hazel',
-        hair: { style: 'wavy', colour: 'brown' }, position: [-0.42, 0, 0], heading: 0.25,
-        outfit: { wear: ['socks', 'sneakers', 'jeans', 'longsleeve'], dye: { longsleeve: 0x8a4a34 } }
+        hair: { style: 'long_bangs', colour: 'auburn' }, position: [-0.50, 0, 0], heading: 0.25,
+        outfit: ['socks', 'sneakers', 'jeans', 'jumper']
     });
     const him = await createHumanCandidate({
         sex: 'M', age: 38, face: { seed: 21 }, body: { height_cm: 182, bmi: 25 }, skin: { tone: 'brown' }, eyes: 'dark_brown',
-        hair: { style: 'fade', colour: 'black' }, beard: 'short', position: [0.42, 0, 0.05], heading: -0.2,
+        hair: { style: 'fade', colour: 'black' }, beard: 'short', position: [0.48, 0, -0.05], heading: -0.2,
         outfit: { wear: ['socks', 'strapboots', 'jeans', 'tee', 'hoodie'], dye: { hoodie: 0x3d5145, tee: 0xc9c2b4 } }
     });
     for (const h of [her, him]) { scene.add(h.group); people.push(h); }
@@ -78,7 +78,7 @@ globalThis.setup = async function () {
 globalThis.renderFrame = async function (t) {
     if (t >= 3 && !globalThis._changed) {
         globalThis._changed = true;
-        people[0].dye({ longsleeve: 0x2b3a55 });
+        people[0].dye({ jumper: 0x7f93a3 });
         people[1].dress({ wear: ['socks', 'strapboots', 'jeans', 'tee'], dye: { tee: 0xc9c2b4 } }, { slices: true });
     }
     for (const h of people) h.update(t);

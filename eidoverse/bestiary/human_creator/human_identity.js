@@ -194,6 +194,8 @@ import { middleSteps, smoothMiddle } from './human_middle.js';
 import { dentition, teethOf } from './human_teeth.js';
 import { sharesOf, BLEND_REGIONS } from './human_blend.js';
 import { neckColumn, neckGirth, trapeziusOf } from './human_neck.js';
+import { girdleGoal, moveGirdle, surfaceOf } from './human_girdle.js';
+import { fingerEnds, roundEnds } from './human_fingertips.js';
 import { buildOf } from './human_build.js';
 import { fitSpeechTongue, fitSpeechLining, freeSpeechLining } from './human_speech.js';
 import { mixOf, bodyMix, joinMix, mixWeights, hipShare, surveyOf, larynxMove, larynxOf, both, blend, other, MIX_SLOTS } from './human_mix.js';
@@ -2223,8 +2225,8 @@ function makeState(api, ctx) {
         dJ: new Float64Array(3 * nj), dJbody: new Float64Array(3 * nj), parent, local0 });
 
     const skels = new Map();
-    st.skeletons = () => {
-        vscene.traverse((o) => {
+    st.skeletons = (another = null) => {
+        const see = (o) => {
             if (!o.isSkinnedMesh || !o.skeleton || skels.has(o.skeleton)) return;
             const t0 = new Float64Array(3 * o.skeleton.bones.length), rot = new Uint8Array(o.skeleton.bones.length);
             o.skeleton.boneInverses.forEach((m, i) => {
@@ -2235,7 +2237,7 @@ function makeState(api, ctx) {
                     + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) > 1e-5 ? 1 : 0;
             });
             skels.set(o.skeleton, { ids: o.skeleton.bones.map((b) => at.get(b) ?? -1), t0, rot });
-        });
+        }; if (another) see(another); vscene.traverse(see);
         return skels;
     };
     st.skeletons();
@@ -2302,7 +2304,7 @@ function mixed({ body, face, mix }) {
 
 const NAMED_KEYS = ['neck_cm', 'neck_girth_cm', 'shoulders_cm', 'inseam_cm', 'upper_arm_cm', 'forearm_cm', 'hip_breadth_cm',
     'chest_cm', 'waist_cm', 'hips_cm', 'thigh_cm', 'calf_cm', 'hand_cm', 'foot_cm', 'trapezius'];
-const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', 'larynx_mm', 'column', ...NAMED_KEYS];
+const BODY_KEYS = ['height_cm', 'weight_kg', 'bmi', 'muscle', 'proportions', 'cup', 'firmness', 'age', 'seed', 'larynx_mm', 'column', 'girdle', 'shoulder_height_cm', 'deltoids_cm', ...NAMED_KEYS];
 
 function armShare(mesh) {
     const on = mesh.skeleton.bones.map((b) => (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|helper_(shoulder|elbow|wrist))/.test(b.name) ? 1 : 0)), J = mesh.geometry.attributes.skinIndex, W = mesh.geometry.attributes.skinWeight;
@@ -2316,9 +2318,9 @@ function bodyWords(body) {
         if (!Number.isFinite(+body[k])) throw new Error(`[Bestiary] human body option ${k}: ${body[k]} is not a number`);
     }
 }
-function* evalBody(st, { mix: mixIn, larynx_mm: _, column = null, ...sliders }) {
-    const keys = Object.keys(sliders), mix = bodyMix(mixIn), man = (st.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0) * clampN(+(column ?? (sliders.seed != null ? 1 : 0)) || 0, 0, 1);
-    if (!keys.length && !mix && !(man > 0)) return null;
+function* evalBody(st, { mix: mixIn, larynx_mm: _, column = null, girdle = null, shoulder_height_cm = null, deltoids_cm = null, ...sliders }) {
+    const keys = Object.keys(sliders), mix = bodyMix(mixIn), yoke = clampN(+(girdle ?? (keys.length || mix || shoulder_height_cm != null || deltoids_cm != null ? 1 : 0)) || 0, 0, 1), man = (st.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0) * clampN(+(column ?? (sliders.seed != null ? 1 : 0)) || 0, 0, 1);
+    if (!keys.length && !mix && !(man > 0) && !(yoke > 0)) return null;
     for (const k of keys) {
         if (!BODY_KEYS.includes(k)) throw new Error(`[Bestiary] human body option '${k}' (have: ${BODY_KEYS.join(', ')})`);
         if (!Number.isFinite(+sliders[k])) throw new Error(`[Bestiary] human body option ${k}: ${sliders[k]} is not a number`);
@@ -2376,13 +2378,26 @@ function* evalBody(st, { mix: mixIn, larynx_mm: _, column = null, ...sliders }) 
         info.column = { girth_mm: neckGirth(info.stature_mm, info.bmi, { man: st.sex === 'M' ? 1 - (mix?.neck || 0) : mix?.neck || 0, muscle: s.muscle, seed: s.seed, z }) };
         info.column.most_mm = neckColumn(B, r, info.column.girth_mm, man);
     }
+    let back = null;
+
+    if (yoke > 0) {
+        if (due(2)) yield;
+        const S = info.stature_mm, bmi = info.bmi, known = {}, his = st.sex === 'M' ? 1 - (mix?.shoulders || 0) : mix?.shoulders || 0;
+        for (const k of ['shoulders_cm', 'upper_arm_cm']) { const q = info.named?.[k]; if (q) { const l = B.lineOf(k, mix); known[k] = (10 * (q.reached_cm ?? q.cm) - l.a - l.b * S - l.c * bmi) / l.sd; } } if (B.named && s.seed != null) { const c = B.cheap(B.coeffs(P, regional)); known.pit_mm = c.suprasternale; known.c7_mm = c.cervicale; }
+        const body = st.recOf('skin_BODY'), head = st.recOf('skin_HEAD'), bones_mm = info.measures?.shoulders_cm ? 10 * info.measures.shoulders_cm.cm : null, theirs = { man: his, seed: s.seed ?? null, muscle: s.muscle, known, bones_mm }, g = girdleGoal(S, bmi, { ...theirs, shoulder_height_cm, deltoids_cm }), own = shoulder_height_cm != null || deltoids_cm != null ? girdleGoal(S, bmi, theirs) : g;
+        const made = moveGirdle(B, r, { ...g, man: his }, { share: yoke, skinOf: () => { const a = body.geo.attributes, i = a.skinIndex, w = a.skinWeight; return surfaceOf(B, { count: a.position.count, index: body.geo.index.array, bones: body.mesh.skeleton.bones.map((b) => b.name), skinIndex: (v, k) => i.getComponent(v, k), skinWeight: (v, k) => w.getComponent(v, k), normals: Float32Array.from(body.nrm0 ?? a.normal.array) }, { index: head.geo.index.array }); } });
+        back = made?.back || null; const told = made?.told; info.girdle = { ...told, goal: g };
+
+        if (told && bones_mm) { const row = (mm, own, mean, sd, lo, hi) => ({ cm: mm / 10, own_cm: own / 10, pct: 100 / (1 + Math.exp(-1.702 * (mm - mean) / sd)), mean_cm: mean / 10, lo_cm: lo / 10, hi_cm: hi / 10 }), m = 2 * g.past_mean + bones_mm;
+            info.shoulders = { shoulder_height_cm: row(told.height_mm, told.height_mm + own.acromion - g.acromion, g.middle, g.sd, g.span[0], g.span[1]), deltoids_cm: row(2 * told.past + bones_mm, 2 * (told.past + own.past - g.past) + bones_mm, m, 2 * g.past_sd, m - 4.6 * g.past_sd, m + 5 * g.past_sd) }; }
+    }
 
     const dJ = new Float64Array(3 * st.nj);
     B.names.forEach((n, i) => {
         const j = st.jointAt.get(n);
         if (j !== undefined) { dJ[3 * j] = r.joints[3 * i]; dJ[3 * j + 1] = r.joints[3 * i + 1]; dJ[3 * j + 2] = r.joints[3 * i + 2]; }
     });
-    return { B, sliders: s, P, regional, info: { ...info, stature_mm_body: r.stature * 1000, ground_mm: r.ground * 1000, active: r.active }, mov: r.moving, head: r.head, dJ };
+    return { B, sliders: s, P, regional, info: { ...info, stature_mm_body: r.stature * 1000, ground_mm: r.ground * 1000, active: r.active }, mov: r.moving, head: r.head, dJ, back };
 }
 
 function mouthAtRest(face, sex) {
@@ -2591,6 +2606,7 @@ function napeTable(st, head) {
 function* writePositions(st, bev, fev) {
     const mov = bev?.mov || null, hm = bev?.head || [0, 0, 0];
     const body = st.recOf('skin_BODY'), head = st.recOf('skin_HEAD');
+    body.mesh.userData.deltoidBack = bev?.back || null;
     if (mov) {
         const P = body.pos.array, P0 = body.pos0;
         for (let i = 0, n = 3 * body.n; i < n; i++) P[i] = P0[i] + mov[i];
@@ -2636,6 +2652,9 @@ function* writePositions(st, bev, fev) {
             r.moved = true;
         }
     }
+
+    st.ends = st.bodyOk ? fingerEnds(st.sex, body.pos.array, body.pos0, body.n) : null;
+    if (st.ends) body.moved = true;
     if (st.hand) {
         const o = [0, 0, 0], P = body.pos.array, P0 = body.pos0;
         for (let i = 0, n = 3 * body.n; i < n; i += 3) if (!(i % 3072) && due()) { yield; i -= 3; } else if (st.hand(P0[i] * 1e3, P0[i + 1] * 1e3, P0[i + 2] * 1e3, o)) { P[i] += o[0] * 1e-3; P[i + 1] += o[1] * 1e-3; P[i + 2] += o[2] * 1e-3; }
@@ -3712,7 +3731,7 @@ function* settleHood(st, fev, head, mp, mn, dict, once) {
 const BLINK_REST = 0.25;
 function settleBlink(st, t) {
     const due = st.blinkDue;
-    if (!due) return;
+    if (!due || st.bodyKey === '') return;
 
     if (t == null || t < due.at || t - due.at >= BLINK_REST) try { through(settleSteps(st)); } catch (e) { st.blinkDue = null; console.error(`[Bestiary] human: the shut lids and the smile of this face were not fitted (${e.message})`); }
 }
@@ -3731,6 +3750,20 @@ export function* settleSteps(st) {
     if (st.api?._shapesFitted) { if (due(2)) yield; yield* st.api._shapesFitted(); }
 }
 
+function restBinds({ dJ }, skel, { ids, t0, rot }) {
+    for (let i = 0; i < ids.length; i++) {
+        const j = ids[i];
+        if (j < 0) continue;
+        const e = skel.boneInverses[i].elements;
+        if (rot[i]) {
+            const dx = dJ[3 * j], dy = dJ[3 * j + 1], dz = dJ[3 * j + 2];
+            e[12] = t0[3 * i] - (e[0] * dx + e[4] * dy + e[8] * dz); e[13] = t0[3 * i + 1] - (e[1] * dx + e[5] * dy + e[9] * dz);
+            e[14] = t0[3 * i + 2] - (e[2] * dx + e[6] * dy + e[10] * dz);
+            continue;
+        }
+        e[12] = t0[3 * i] - dJ[3 * j]; e[13] = t0[3 * i + 1] - dJ[3 * j + 1]; e[14] = t0[3 * i + 2] - dJ[3 * j + 2];
+    }
+}
 function writeSkeleton(st, bev, fev) {
     const THREE = globalThis.THREE;
     const { nj, J0, J, dJ, dJbody, parent, local0, sk, ctx } = st;
@@ -3753,20 +3786,7 @@ function writeSkeleton(st, bev, fev) {
         sk.bones[j].position.set(local0[3 * j] + v.x, local0[3 * j + 1] + v.y, local0[3 * j + 2] + v.z);
     }
 
-    for (const [skel, { ids, t0, rot }] of st.skeletons()) {
-        for (let i = 0; i < ids.length; i++) {
-            const j = ids[i];
-            if (j < 0) continue;
-            const e = skel.boneInverses[i].elements;
-            if (rot[i]) {
-                const dx = dJ[3 * j], dy = dJ[3 * j + 1], dz = dJ[3 * j + 2];
-                e[12] = t0[3 * i] - (e[0] * dx + e[4] * dy + e[8] * dz); e[13] = t0[3 * i + 1] - (e[1] * dx + e[5] * dy + e[9] * dz);
-                e[14] = t0[3 * i + 2] - (e[2] * dx + e[6] * dy + e[10] * dz);
-                continue;
-            }
-            e[12] = t0[3 * i] - dJ[3 * j]; e[13] = t0[3 * i + 1] - dJ[3 * j + 1]; e[14] = t0[3 * i + 2] - dJ[3 * j + 2];
-        }
-    }
+    for (const [skel, rec] of st.skeletons()) restBinds(st, skel, rec);
 
     const hum = ctx.vrm.humanoid;
     for (const r of st.rig) {
@@ -3814,10 +3834,10 @@ export function* readFirst(faceHair) {
     for (let l; (l = [faceHair?.brows, faceHair?.lashes].filter((s) => fixedOn(s) && !FIXED.has(s))).length;) yield Promise.all(l.map((s) => listsAt(s).then((a) => { FIXED.set(s, a); })));
 }
 const weldOnce = (rec, q) => WELDS.get([fixed(rec.pos0), q]) || WELDS.set([fixed(rec.pos0), q], weldIds(rec.pos0, rec.n, q));
-function* makeCoats(st) {
+function* makeCoats(st, ctls = null) {
     const api = st.api, ctx = st.ctx, head = st.recOf('skin_HEAD');
     const out = [];
-    const ctls = [['hair', api.coatCtl, null], ['brows', api.faceHair?.brows, ctx.faceHair?.brows], ['lashes', api.faceHair?.lashes, ctx.faceHair?.lashes]];
+    ctls ??= [['hair', api.coatCtl, null], ['brows', api.faceHair?.brows, ctx.faceHair?.brows], ['lashes', api.faceHair?.lashes, ctx.faceHair?.lashes]];
     for (const [part, ctl, src] of ctls) {
         if (!ctl) continue;
         const seen = new Set();
@@ -3830,7 +3850,7 @@ function* makeCoats(st) {
             const ctr = g.attributes._furcenter || g.attributes.furCenter || null;
             const rd = mesh !== ctl.cap ? g.attributes._rootdata || g.attributes.rootData || null : null;
             const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-            const rec = { part, mesh, geo: g, n, pos, pos0: copyOf(pos.array), ctr, ctr0: null, jw: null, ji: null, anchorOf: null, anchors: null, moved: false };
+            const rec = { part, ctl, mesh, geo: g, n, pos, pos0: copyOf(pos.array), ctr, ctr0: null, jw: null, ji: null, anchorOf: null, anchors: null, moved: false };
             if (ctr) rec.ctr0 = isPlain(ctr) && ctr.itemSize === 3 ? copyOf(ctr.array) : Float32Array.from({ length: 3 * n }, (_, k) => ctr.getComponent(Math.floor(k / 3), k % 3));
 
             const ids = si && sw && mesh.skeleton ? mesh.skeleton.bones.map((b) => st.boneAt.get(b.userData?.cardSupport ? b.parent : b) ?? -1) : null;
@@ -4046,20 +4066,20 @@ function coatFrame(st, mesh) {
     return [st.J0[3 * jh] + S.t0[3 * ih], st.J0[3 * jh + 1] + S.t0[3 * ih + 1], st.J0[3 * jh + 2] + S.t0[3 * ih + 2]];
 }
 
-function* springPose(st, bev, fev) {
-    const sp = st.api.coatCtl?.springs, jh = st.jointAt.get('head');
+function* springPose(st, bev, fev, sp = st.api.coatCtl?.springs, own = st) {
+    const jh = st.jointAt.get('head');
     if (!sp || typeof sp.setPoseOffset !== 'function' || jh === undefined) return null;
 
-    if ((!bev && !fev) || sp.enabled === false) { if (st.cagePosed) { sp.setPoseOffset(null); st.cagePosed = false; } return null; }
+    if ((!bev && !fev) || sp.enabled === false) { if (own.cagePosed) { sp.setPoseOffset(null); own.cagePosed = false; } return null; }
     let n = 0;
     for (const G of sp.groups) n += G.n;
-    if (!st.cageBind) {
+    if (!own.cageBind) {
         const X = new Float32Array(3 * n), { T } = skinSources(st);
         for (const G of sp.groups) for (let q = 0; q < G.n; q++) for (let a = 0; a < 3; a++) X[3 * (G.base + q) + a] = G.rest[3 * q + a] + st.J0[3 * jh + a];
-        st.cageBind = NEAR.get([T, X]) || NEAR.set([T, X], yield* bindToSkin(T, X, n));
+        own.cageBind = NEAR.get([T, X]) || NEAR.set([T, X], yield* bindToSkin(T, X, n));
     }
     if (due(1)) yield;
-    const B = st.cageBind, D = new Float64Array(3 * n), m = [0, 0, 0];
+    const B = own.cageBind, D = new Float64Array(3 * n), m = [0, 0, 0];
     skinCellMoves(st);
     let most = 0;
     for (let i = 0; i < n; i++) {
@@ -4069,7 +4089,7 @@ function* springPose(st, bev, fev) {
         most = Math.max(most, Math.hypot(D[3 * i], D[3 * i + 1], D[3 * i + 2]));
     }
     sp.setPoseOffset(D);
-    st.cagePosed = true;
+    own.cagePosed = true;
     return `${B.near} of ${n} cage particles near the skin, the largest move ${(most * 1e3).toFixed(1)} mm`;
 }
 
@@ -4144,14 +4164,16 @@ function* labelGrid(st, C) {
     const key = [fixed(C.phi0), C.meta.dims.join(), C.meta.lo.join(), C.meta.h, o.join(), ...src.map((r) => fixed(r.pos0))];
     return { src, T: SOLIDS.get(key) || SOLIDS.set(key, yield* solidCells(C, src, o)) };
 }
-function* writeColliders(st, bev, fev) {
-    const sp = st.api.coatCtl?.springs, mk = st.ctx.springGrid;
+function* writeColliders(st, bev, fev, sp = st.api.coatCtl?.springs) {
+    const mk = st.ctx.springGrid;
     if (!sp || !mk || !Array.isArray(sp.colliders)) return null;
     const out = [], ready = [];
     let touched = false;
     for (const C of sp.colliders) {
         if (!C.phi || !C.meta) continue;
         if (!C.phi0) { C.phi0 = C.phi; C.grid0 = C.grid; }
+        if (C.tick === (st.moveTick || 0)) continue;
+        C.tick = st.moveTick || 0;
         if (!bev && !fev) {
             if (C.warped) { C.grid = C.grid0; C.warped = false; touched = true; }
             continue;
@@ -4404,8 +4426,10 @@ function bindMedialLashes(st,head,rec,tab){
             const b=eye?right:left,side=sides[eye];
 
             const start=lidStep(0,.25,b);
-            const depth=start*(1-lidStep(.791,.999,b));
-            const height=start*(1-lidStep(.842,.999,b));
+
+            const stays=st.ctx.faceHair?.lashes?.man?.lash2?.lines?.stays??[0,0];
+            const depth=start*(1-(1-stays[0])*lidStep(.791,.999,b));
+            const height=start*(1-(1-stays[1])*lidStep(.842,.999,b));
             const curl=start*(1-lidStep(.850,.985,b));
 
             const extra=(5*Math.PI/180)*lidStep(.75,.825,b)*(1-lidStep(.875,.998,b));
@@ -4482,7 +4506,7 @@ function bindMedialLashes(st,head,rec,tab){
                 evalPoint(root,root.y,root.z);
                 let y=0,z=0;
                 for(const {w,p}of card.anchors){y+=w*p.Y;z+=w*p.Z;}
-                y=(y-root.Y)*(height+dip*card.nasal);z=(z-root.Z)*depth;
+                y=(y-root.Y)*(height+(start-height)*(stays[2]??0)*card.nasal+dip*card.nasal);z=(z-root.Z)*depth;
                 const t=card.gain, c=root.c,s=root.s;
                 const inv=t/Math.max(.1,c*c+s*s);
                 ctl.follow[card.row].set((c*y+s*z)*inv,(c*z-s*y)*inv,t*(a*curl+card.nasal*extra),0);
@@ -4501,7 +4525,7 @@ function fitUpperCards(st,head,rec) {
         && opts.upper.length===(female?1.2:1.08);
     const paths=rec.geo.userData.lashClosedPath=regular?new Map():null;
     const fd=rec.geo.attributes._furdata||rec.geo.attributes.furData;
-    const headings=rec.geo.userData.lashHeading=regular && fd ? (female?lashFanF:lashFanM) : null;
+    const headings=rec.geo.userData.lashHeading=regular && fd ? (st.ctx.faceHair.lashes.man.lash2.lines?{}:female?lashFanF:lashFanM) : null;
     rec.geo.userData.lowerMedial=!!(headings && opts.lower?.length===1.12 &&
         (opts.lower.curl??0)===0 && opts.lower.density===1.28 && opts.density===1);
     const overhang=[0,1].map(right=>{
@@ -4555,7 +4579,7 @@ function fitUpperCards(st,head,rec) {
             }
         }
 
-        if(!regular)continue;
+        if(!regular || st.ctx.faceHair.lashes.man.lash2.lines)continue;
         const mix=(female?.54:.43)*lidStep(.264,.34,u)*(1-lidStep(.68,.765,u))*
             lidStep(.12,.55,depths[side]);
         if(!mix)continue;
@@ -4583,6 +4607,7 @@ function fitUpperCards(st,head,rec) {
 
 const LASH_STAND = { REACH: .0012, SINK: .00003, OUT: .0008, TIP: .66, LAST: .0005, FORE: [.00012, .0009], TURN: .21, LOOKS: .35, SLIDE: [.0002, .0018, .00045, .35], DIP: [.0001, .0003], DIP_SLOPE: .00010, HAIR: .3, STEP: 3, MOST: 78, ROOM: 1.5, SLOPE: 9, GAP: 1.7, AIM: 24, BEND: 14, FAN: [3.5, .25, 58], SHOW: .0020, LINE: 1.3, SHORT: .30, NEAR: .0004 };
 const STOOD = new Tables(4);
+const LASH_ALONE = { ...LASH_STAND, LAST: .00006, WAY: true };
 
 function drawnHead(st, head, up = 0, wide = 0) {
     const V = Float64Array.from(head.pos.array), mp = head.geo.morphAttributes.position, dict = head.mesh.morphTargetDictionary || {}, C = st.ctx.human?.face?.controls || {}, { skinIndex: SI, skinWeight: SW } = head.geo.attributes, bones = head.mesh.skeleton.bones;
@@ -4615,7 +4640,7 @@ function lidLine(T, V, x, y0, z0, TURN) {
     return { line, e, here, long: d };
 }
 
-function comesFree(L, n, T, of, { OUT, TIP, LAST }) {
+function comesFree(L, n, T, of, { OUT, TIP, LAST, WAY = false }) {
     let gone = 0, met = 0, all = 0; for (let i = 0; i + 1 < n; i++) all += Math.hypot(L[3 * i + 3] - L[3 * i], L[3 * i + 4] - L[3 * i + 1], L[3 * i + 5] - L[3 * i + 2]);
     for (let i = 0; i + 1 < n; i++) {
         const ax = L[3 * i], ay = L[3 * i + 1], az = L[3 * i + 2], dx = L[3 * i + 3] - ax, dy = L[3 * i + 4] - ay, dz = L[3 * i + 5] - az, long = Math.hypot(dx, dy, dz), x0 = Math.min(ax, ax + dx), x1 = Math.max(ax, ax + dx), y0 = Math.min(ay, ay + dy), y1 = Math.max(ay, ay + dy), z0 = Math.min(az, az + dz), z1 = Math.max(az, az + dz);
@@ -4624,15 +4649,15 @@ function comesFree(L, n, T, of, { OUT, TIP, LAST }) {
             const ex = T[t + 3], ey = T[t + 4], ez = T[t + 5], fx = T[t + 6], fy = T[t + 7], fz = T[t + 8], px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz; if (Math.abs(det) < 1e-24) continue;
             const sx = ax - T[t], sy = ay - T[t + 1], sz = az - T[t + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
             const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
-            const s = (fx * qx + fy * qy + fz * qz) / det; if (s >= 0 && s <= 1 && gone + s * long > OUT && gone + s * long < all - LAST && (gone + s * long < TIP * all || ++met > 1)) return false;
+            const s = (fx * qx + fy * qy + fz * qz) / det; if (s >= 0 && s <= 1 && gone + s * long > OUT && gone + s * long < all - LAST && (gone + s * long < TIP * all || (WAY && det < 0) || ++met > 1)) return false;
         }
         gone += long;
     }
     return true;
 }
 
-function slideFeet(L, p, facesIn, box, even) {
-    const S = LASH_STAND, line = new Float64Array(48), row = (q, r, d, f) => .5 * ((1 - f) * p[3 * (q.i + 2 * r) + d] + (1 + f) * p[3 * (q.i + 2 * r) + 3 + d]), rows = (q) => (q.j - q.i) / 2, all = [];
+function slideFeet(L, p, facesIn, box, even, S = LASH_STAND) {
+    const line = new Float64Array(48), row = (q, r, d, f) => .5 * ((1 - f) * p[3 * (q.i + 2 * r) + d] + (1 + f) * p[3 * (q.i + 2 * r) + 3 + d]), rows = (q) => (q.j - q.i) / 2, all = [];
     for (const q of L) for (let r = 0; r < rows(q); r++) all.push([row(q, r, 0, 0), row(q, r, 1, 0), row(q, r, 2, 0)]);
     const B = box(all); for (let d = 0; d < 3; d++) { B[d] -= .002; B[d + 3] += .002; }
     const X = facesIn(B), many = X.length / 15, low = (q, f) => f && f.at[1] - q.at[1] <= S.SLIDE[2];
@@ -4663,7 +4688,7 @@ function comesOut(L, n, T, of, { OUT, LAST }) {
     return two.length > 1 && two[1] < gone - LAST ? two[0] / gone : 1;
 }
 function* seatUpperLashes(st, rec) {
-    const tab = st.ctx.faceHair?.lashes?.man?.lash2?.cards, head = st.recOf('skin_HEAD'), F = head.geo.index?.array, of = rec.anchorOf, p = rec.pos.array, ctr = rec.ctr, S = LASH_STAND, deg = Math.PI / 180;
+    const tab = st.ctx.faceHair?.lashes?.man?.lash2?.cards, head = st.recOf('skin_HEAD'), F = head.geo.index?.array, of = rec.anchorOf, p = rec.pos.array, ctr = rec.ctr, S = st.ctx.faceHair?.lashes?.man?.lash2?.lines ? LASH_ALONE : LASH_STAND, deg = Math.PI / 180;
     rec.stand = null; rec.geo.userData.lashPress = null; if (rec.part !== 'lashes' || !tab || !F || !of || !st.lidSkin) return;
     const cards = [[], []]; for (let i = 0, j; i < rec.n; i = j) { const k = of[i]; j = i + 1; while (j < rec.n && of[j] === k) j++; if (k >= 0 && !(tab.lid[k] & 1) && j - i >= 4 && !((j - i) % 2)) cards[tab.lid[k] >> 1].push({ i, j, k }); }
     const all = [...cards[0], ...cards[1]], feet = Float32Array.from(all.flatMap(({ i }) => [0, 1, 2].map((d) => (rec.pos0[3 * i + d] + rec.pos0[3 * i + 3 + d]) / 2))), key = [fixed(head.pos0), fixed(F), feet];
@@ -4680,7 +4705,8 @@ function* seatUpperLashes(st, rec) {
     const rest = drawnHead(st, head), upV = drawnHead(st, head, 1, 0), wideV = drawnHead(st, head, 0, 1), sk = rec.mesh.skeleton.bones, by = new Map(sk.map((b, i) => [b.name, i]));
     if (!rec.geo.userData.seatFrom) rec.geo.userData.seatFrom = [rec.geo.attributes.skinIndex, rec.geo.attributes.skinWeight]; const [LI, LW] = seatLists(rec.geo), stand = rec.stand = {}, press = rec.geo.userData.lashPress = new Float32Array(9 * rec.n);
     let c = 0;
-    for (const e of [0, 1]) {
+
+    const eye = function* (e) {
         if (due(1)) yield;
         const sd = e ? 'R' : 'L', o = 3 * st.jointAt.get('eye_' + sd), L = [];
         const first = cards[e].map((_, q) => { const o = 3 * (c + q); return Number.isNaN(T.w[o]) ? null : [0, 1, 2].map((d) => T.w[o] * rest[3 * T.v[o] + d] + T.w[o + 1] * rest[3 * T.v[o + 1] + d] + T.w[o + 2] * rest[3 * T.v[o + 2] + d]); }), near = seatFaces(rest, F, box(first.filter(Boolean)), .0036, ofLining);
@@ -4692,13 +4718,13 @@ function* seatUpperLashes(st, rec) {
             const foot = (more) => { if (!fit) return more ? null : own; const d = d0 + more, s = way.line.find((x) => x.d + x.long >= d && looks(x.t)); if (!s && more) return null; const g = s || fit, f = Math.min(1, Math.max(0, (d - g.d) / g.long)), at = [first[n][0], g.p[0] + f * (g.q[0] - g.p[0]), g.p[1] + f * (g.q[1] - g.p[1])]; return { at, v: [g.t.a / 3, g.t.b / 3, g.t.c / 3], w: closestOnTriangle(at, rest, g.t.a, g.t.b, g.t.c).b }; };
             L.push({ ...card, foot, ...foot(0) });
         }
-        if (!L.length) continue;
+        if (!L.length) return;
         L.sort((a, b) => (e ? b.at[0] - a.at[0] : a.at[0] - b.at[0]));
         for (let q = 0, s = 0; q < L.length; q++) { if (q) s += Math.hypot(...L[q].at.map((x, d) => x - L[q - 1].at[d])); L[q].s = 1000 * s; }
         const faces = (V, B) => { const o = seatFaces(V, F, B, S.NEAR), X = new Float64Array(15 * o.length); o.forEach((t, k) => { for (let d = 0; d < 3; d++) { X[15 * k + d] = V[t.a + d]; X[15 * k + 3 + d] = V[t.b + d] - V[t.a + d]; X[15 * k + 6 + d] = V[t.c + d] - V[t.a + d]; X[15 * k + 9 + d] = t.lo[d] + S.NEAR; X[15 * k + 12 + d] = t.hi[d] - S.NEAR; } }); return X; };
 
         const even = (x, slope) => { const A = Float64Array.from(x, (v) => (Number.isNaN(v) ? 0 : v)); for (let k = 1; k < L.length; k++) A[k] = Math.max(A[k], A[k - 1] - slope * (L[k].s - L[k - 1].s)); for (let k = L.length - 2; k >= 0; k--) A[k] = Math.max(A[k], A[k + 1] - slope * (L[k + 1].s - L[k].s)); return A; };
-        slideFeet(L, p, (B) => faces(rest, B), box, even); if (due(1)) yield;
+        slideFeet(L, p, (B) => faces(rest, B), box, even, S); if (due(1)) yield;
         for (const q of L) {
             const { v, w } = q, a = [0, 1, 2].map((d) => rest[3 * v[1] + d] - rest[3 * v[0] + d]), b = [0, 1, 2].map((d) => rest[3 * v[2] + d] - rest[3 * v[0] + d]), N = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...N) || 1;
             const J = new Map(); for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++) { const z = w[x] * SW.getComponent(v[x], y), id = z > 0 ? by.get(hb[SI.getComponent(v[x], y)].name) : undefined; if (id !== undefined) J.set(id, (J.get(id) || 0) + z); }
@@ -4738,16 +4764,19 @@ function* seatUpperLashes(st, rec) {
         const presses = function* (V) {
             const ways = L.map((q) => way(V, q)), B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], line = new Float64Array(48), turn = new Float64Array(L.length), dip = new Float64Array(L.length), D = S.DIP[1];
             hair.forEach(({ C }, k) => { const W = ways[k]; for (const [x, y, z] of C) { const q = [x, W[0] * y - W[1] * z + W[2], W[1] * y + W[0] * z + W[3]]; for (let d = 0; d < 3; d++) { if (q[d] < B[d]) B[d] = q[d]; if (q[d] > B[d + 3]) B[d + 3] = q[d]; } } }); B[0] -= .002; B[3] += .002; B[1] -= .004; B[5] += .002;
-            const X = faces(V, B), many = X.length / 15;
+            const X = faces(V, B), many = X.length / 15, frees = [];
             for (let k = 0; k < L.length; k++) {
                 if (!(k & 15) && due(1)) yield;
                 const { m, C } = hair[k], W = ways[k]; let x0 = Infinity, x1 = -Infinity; for (const c of C) { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; } const some = []; for (let t = 0; t < many; t++) if (X[15 * t + 9] <= x1 + .0025 && X[15 * t + 12] >= x0 - .0025) some.push(t);
                 const free = (a, h) => { const P = pressed(k, a, h); for (const f of [S.HAIR, -S.HAIR]) { for (let r = 0; r < m; r++) { const o = 6 * r, y = P[o + 1] + f * P[o + 4], z = P[o + 2] + f * P[o + 5]; line[3 * r] = P[o] + f * P[o + 3]; line[3 * r + 1] = W[0] * y - W[1] * z + W[2]; line[3 * r + 2] = W[1] * y + W[0] * z + W[3]; } if (!comesFree(line, m, X, some, S)) return false; } return true; };
+                frees[k] = free;
                 let h = 0, a = 0; for (; a <= S.MOST; a += S.STEP) { const most = a < S.AIM ? D : 0; for (h = 0; h <= most + 1e-9 && !free(a, h); h += S.DIP[0]); if (h <= most + 1e-9) break; }
                 dip[k] = Math.min(h, D); turn[k] = a > S.MOST ? NaN : a ? a + S.ROOM : 0;
             }
             const over = (x, far, best) => L.map((q, k) => { let v = x[k]; for (let j = k - 1; j >= 0 && q.s - L[j].s < far; j--) v = best(v, x[j]); for (let j = k + 1; j < L.length && L[j].s - q.s < far; j++) v = best(v, x[j]); return v; });
             const A = even(over(over(Array.from(turn, (v) => (Number.isNaN(v) ? 0 : v)), S.GAP, Math.max), S.GAP, Math.min), S.SLOPE), H = even(dip, S.DIP_SLOPE);
+
+            for (let k = 0; k < L.length; k++) { if (Number.isNaN(turn[k]) || A[k] <= turn[k] + .01 || frees[k](A[k], Math.min(H[k], D))) continue; if (!(k & 7) && due(1)) yield; let a = A[k] + S.STEP; while (a <= S.MOST && !frees[k](a, 0)) a += S.STEP; if (a <= S.MOST) { A[k] = a + S.ROOM; H[k] = 0; } else { A[k] = turn[k]; H[k] = dip[k]; } }
 
             const size = hair.map(({ m, C }) => { let s = 0; for (let r = 1; r < m; r++) s += Math.hypot(C[r][0] - C[r - 1][0], C[r][1] - C[r - 1][1], C[r][2] - C[r - 1][2]); return s; }), mean = beside((j) => size[j], S.FAN[0]);
             if (due(1)) yield;
@@ -4770,7 +4799,8 @@ function* seatUpperLashes(st, rec) {
         };
         const rested = yield* presses(rest), drawn = yield* presses(upV), wide = yield* presses(wideV);
         L.forEach(({ i }, k) => { const { m, C, W } = hair[k]; for (let r = 1; r < m; r++) for (const side of [0, 1]) { const o = 9 * (i + 2 * r + side), f = side ? 1 : -1; for (let d = 0; d < 3; d++) { const q = (P) => P[6 * r + d] + f * P[6 * r + 3 + d], a = q(rested[k]); press[o + d] = a - (C[r][d] + f * W[r][d]); press[o + 3 + d] = q(drawn[k]) - a; press[o + 6 + d] = q(wide[k]) - a; } } });
-    }
+    };
+    for (const e of [0, 1]) yield* eye(e);
     LI.needsUpdate = LW.needsUpdate = true;
 }
 
@@ -4962,7 +4992,7 @@ function* writeCoats(st, bev, fev, some = st.coats) {
         }
         const P = rec.pos.array, P0 = rec.pos0;
 
-        const sb = rec.skin, jh_ = st.jointAt.get('head'), spr_ = st.api.coatCtl?.springs;
+        const sb = rec.skin, jh_ = st.jointAt.get('head'), spr_ = rec.ctl?.springs;
         const sprung = !!(spr_ && spr_.enabled !== false && typeof spr_.setPoseOffset === 'function');
         const hx = sb ? st.dJ[3 * jh_] : 0, hy = sb ? st.dJ[3 * jh_ + 1] : 0, hz = sb ? st.dJ[3 * jh_ + 2] : 0, sm_ = [0, 0, 0];
         if (sb) skinCellMoves(st);
@@ -5003,6 +5033,19 @@ function* writeCoats(st, bev, fev, some = st.coats) {
         rec.moved = true;
         dropBounds(rec.geo);
     }
+}
+
+export function* otherHair(api, ctl, had = null) {
+    const st = api._identity; if (!st?.coats) return had;
+    const own = had?.recs ? had : { recs: null, cageBind: null, cagePosed: false, tick: -1 }, sk = ctl?.meshes?.[0]?.skeleton ?? null, now = () => st.moveTick || 0;
+    const write = function* () {
+        own.tick = now(); if (!ctl) return; const S = st.skeletons(ctl.meshes[0]); restBinds(st, sk, S.get(sk)); own.recs ??= yield* makeCoats(st, [['hair', ctl, null]]);
+        if (due(1)) yield; yield* writeCoats(st, st.bodyEv, st.faceEv, own.recs); yield* writeColliders(st, st.bodyEv, st.faceEv, ctl.springs); yield* springPose(st, st.bodyEv, st.faceEv, ctl.springs, own);
+        for (const m of ctl.meshes) m.boundingBox = m.boundingSphere = null;
+    };
+    if (own.tick !== now()) yield* write();
+    own.put = () => { const anew = own.tick !== now(); if (anew) through(write()); st.coats = [...(own.recs ?? []), ...st.coats.filter((r) => r.part !== 'hair')]; st.cageBind = own.cageBind; st.cagePosed = own.cagePosed; return anew; };
+    own.forget = () => { if (sk) st.skeletons().delete(sk); }; return own;
 }
 
 function makeGarments(st) {
@@ -5438,6 +5481,7 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
 
     api.over?.lift();
     if (!st.coats) st.coats = yield* makeCoats(st);
+    skinSources(st);
     if (!st.sockets) st.sockets = yield* makeSockets(st);
     if (due(1)) yield;
     if (!st.garments) st.garments = bev && st.bodyOk ? makeGarments(st) : null;
@@ -5456,11 +5500,11 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
     fitCheek369(st,want,bev,fev);
     if (st.garments) writeGarments(st, bev);
     ms.write = now() - t; t = now();
-    if (bev || fev || st.carrier) {
+    if (bev || fev || st.ends || st.carrier) {
         if (due(2)) yield;
         if (!st.carrier) st.carrier = yield* makeCarrier(st);
         if (due(1)) yield;
-        yield* st.carrier.steps(!!(bev || fev), flatFront(st.sex, bev));
+        yield* st.carrier.steps(!!(bev || fev || st.ends), flatFront(st.sex, bev));
         if (fev) dryReturn(st.recOf('skin_HEAD'));
     }
     if (due(1)) yield;
@@ -5497,6 +5541,8 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
         }
     }
     roundNasalRim(st,fev);
+    if (st.bodyOk) roundEnds(st.recOf('skin_BODY').mesh, st.ends ? st.sex : null);
+    api._nails?.follow();
 
     if (api.clothes) { if (due(6)) yield; api.clothes.follow(); }
     ms.normals = now() - t; t = now();
@@ -6381,6 +6427,8 @@ const lies=(once,head,L)=>once('metres',()=>{
     surfaceNormals(base,L.net.F,L.wid,L.nw,new Float64Array(3*head.n),na);
     return {base,na};
 });
+
+const LID_ROLL = { ROWS: [[706,709,717,714,710,713,719,721,722,725,726], [707,708,716,715,711,712,718,720,723,724,727], [103,105,107,7,6,4324,4325,4326,4319,4316,4317]], OVER: .5, BEHIND: .3, LIT: [-44,-38], OPEN: [.1,.45], FAR: [12,17] };
 function* fitLidSupport(st,fev,head,side,mp,mn,dict,once){
     const g=head.geo, F=g.index.array, P=g.attributes.position, N=g.attributes.normal;
     const isLeft=side==='L', key=isLeft?'Left':'Right', L=st.lids.L;
@@ -6597,6 +6645,23 @@ function* fitLidSupport(st,fev,head,side,mp,mn,dict,once){
     if(due(1))yield;
     for(let k=0;k<nf.length;k++)nSurplus[k]=.31*(nSurplus[k]-nf[k]);
     for(let k=0;k<nf.length;k++)nf[k]*=.31;
+
+    if(!split){
+        const R=LID_ROLL, y=i=>1000*(P.getY(i)+fold[3*i+1]+surplus[3*i+1]), z=i=>1000*(P.getZ(i)+fold[3*i+2]+surplus[3*i+2]);
+        for(let c=0;c<R.ROWS[0].length;c++){
+            const [a,b,l]=R.ROWS.map(r=>lookup(r[c])), x=1000*Math.abs(P.getX(a)-st.J[origin]);
+            const g=lidStep(R.OPEN[0],R.OPEN[1],Math.min(y(b),y(l))-y(a))*(1-lidStep(R.FAR[0],R.FAR[1],x));
+            if(!(g>0))continue;
+            const dy=.001*g*Math.min(0,y(a)+R.OVER-y(b)), dz=.001*g*Math.max(0,z(l)-R.BEHIND-z(b)), of=(id,f)=>{for(let w=L.wid[id],e=net.vAt[w];e<net.vAt[w+1];e++)f(net.vOf[e]);};
+            of(b,i=>{fold[3*i+1]+=dy;fold[3*i+2]+=dz;});
+            [b,l].forEach((id,r)=>of(id,i=>{
+                const k=3*i,nx=N.getX(i)+nf[k]+nSurplus[k],ny=N.getY(i)+nf[k+1]+nSurplus[k+1],nz=N.getZ(i)+nf[k+2]+nSurplus[k+2];
+                const h=Math.hypot(nx,nz),a=Math.atan2(ny,h),t=a+g*Math.max(0,R.LIT[r]*rad-a),m=Math.hypot(h,ny);
+                if(t===a||h<1e-6)return;
+                nf[k]+=nx*(Math.cos(t)*m/h-1);nf[k+1]+=Math.sin(t)*m-ny;nf[k+2]+=nz*(Math.cos(t)*m/h-1);
+            }));
+        }
+    }
     finish(drape,mn[dict['drape'+key]].array);
     if(due(1))yield;
 

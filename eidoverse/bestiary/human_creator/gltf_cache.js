@@ -1,6 +1,11 @@
 import { readAsset } from './read_asset.js';
 
 import { due } from './human_slices.js';
+
+export function wide(gltf) {
+    const seen = new Set(), one = (a) => { if (!a || a.isInterleavedBufferAttribute || a.normalized || seen.has(a)) return; seen.add(a); const C = a.array.constructor; if (C === Uint16Array || C === Uint8Array || C === Uint8ClampedArray) a.array = new Uint32Array(a.array); else if (C === Int16Array || C === Int8Array) a.array = new Int32Array(a.array); };
+    (gltf?.scene ?? gltf)?.traverse?.((o) => { const g = o.geometry; if (!g) return; Object.values(g.attributes).forEach(one); Object.values(g.morphAttributes ?? {}).flat().forEach(one); }); return gltf;
+}
 const caches = new Map();
 
 const words = new Map(), READ_ONLY = ['rings'];
@@ -68,11 +73,11 @@ export async function parseShared(bytes, key = null, { vrm = false, skip = null,
             ...(pace ? { beforeRoot: () => pace.rest(4), afterRoot: () => pace.rest() } : {}),
         }));
     }
-    if (own) return await new Promise((res, rej) => loader.parse(own.json, '', res, rej));
+    if (own) return wide(await new Promise((res, rej) => loader.parse(own.json, '', res, rej)));
 
     const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
     const buf = whole ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    return await new Promise((res, rej) => loader.parse(buf, '', res, rej));
+    return wide(await new Promise((res, rej) => loader.parse(buf, '', res, rej)));
 }
 
 export function letGo(gltf, bytes) {

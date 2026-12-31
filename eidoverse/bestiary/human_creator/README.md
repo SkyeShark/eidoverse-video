@@ -4,7 +4,7 @@ Adjustable adults for real-time scenes: a woman and a man with their own faces, 
 eyes, brows, hair and beards. It has its own entry point, so existing `Bestiary.create` scenes keep
 their original models and controls. Part of the [Bestiary](../README.md); work in progress.
 
-![Twelve people made with this module, drawn in the engine](people.png)
+![Twelve strangers from this module's randomPerson, drawn in real time](people.png)
 
 ## Try it
 
@@ -17,7 +17,7 @@ python eido.py render eidoverse/bestiary/human_creator/people.json --at 1.0
 ```
 
 [people.js](people.js) is a group portrait of four strangers; change `SEEDS` for others. [clothes.js](clothes.js) shows two people
-dressed from head to foot.
+dressed from head to foot, [courier.js](courier.js) two messengers at night.
 
 ![Four strangers in T-shirts, a group portrait](group.png)
 
@@ -81,8 +81,25 @@ The creator makes adults. An age under 18 is refused with an error, in whatever 
 - `seed: 12` in it draws a build of one's own: how far people of one height and weight differ in shoulders, hips, legs,
   arms, neck, hands and feet, and which of these go together, as the survey has it.
 - By name, in centimetres: `shoulders_cm`, `chest_cm`, `waist_cm`, `hip_breadth_cm`, `hips_cm`, `thigh_cm`, `calf_cm`,
-  `inseam_cm`, `upper_arm_cm`, `forearm_cm`, `neck_cm`, `neck_girth_cm`, `hand_cm`, `foot_cm`. A value outside what
+  `inseam_cm`, `upper_arm_cm`, `forearm_cm`, `neck_cm`, `neck_girth_cm`, `hand_cm`, `foot_cm`, and for the shoulders by themselves
+  `shoulder_height_cm` (low or high on the neck) and `deltoids_cm` (across the arms). A value outside what
   people of that height and weight have is brought back to the range's end; height and weight stay.
+
+## Hands
+
+- At rest the fingers are lightly bent, each a little differently; a hand hangs by the thigh or, on somebody who sits, lies on the
+  knee, and keeps out of the clothes and of the other hand.
+- `h.holdArms('crossed')`, `'hips'` or `'heart'` crosses the arms, puts both palms on the hips or the right one on the breastbone, on
+  this person's own body and over a shirt; `h.holdArms(null)` lets them hang again. `h.emote('arms_crossed', 4)` does it for four
+  seconds, and `h.gestures` lists what there is. Known limits: somebody who sits only does the hand on the heart, a forearm can lie
+  some centimetres deep in a loose shirt, over a jacket a hand can still miss the hip, and under crossed arms a jumper or jacket still
+  folds too hard.
+- `nails: { length: 0 .. 1, shape, polish }`: length from cut short to 15 mm more, shape `round`, `square`, `oval` or `almond`,
+  polish `clear`, `nude`, `rose`, `coral`, `red`, `cherry`, `plum`, `navy`, `black`, `white` or any colour (`'#rrggbb'`).
+  `gloss` goes from 0, matt, to 1, wet; `toes` takes `'same'`, `null` for bare ones, or a colour. Without a word they are short
+  and natural, and the colour under them comes from the person's own skin.
+- `h.setNails({ length: 0.4 })` changes a living person in under a millisecond, no shader is written; `h.setNails(null)` is short and
+  natural again. Near by they are real plates, 1,264 triangles in one draw; from about 2 m on 504, far away painted.
 
 ## Mixed features
 
@@ -95,7 +112,7 @@ The creator makes adults. An age under 18 is refused with an error, in whatever 
 - `build: 'androgynous'`, also `androgynous_slight`, `_broad`, `_curvy`, `_athletic`, `soft_face_strong_frame` and
   `strong_face_soft_frame`: ready mixtures that come out alike from both starts.
 - `body: { cup: 0 .. 1 }` from a flat chest to a full one and `body: { larynx_mm: 0 .. 9 }`, on both; beards, brows, lashes, make-up
-  and all twenty hairstyles are open to everybody. `skin: { pores: 0.4 .. 1.6 }` from fine to coarse.
+  and all twenty-two hairstyles are open to everybody. `skin: { pores: 0.4 .. 1.6 }` from fine to coarse.
 - `await h.setIdentity({ mix: { jaw: 0.4 } })` changes a living person.
 
 About one in twelve of `randomPerson`'s strangers has features of both; `randomPerson(7, { mixed: 1 })` asks for one.
@@ -127,7 +144,8 @@ About one in twelve of `randomPerson`'s strangers has features of both; `randomP
   `brow_middle`, `brow_outer`, `forehead`, `temple`, `ear_top`, `ear_lobe`, `crown`, `back_of_head`.
 - `sockets: -1 .. 1.5` from hollow to open; young faces are open by themselves. `lid: { single, corner }`, each 0 to 1:
   a lid without a crease, a fold over the inner corner.
-- `eyes: 'green'` or a colour of your own; `eyes: { left: 'blue', right: 'brown' }` for two different ones.
+- `eyes: 'green'`, one of `dark_brown`, `brown`, `hazel`, `amber`, `green`, `blue_grey`, `blue`, `grey`, or a colour of your own;
+  `eyes: { left: 'blue', right: 'brown' }` for two different ones.
 - `pupil: 5` in millimetres (2 to 8); without it they get smaller with age. They are never quite still.
 - `face: { teeth: { gap: 1.5, crooked: 0.4, canines: 0.5, length: 0.3, wear: 0.2, seed: 8 } }` gives them a row of teeth of
   their own: a gap in the middle (up to 3 mm), an uneven row, pointed canines, longer or shorter front teeth (-1 to 1),
@@ -162,8 +180,20 @@ face.setValue('jawOpen', 0.4); face.setValue('tongueOut', 1);
 
 Lids shut fully on every face, and the eyelids follow the gaze.
 
-By themselves they blink, breathe and look about: small jumps of the eyes, now and then a look aside. `idles: { blink: true, glance: false }`
-switches that off; `h.setPerformance({ focusPoint: { offset: [x, y, z], weight: 1 } })` gives them something to look at.
+By themselves they blink, breathe and look about: small jumps of the eyes, now and then a look aside. Somebody who just stands sways a
+little about the ankles, puts the weight on the other leg every ten seconds or so, and lets the head go a quarter of the way with the
+eyes, as measured on people who stand. `idles: { blink: true, glance: false, stand: 0.5 }` switches the looks off and halves the
+swaying; `h.idles({ stand: false })` stops it on the living person.
+
+```js
+h.lookTo([x, y, z]);                 // a place in the world
+h.lookTo({ yaw: 70, up: 5 });        // or degrees, to their left and up
+h.lookTo(null);                      // ahead again
+```
+
+They turn as people do: the eyes are there first, the head sets out a twentieth of a second later, then the chest and the hips, each as
+far as the way asks for. `{ body: 0 }` as a second argument leaves chest and hips where they are, `{ quick: 1.5 }` hurries.
+`h.setPerformance({ focusPoint: { offset: [x, y, z], weight: 1 } })` holds the eyes alone on something.
 
 ## Speech
 
@@ -188,34 +218,39 @@ Hanging hair rides a small spring cage that keeps off the head, neck and shoulde
 
 | Style | Triangles near | at 40 m | Moves |
 |---|---:|---:|---|
-| `long`, `shoulder`, `bob` | 7,460 | 1,080 or less | springs |
-| `wavy`, `wavy_shoulder`, `wavy_bob` | 7,941 or less | 764 or less | springs |
-| `ringlets` | 5,846 | 706 | springs |
-| `ponytail`, `braid` | 5,298, 5,126 | 312 or less | springs |
-| `box_braids`, `locs` | 5,387, 4,284 | 1,098 or less | springs |
-| `cornrows` | 3,276 | 708 or less | springs in the ends |
+| `long`, `shoulder`, `bob` | 7,939, 6,015, 5,655 | 456 or less | springs |
+| `long_bangs`, `bob_bangs` | 7,134, 5,194 | 600 or less | springs |
+| `wavy`, `wavy_shoulder`, `wavy_bob` | 7,920, 7,773, 7,273 | 754 or less | springs |
+| `ringlets` | 5,846 | 354 | springs |
+| `ponytail`, `braid` | 5,298, 5,126 | 300 or less | springs |
+| `box_braids`, `locs` | 5,308, 4,281 | 650 or less | springs |
+| `cornrows` | 3,256 (F), 3,236 (M) | 656 | springs in the ends |
 | `bun` | 4,950 (F), 4,726 (M) | 252 | with the head |
-| `afro` | 4,654 (F), 4,635 (M) | 2,666 or less | with the head |
-| `crop`, `swept`, `fade` | 3,200, 3,412, 3,072 | 1,050 or less | with the head |
-| `pixie` | 3,139 | 1,011 | with the head |
-| `receded` | 1,558 or less | 728 | with the head |
-| `buzz` | 793 | 541 | with the head |
+| `afro` | 4,654 (F), 4,635 (M) | 1,803 | with the head |
+| `crop`, `swept`, `fade` | 3,005, 3,132, 2,785 | 577 or less | with the head |
+| `pixie` | 3,099 (F), 3,089 (M) | 619 | with the head |
+| `receded` | 1,289 | 543 | with the head |
+| `buzz` | 792 | 558 | with the head |
 
-All are there for both the woman and the man, fitted to each head.
+All are there for both the woman and the man, fitted to each head. The bobs have bangs that grow out of the parting; `long_bangs` and
+`bob_bangs` have a full straight fringe that ends just over the brows.
 Colours: `black`, `darkbrown`, `brown`, `lightbrown`, `darkblonde`, `blonde`, `red`, `auburn`. Grey comes
 by itself with age, first at the temples, and hair thins at the crown, on some people hardly, on others early;
 `hair: { grey: 0.4, thin: 0.3 }` sets both by hand. `hair: 'none'` is a shaved head.
 
 Any other colour is a dye: `hair: { style: 'bob', colour: '#2f5d8c' }`. Two more go on top, also on braids and locs:
 `tips: 'blonde'` or `{ colour, from, to, amount }` for lighter ends, `highlights: 'lightbrown'` or `{ colour, share, amount }`
-for single strands. On the living person: `h.palette({ hair: { colour: 'red', tips: null } })`.
+for single strands. On the living person: `h.palette({ hair: { colour: 'red', tips: null } })`, and `await h.setHair('bob')` is another cut
+(`'none'` a bare head); colour, grey and tips stay as they are.
 
 ## Beards, brows, age
 
 - `beard`: `none`, `shaved` (the shadow of a shaved jaw), `stubble`, `short`, `moustache`, `goatee`.
   Painted hairs in the skin and, from `short` on, up to 2,027 triangles of cards in one draw.
 - `brows`: seven shapes (`soft_arch`, `straight`, `high_arch`, `rounded`, `low_heavy`, `fine_high`,
-  `upswept`) with `thickness`, `density`, `height`, `arch`, `tail`, `spacing` and `asymmetry`.
+  `upswept`) with `thickness`, `density`, `height`, `arch`, `tail`, `spacing` and `asymmetry`. `brows: false` leaves them out,
+  `h.setBrows(false)` shaves somebody who lives. Near by they are single hairs; as soon as a picture holds a person to the waist the
+  skin carries them, without a triangle.
 - `age` changes the shape of the face as well as the skin: lids, folds, cheeks, jaw line, ears and nose. Over 40
   the skin wrinkles as one: face, neck, chest and arms, each person in their own way by the face's seed, and
   tendons and veins rise on the backs of the hands. The neck is one picture read by the head's and the body's
@@ -247,30 +282,40 @@ h.wears();                                                             // { wear
 | `tee` | 8,198, 3,671, 2,364 | 8,932, 3,154, 1,913 | jersey, 84 wales in 60 mm |
 | `longsleeve` | 11,572, 3,395, 2,383 | 11,020, 3,631, 1,976 | the same jersey |
 | `hoodie` | 11,596, 4,873, 2,605 | 11,584, 4,760, 2,884 | sweatshirt cloth, brushed inside, with ribs and a plaited cord |
+| `jumper` | 11,726, 3,594, 2,071 | 11,636, 3,542, 2,331 | two-ply wool, hand knit, with ropes and ribs, a stitch 4.5 mm wide |
+| `ribtop` | 3,372, 1,710, 1,063 | 3,390, 1,809, 1,142 | a fine rib knit, 1.6 mm from ridge to ridge |
+| `ribtop_open` | 5,050, 2,218, 1,355 | 5,040, 2,319, 1,434 | the same rib knit, open at the back |
+| `rainshell` | 11,494, 3,445, 1,487 | 11,481, 3,511, 1,631 | waxed ripstop, a shoulder of old lorry tarpaulin, ribbed neoprene, copper cord and one line of light |
+| `courier` | 9,030, 3,491, 1,585 | 9,231, 3,222, 1,657 | dry twill, with rubber dots over the knees, webbing and an aluminium case |
 | `jeans` | 10,452, 3,828, 1,610 | 10,644, 4,000, 1,939 | denim, a 3/1 twill, 25 warp yarns a centimetre |
 | `sneakers` | 8,444, 2,124, 804 | the same | cotton canvas, with laces, eyelets and rubber |
 | `socks` | 1,536, 448, 188 | the same | ribbed jersey |
 | `strapboots` | 8,738, 3,666, 1,360 | 8,750, 3,720, 1,348 | oiled leather, with webbing straps, buckles and a rubber sole |
 
-[clothes.json](clothes.json) shows two people from head to foot; the render below is this scene from this folder:
+[clothes.json](clothes.json) shows two people from head to foot, [courier.json](courier.json) the Night courier on both; the renders below are these scenes from this folder:
 
 ```sh
 python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
 ```
 
-![A woman with long waves in long sleeves, jeans and sneakers, a man in a hoodie, jeans and strap boots](clothes.png)
+![A woman with a full fringe in a cable knit jumper, jeans and sneakers, a man in a hoodie, jeans and strap boots](clothes.png)
+
+![Two messengers at night in slanting rain jackets with a line of light](courier.png)
 
 - A garment follows the body: another height, weight or build takes it along, and it moves with every pose. Skin that lies under
   it in every pose is not drawn. Known limit: beside the outline of a wide sleeve a strip of skin a few millimetres wide can still
   show.
 - An arm hangs on its sleeve: in a hoodie some four degrees farther out than without one. A cuff goes along with the hand that bends in it.
-- Things worn together lie in layers and give way to one another. In a scene that is running, `h.dress(outfit, { slices: true })`
-  does its work between two pictures. Known limit: standing and walking a shirt covers the waistband; with the legs far apart or
-  deep in a squat parts of the jeans can still show through its hem.
-- Hanging hair lies on the cloth, over the shoulder or down the back, holds still when the person does, and springs on it. Known limits: with both
-  arms high up long hair, thick braids and locs still go into the sleeve; over a hood hair is right from the front, from behind the hood still
-  comes through long hair in places.
-- More garments are in the making: a jumper, a dress, a ribbed top, and an outfit of their own.
+- Things worn together lie in layers and give way to one another: a jumper goes round the shirt under it, a hem hangs outside a belt and
+  its loops, trousers fall over a boot's shaft. In a scene that is running, `h.dress(outfit, { slices: true })` does its work between
+  two pictures. Known limit: bent far forward or deep in a squat a few square centimetres of the jeans can still show through a hem.
+- Hanging hair lies on the cloth, over the shoulder, down the back or on the hood, holds still when the person does, and springs on it. Known
+  limit: with both arms high up long hair, thick braids and locs still go into the sleeve.
+- `outfit: ['strapboots', 'courier', 'ribtop', 'rainshell']` is an outfit of its own, the Night courier: somebody who carries messages
+  across a city on foot, in the rain. A slanting rain jacket mended with old lorry tarpaulin and hand laid copper thread, one thin line of
+  light along its edge, a ribbed top, work trousers with a case at the thigh, strap boots.
+- `ribtop_open` is the ribbed top with an open back.
+- A dress is in the making.
 
 ## Contents and limits
 

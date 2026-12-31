@@ -8,13 +8,13 @@ import { tooLate } from './human_slices.js';
 
 const W = 'work/bestiary';
 export const BROW_SLOTS = {
-    dir: `${W}/human_creator/brows2/assets`,
+    dir: `${W}/human_creator/brows795/assets`,
     index: () => `${BROW_SLOTS.dir}/brow_shapes.json`,
 
     brows: (sex, shape) => shape==='soft_arch' && BROW_SLOTS.dir===`${W}/human_creator/brows2/assets`
         ? `${W}/human_creator/face/soft784/brows_${sex}_soft_arch.glb`
         : `${BROW_SLOTS.dir}/brows_${sex}_${shape}.glb`,
-    lashes: (sex) => `${W}/human_creator/eyes7/coat418/lashes_${sex}.glb`,
+    lashes: (sex) => `${W}/human_creator/brows795/assets/lashes_${sex}.glb`,
 };
 
 export const BROW_RANGE = { thickness: [0.6, 1.5, 1], density: [0.35, 1.7, 1], tail: [-5, 6, 0], spacing: [-4, 5, 0],
@@ -75,7 +75,19 @@ export function coatPath(part, sex, opt) {
 export const FACE_RULE = {
     brows: { Ls: 0.80, Ld: 0.40, Cs: 0.62, Cr: 0.76, Cmax: 9.2, Cp: 1.6, hue: 50, hw: 0.8, over: 0.8, overR: 0.9, Lmin: 13, Cmin: 3.0 },
     lashes: { Ls: 0.46, Ld: 0.25, Cs: 0.45, Cmax: 10.0, Cp: 1.0, hue: 50, hw: 0.8, over: 0.6, Lmin: 6, Cmin: 1.5 },
+
+    single: { Ls: 0.80, Ld: 0.40, Cs: 0.84, Cr: 0.95, Cmax: 12.0, Cp: 1.15, hue: 52, hw: 0.7, over: 0.8, overR: 0.95, Lmin: 13, Cmin: 3.0 },
 };
+
+const SAID = { F: { density: 1.18, near: 1.19, gain: 1.72 }, M: { density: 1.07, near: 1.13, gain: 1.52 } };
+const single = (man) => man?.brow2?.laws === 3;
+
+export const SHAVES = true;
+
+const SKIN_AT = [[22.7, .068, .030, .017], [29.9, .115, .050, .027], [41.2, .21, .10, .055], [49.6, .30, .155, .092], [65.3, .50, .31, .225], [72.2, .62, .40, .31]];
+const skinOf = (L) => [1, 2, 3].map((c) => { let i = 1; while (i < SKIN_AT.length - 1 && SKIN_AT[i][0] < L) i++; const a = SKIN_AT[i - 1], b = SKIN_AT[i], t = clampN((L - a[0]) / (b[0] - a[0]), 0, 1); return a[c] + (b[c] - a[c]) * t; });
+
+const thins = (q) => (q < 0.05 ? 0.72 + 9.6 * q : q < 0.5 ? 1.2 : q < 0.75 ? 1.2 - 1.2 * (q - 0.5) : 0.9 - 3.36 * (q - 0.75));
 const _M3 = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]];
 const _M3i = [[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560], [0.0556434, -0.2040259, 1.0572252]];
 const _WHITE = [0.95047, 1.0, 1.08883];
@@ -133,8 +145,8 @@ export const greyAtAge = (age) => 0.75 * sstep(48, 92, Number(age) || 0) ** 1.3;
 const LASH_AGE = 0.04;
 const GREY_TINT = 0.55;
 
-export function partColour(part, natural, opt, personAge = null, skinL = null) {
-    const R = FACE_RULE[part];
+export function partColour(part, natural, opt, personAge = null, skinL = null, rule = part) {
+    const R = FACE_RULE[rule];
     let o = opt;
     if (o == null || o === 'natural') o = {};
     else if (o === 'darker') o = { lighten: -1 };
@@ -187,12 +199,16 @@ const blackLess = (L, R) => 0.6 + 0.4 * sstep(36, 42, L / R.Ls);
 export function partLook(part, man, natural, opt, sexNatural = 'dirtyblonde', personAge = null, skinL = null) {
     const L = hairTypeLook('straight', sexNatural);
     for (const [k, v] of Object.entries(man.look || {})) if (k in COAT_LOOK) L[k] = v;
-    const col = partColour(part, natural, opt, personAge, skinL);
+    const own = part === 'brows' && single(man);
+    const col = partColour(part, natural, opt, personAge, skinL, own ? 'single' : part);
     Object.assign(L, col.look);
-    if(part==='brows' && col.look.covGain==null && L.covGain) L.covGain*=.86;
-    L.covLine = part === 'brows' ? 3.25 : 3.5;
+    if (part === 'lashes' && man.lash2?.lines && col.look.covGain) L.covGain = 1.5;
+    if (part === 'lashes' && man.lash2?.lines && col.grey > 0) { const t = L.tint[0]; L.tint = [t, 0.94 * t, 0.83 * t]; L.dye = col.albedo.map((x, i) => x / (2 * L.tint[i])); }
+    if (own && col.grey > 0) { const t = L.tint[0]; L.tint = [t, 0.94 * t, 0.83 * t]; L.dye = col.albedo.map((x, i) => x / (2 * L.tint[i])); }
+    if(part==='brows' && !own && col.look.covGain==null && L.covGain) L.covGain*=.86;
+    L.covLine = own ? man.look.covLine : part === 'brows' ? 3.25 : 3.5;
 
-    L.scatter = (L.scatter ?? 0.45) * blackLess(col.lab[0] + col.down, FACE_RULE[part]);
+    L.scatter = (L.scatter ?? 0.45) * blackLess(col.lab[0] + col.down, FACE_RULE[own ? 'single' : part]);
     return { look: L, albedo: col.albedo, grey: col.grey, lab: col.lab };
 }
 
@@ -427,6 +443,12 @@ function offSkin(fld, si, s, y) {
 }
 
 function coatGeo(ctl) { return ctl?.meshes?.[0]?.geometry || null; }
+
+function builtRows(T) {
+    const n = T.nv / 2, wide = new Float32Array(n), P = T.pos0;
+    for (let i = 0; i < n; i++) wide[i] = 0.5 * Math.hypot(P[6 * i] - P[6 * i + 3], P[6 * i + 1] - P[6 * i + 4], P[6 * i + 2] - P[6 * i + 5]);
+    return { wide, lift: null };
+}
 function furCentre(geo) { return geo.attributes._furcenter || geo.attributes.furCenter || null; }
 
 function* cardTable(fh, ctl, tab) {
@@ -603,7 +625,9 @@ export function* faceHairSteps(ctx) {
                 T.fine = Uint8Array.from(b2.cards.fine || b2.cards.side.map(() => 0));
                 T.axis = [axisOf(b2.eyes.L), axisOf(b2.eyes.R)];
                 T.eyes = [b2.eyes.L, b2.eyes.R];
-                T.fall = T.eyes.map((e) => fallOf(e, FALL.up[ctx.sex]?.[b2.shape] || 0));
+                T.own = single(fh.brows.man);
+                if (T.own) { T.mm2 = Float32Array.from(b2.cards.mm2); T.row = Int32Array.from(b2.cards.row); T.phase = Float32Array.from(b2.cards.phase); { const q = T.geo.attributes._furdata ?? T.geo.attributes.furData; T.rnd = Float32Array.from(T.first, (f) => q.getX(f)); } T.lines = b2.lines; T.stroke = b2.stroke; T.built = builtRows(T); T.wide = T.built.wide; T.lift = T.built.lift; }
+                T.fall = T.eyes.map((e) => (T.own ? e.ax : fallOf(e, FALL.up[ctx.sex]?.[b2.shape] || 0)));
 
                 T.innerFan=b2.shape==='soft_arch'
                     && ((ctx.sex==='F' && T.n===1123 && T.nv===7048)
@@ -666,25 +690,38 @@ export function* faceHairSteps(ctx) {
         return T.front = { ...base, base, wx: x.slice(), wy: y.slice() };
     }
 
-    let natural=!!ctx.defaultBrow;
+    let theirs=!!ctx.defaultBrow, natural=theirs;
+    const settle=()=>{ natural=theirs && !st.B?.own; plainPrint=natural; };
 
     let firstWear=true, plainPrint=natural;
     const portraitShare=()=>plainPrint && natural
         ? 1 : 0;
     const family=(ctx.seed??seed)|0;
     const q0=hash01(218,family), q1=hash01(212,family);
-    const options=o=>[sideOptions(o,0,seed),sideOptions(o,1,seed)];
+
+    const mine=(o,si)=>{ const e=(q1-.5)*(si===0?1:-1); return { ...o, height:o.height+.7*(q0-.5)+.55*e, arch:o.arch*(1+.14*(q0-.5)+.05*e), tail:o.tail+1.6*(q1-.5)-.7*e, thickness:o.thickness*(1+.07*(q1-.5)) }; };
+    const options=o=>[sideOptions(o,0,seed),sideOptions(o,1,seed)].map((q,si)=>(st.B?.own && theirs ? mine(q,si) : q));
     function ageWeight(){
         const age=ctx.age?.()??30;
+        if(st.B?.own)return .72*sstep(46,84,age);
         return .34+.14*q0+.48*sstep(44,81,age);
     }
     function wear(T,os){
         const alive=new Uint8Array(T.n),F=natural?browFront(T):null, G=natural?null:browFront(T), at=[0,0], tmp=new Array(6);
+        if(T.own && G && !T.at){
+            T.at=new Float32Array(2*T.n); const Rd=T.axis.map((q)=>road(q.xs,q.ax));
+            for(let k=0;k<T.n;k++){ const f=T.first[k],ax=T.axis[T.side[k]],x=.5*(G.x[f]+G.x[f+1]); besideRoad(Rd[T.side[k]],x,.5*(G.y[f]+G.y[f+1]),at,tmp); T.at[2*k]=(x-ax.xh)/(ax.xt-ax.xh); T.at[2*k+1]=at[1]/Math.max(.5,interp(ax.xs,ax.half,x)*tmp[2]); }
+        }
         const age=T.ageWeight=ageWeight();
         for(let k=0;k<T.n;k++){
             const side=T.side[k], q=os[side], ax=T.axis[side];
             const grow=Math.pow(Math.max(q.thickness,.3),.85)*(1+.5*Math.max(0,q.tail)/(ax.xt-ax.xh));
             let density=q.density*grow;
+            if(T.own && theirs && age>0 && T.at){
+                const u=T.at[2*k], d=Math.abs(T.at[2*k+1]);
+                density*=(1-.62*age*sstep(.50,.96,u))*(1-.34*age*sstep(.50,1.05,d));
+            }
+            if(T.own && T.at && q.thickness<1)density*=1-clampN((1-q.thickness)/.4,0,1)*(1-sstep(.02,.09,T.at[2*k]));
             if(F){
                 const f=T.first[k],x=.5*(F.x[f]+F.x[f+1]),y=.5*(F.y[f]+F.y[f+1]);
                 const u=(x-ax.xh)/(ax.xt-ax.xh);
@@ -696,15 +733,15 @@ export function* faceHairSteps(ctx) {
                 density*=1-slim*sstep(.908,.953,u);
             }
 
-            if(G){
+            if(G && (!T.own || q.thickness<1)){
                 const f=T.first[k],R=T.flat||(T.flat=T.axis.map((q)=>road(q.xs,q.ax))),x=.5*(G.x[f]+G.x[f+1]);
-                const u=(x-ax.xh)/(ax.xt-ax.xh),w=sstep(.62,.82,u);
+                const u=(x-ax.xh)/(ax.xt-ax.xh),w=sstep(.62,.82,u)*(T.own ? clampN((1-q.thickness)/.4,0,1) : 1);
                 if(w>0){
                     const d=Math.abs(besideRoad(R[side],x,.5*(G.y[f]+G.y[f+1]),at,tmp)[1])/Math.max(.5,interp(ax.xs,ax.half,x)*tmp[2]);
                     density*=1+w*(.60-.95*sstep(.25,1.05,d));
                 }
             }
-            alive[k]=T.r[k]<=Math.min(T.rMax,density)?1:0;
+            alive[k]=!st.off && T.r[k]<=Math.min(T.rMax,density)?1:0;
         }
 
         if(natural && plainPrint && T.innerFan && ctx.sex==='M' &&
@@ -863,7 +900,8 @@ export function* faceHairSteps(ctx) {
         if (!T) return null;
         restoreBrowWeights(T);
         const os=options(o);
-        const moved=natural||!!T.fall||os.some(q=>q.thickness!==1||q.tail!==0||q.spacing!==0||q.height!==0||q.arch!==1);
+        const moved=natural||(!!T.fall && !T.own)||os.some(q=>q.thickness!==1||q.tail!==0||q.spacing!==0||q.height!==0||q.arch!==1);
+        if(T.own && !moved && T.built){ T.wide=T.built.wide; T.lift=T.built.lift; }
         const drawn=wear(T,os);
         if (due(1)) yield;
         let rest = T.pos0, carried = false;
@@ -985,6 +1023,7 @@ export function* faceHairSteps(ctx) {
 
         const box = [[gw, gh, -1, -1], [gw, gh, -1, -1]];
         const cx = [], cy = [], hx = [], hy = [], arc = [0];
+        const grey = T.greyDrawn = T.own ? greyNow() : 0, early = Math.min(1, 4 * grey), late = Math.max(0, (grey - 0.18 * early) / 0.82);
         for (let k = 0; k < T.n; k++) {
             if (!T.alive[k]) continue;
             if (!(k & 15) && due()) yield;
@@ -997,6 +1036,22 @@ export function* faceHairSteps(ctx) {
                 if (r) arc[r] = arc[r - 1] + Math.hypot(cx[r] - cx[r - 1], cy[r] - cy[r - 1]);
             }
             const len = arc[rows - 1];
+
+            if (T.own) {
+                const [pic, turned] = T.lines.rows[T.row[k]], M = 40, lie = [];
+                for (let r = 0; r < rows; r++) lie[r] = 1 - sstep(3.0, 6.0, zSlope(fld, si, cx[r], cy[r]));
+
+                const wide = 2 * Math.PI * Math.hypot(hx[rows >> 1], hy[rows >> 1]) / T.stroke[0], rnd = T.rnd[k];
+                for (const h of T.lines.hairs[pic]) { const share = late + (early - late) * sstep(0.50, 0.65, h[7]), turn = Math.min(0.12, share, 1 - share) + 1e-4, pale = grey > 0 ? 1 - sstep(share - turn, share + turn, Math.abs((h[7] * 2.3 + rnd * 7.31) % 1 * 2 - 1)) : 0, press = Math.max(0.05, 1 + T.stroke[1] * Math.cos(T.phase[k] + wide * turned * h[4])) * (1 - 0.8 * pale * (1 - grey));                                                                                          for (let j = 0; j < M; j++) {
+                    const q = (j + 0.5) / M, n = Math.min(3, (4 * q) | 0), off = turned * (h[2 + n] + (h[3 + n] - h[2 + n]) * (4 * q - n)), at = (h[0] + (h[1] - h[0]) * q) * (rows - 1), r = Math.min(rows - 2, at | 0), t = at - r;
+                    const fx = (cx[r] + (cx[r + 1] - cx[r]) * t + (hx[r] + (hx[r + 1] - hx[r]) * t) * off - bx.x[0]) / s, fy = (cy[r] + (cy[r + 1] - cy[r]) * t + (hy[r] + (hy[r + 1] - hy[r]) * t) * off - bx.y[0]) / s, x0 = Math.floor(fx), y0 = Math.floor(fy);
+                    if (!(x0 > 0 && y0 > 0 && x0 < gw - 2 && y0 < gh - 2)) continue;
+                    const xx = fx - x0, yy = fy - y0, p = y0 * gw + x0, w = press * T.mm2[k] * h[8] * thins(q) / (M * s * s) * (lie[r] + (lie[r + 1] - lie[r]) * t);
+                    u[p] += w * (1 - xx) * (1 - yy); u[p + 1] += w * xx * (1 - yy); u[p + gw] += w * (1 - xx) * yy; u[p + gw + 1] += w * xx * yy;
+                    if (x0 < b4[0]) b4[0] = x0; if (y0 < b4[1]) b4[1] = y0; if (x0 + 1 > b4[2]) b4[2] = x0 + 1; if (y0 + 1 > b4[3]) b4[3] = y0 + 1;
+                } }
+                continue;
+            }
             const wgt = T.hairs[k] * UL.hairMm[T.fine[k] ? 1 : 0] * (UL.along[1] - UL.along[0]) * len / (NS * lanes.length * s * s);
             for (let j = 0; j < NS; j++) {
                 const at = (UL.along[0] + (UL.along[1] - UL.along[0]) * (j + 0.5) / NS) * len;
@@ -1027,12 +1082,16 @@ export function* faceHairSteps(ctx) {
                 }
             }
         }
+        if (T.own) for (const [si, g] of trace.entries()) {
+            const [bx0, by0, bx1, by1] = box[si]; if (bx1 < 0) continue;
+            for (const step of [1, gw]) { const was = g.slice(); if (due()) yield; for (let y = Math.max(1, by0 - 2); y <= Math.min(gh - 2, by1 + 2); y++) for (let x = Math.max(1, bx0 - 2), p = y * gw + x; x <= Math.min(gw - 2, bx1 + 2); x++, p++) g[p] = 0.25 * (was[p - step] + was[p + step]) + 0.5 * was[p]; }
+        }
 
         const sg = UL.sigmaMm / s, R = Math.ceil(3 * sg), ker = new Float32Array(2 * R + 1);
         let ks = 0;
         for (let i = -R; i <= R; i++) { ker[i + R] = Math.exp(-0.5 * (i / sg) ** 2); ks += ker[i + R]; }
         for (let i = 0; i < ker.length; i++) ker[i] /= ks;
-        for (const [si, g] of tau.entries()) {
+        for (const [si, g] of T.own ? [] : tau.entries()) {
             const [bx0, by0, bx1, by1] = box[si]; if (bx1 < 0) continue;
             const x0 = Math.max(0, bx0 - R), y0 = Math.max(0, by0 - R), x1 = Math.min(gw - 1, bx1 + R), y1 = Math.min(gh - 1, by1 + R), n = x1 - x0 + 1, tmp = new Float32Array(gw * gh), sum = new Float64Array(n);
 
@@ -1054,6 +1113,7 @@ export function* faceHairSteps(ctx) {
         const data = ul.map.image.data, gain = ul.gain ?? 1.0, zone = fld.zone;
 
         const portrait=portraitShare();
+        if(T.own){ T.line=(ctx.faceHair.brows.man.underlay.print ?? 1)/SAID[ctx.sex==='M'?'M':'F'].gain; }
         const silver=portrait && T.innerFan ? sstep(48,76,ctx.age?.()??30) : 0;
         let sum = 0;
 
@@ -1070,11 +1130,11 @@ export function* faceHairSteps(ctx) {
             const fine=(u[k]*(1-tx)+u[k+1]*tx)*(1-ty)+(u[k+gw]*(1-tx)+u[k+gw+1]*tx)*ty;
 
             const w=1-Math.exp(-gain*(1.42*t+.51*fine));
-            const backing=portrait>0
+            const backing=T.own ? 1-Math.exp(-gain*T.line*fine) : portrait>0
                 ? 1-Math.exp(-gain*((1.42-1.04*portrait-.20*silver)*t+(.51-.15*portrait)*fine))
                 : w;
             data[4 * j] = Math.round(255 * backing);
-            data[4 * j + 1] = zone ? Math.round(255 * (1 - (1 - zone[j]) * (1 - Math.min(1, 3 * w)))) : 255;
+            data[4 * j + 1] = !zone ? 255 : T.own ? Math.round(255 * zone[j]) : Math.round(255 * (1 - (1 - zone[j]) * (1 - Math.min(1, 3 * w))));
             sum += backing;
         }
         ul.map.needsUpdate = true;
@@ -1084,6 +1144,7 @@ export function* faceHairSteps(ctx) {
     function* applyLashShape() {
         const T = st.L, o = st.lashes;
         if (!T) return null;
+        const alone = !!ctx.faceHair.lashes.man.lash2.lines;
 
         const lid = (k) => {
             const q = T.lid[k] % 2 === 0 ? o.upper : o.lower;
@@ -1094,7 +1155,7 @@ export function* faceHairSteps(ctx) {
         const rest = new Float32Array(T.pos0);
         const P0 = T.pos0, c = [], hv = [];
 
-        if (!T.lowerFan && ctx.faceHair.lashes.man.lash2.upperShadow) {
+        if (!alone && !T.lowerFan && ctx.faceHair.lashes.man.lash2.upperShadow) {
             const key=[T.pos0,T.first,T.count,T.lid,T.u].map(fixed),known=FANS.get(key);
             if(known)T.lowerFan=known; else {
             const yaw=new Float32Array(T.n),fan=new Float32Array(T.n);
@@ -1122,7 +1183,7 @@ export function* faceHairSteps(ctx) {
         for (let k = 0; k < T.n; k++) {
             if (!(k & 15) && due()) yield;
             const q = lid(k);
-            if ((T.lid[k]&1) && ctx.faceHair.lashes.man.lash2.shadowUV) {
+            if (!alone && (T.lid[k]&1) && ctx.faceHair.lashes.man.lash2.shadowUV) {
                 const t=Math.min(1,Math.max(0,(T.u[k]-.12)/.57));
                 q.length*=.71+.32*t*t*(3.-2.*t);
             }
@@ -1195,12 +1256,13 @@ export function* faceHairSteps(ctx) {
 
     function applyColour() {
         const { faceHair: fh, faceCoats: fc } = ctx;
-        if(natural && st.B && st.B.ageWeight!=null && st.B.ageWeight!==ageWeight()){
+        if((natural || (theirs && st.B?.own)) && st.B && st.B.ageWeight!=null && st.B.ageWeight!==ageWeight()){
             wear(st.B,options(st.brows));
             through(drawUnderlay());
         }
         const hairPigment = ctx.natural();
         const out = {};
+        if (st.B?.own && st.B.alive && Math.abs(greyNow() - (st.B.greyDrawn ?? 0)) > 0.012) through(drawUnderlay());
         for (const part of ['brows', 'lashes']) {
             if (!fc[part]) continue;
             const pl = partLook(part, fh[part].man, hairPigment, st[part].colour, ctx.sexNatural, ctx.age?.() ?? null, ctx.skinL?.() ?? null);
@@ -1229,11 +1291,21 @@ export function* faceHairSteps(ctx) {
                 const k = alb.map((x, i) => Math.min(1, ul.hair_gain * Math.sqrt(Math.max(0, x)) / ul.skin_ref[i]));
                 ul.farHair = k.map((x) => 1 - ul.cover * (1 - x));
                 ul.nearHair = ul.idHair.map((a,i)=>Math.max(.34*a+.66*ul.farHair[i],ul.farHair[i]));
+
+                if(st.B?.own){
+                    const lit=(a)=>a.reduce((s,x,i)=>s+Math.min(1,ul.hair_gain*Math.sqrt(Math.max(0,x))/ul.skin_ref[i]),0)/3, pale=g*(1-.8*(1-g)), white=Math.pow(pale/(pale+1-g),3);
+                    const m=lit(pl.albedo)+white*(lit(alb)-lit(pl.albedo)), u=ctx.faceHair.brows.man.underlay, on=skinOf(ctx.skinL?.() ?? 65);
+                    ul.nearHair=[0,1,2].map((i)=>u.gaps[i]+u.gaps[3]*m);
+                    const [a0,b0,k0,g0,w0,w1,r0]=u.seen, root=pl.albedo.map((x)=>Math.sqrt(Math.max(0,x))), w=clampN(w0+w1*((root[0]+root[1]+root[2])/3-r0),w0,.6);
+                    ul.farHair=root.map((r,i)=>{ const x=(a0+b0*r)/on[i], c=w*ul.nearHair[i]+(1-w)*g0*x/(1+x/k0); return c+white*(u.white[i]/on[i]-c); });
+                    ctx.U?.browMid?.value.set(...ul.farHair, u.mid*ul.near/u.near);
+                } else ctx.U?.browMid?.value.setW(0);
             }
         }
         return out;
     }
 
+    const greyNow = () => partLook('brows', ctx.faceHair.brows.man, ctx.natural(), st.brows.colour, ctx.sexNatural, ctx.age?.() ?? null, ctx.skinL?.() ?? null).grey || 0;
     function restoreBrowWeights(T){
         if(!T?.skin0)return;
         const {skinWeight:w,skinIndex:i}=T.geo.attributes;
@@ -1611,10 +1683,10 @@ export function* faceHairSteps(ctx) {
 
         if (res?.carried && api?._identity && api.setIdentity) { if (api.setIdentity.steps) yield* api.setIdentity.steps({}); else yield api.setIdentity({}); }
     };
-    yield* tables();
+    yield* tables(); settle();
     const ctl = {
         state: st,
-        get brows() { return { ...st.brows }; },
+        get brows() { return { ...st.brows, ...(st.off ? { off: true } : {}) }; },
         get lashes() { return { ...st.lashes, upper: { ...st.lashes.upper }, lower: { ...st.lashes.lower } }; },
         colour: applyColour,
         reseat, reseatSteps,
@@ -1623,12 +1695,16 @@ export function* faceHairSteps(ctx) {
         get still() { return still; },
         * setBrowsSteps(o) {
             const q = browOptions(o);
-            if (q === false) return null;
+            if (q === false || o?.off === true) {
+                while (still) yield still;
+                if (!st.B || st.off) return null;
+                tooLate()(); st.off = true; const res = yield* applyBrowShape(); applyColour(); yield* carry(res); return { shape: null, off: true, ...(res || {}) };
+            }
             while (still) yield still;
             const api = ctx.api?.(), t0 = performance.now();
             let swapped = null;
 
-            const late = tooLate(), on = () => { if (!late()) return false; firstWear=false; if(q.shape)natural=!!o.own; plainPrint=natural; return true; };
+            const late = tooLate(), on = () => { if (!late()) return false; firstWear=false; if(q.shape)theirs=!!o.own; settle(); return true; };
 
             const no = ++words, other = q.shape && q.shape !== st.brows.shape && coatPath('brows', ctx.sex, q.shape);
             if (other) swapped = yield swapBrows(q.shape, api, on);
@@ -1638,15 +1714,14 @@ export function* faceHairSteps(ctx) {
             if (o && typeof o === 'object' && o.underlay) {
 
                 const ul = ctx.browUl?.();
-                if (ul && o.underlay.near != null) ul.near = Number(o.underlay.near);
+                if (ul && o.underlay.near != null) ul.near = Number(o.underlay.near) * (st.B?.own ? ctx.faceHair.brows.man.underlay.near / SAID[ctx.sex==='M'?'M':'F'].near : 1);
                 if (ul && o.underlay.far != null) ul.far = Number(o.underlay.far);
                 if (ul && Array.isArray(o.underlay.cut)) ul.cut = o.underlay.cut.map(Number);
                 if (ul && o.underlay.pow != null) ul.pow = Number(o.underlay.pow);
                 if (ctx.underlay && o.underlay.gain != null) ctx.underlay.gain = Number(o.underlay.gain);
             }
-            const res = yield* applyBrowShape();
-            const col = applyColour();
-            yield* carry(res);
+            st.off = false; let res, col;
+            try { res = yield* applyBrowShape(); col = applyColour(); yield* carry(res); } finally { unveil(); }
             return { shape: st.brows.shape, ...(swapped ? { swapped } : {}), ...(res || {}), colour: col.brows, ms: +(performance.now() - t0).toFixed(1) };
         },
         setLashes: (o) => whole(ctl.setLashesSteps(o)),
@@ -1667,6 +1742,8 @@ export function* faceHairSteps(ctx) {
     };
 
     let still = null, swaps = 0, words = 0; const said = {};
+
+    let veiled = null; const unveil = () => { for (const m of veiled || []) m.visible = true; veiled = null; };
     async function swapBrows(shape, api, on) {
         const mine = ++swaps;
         const cg = await loadCoat(fileBytes(coatPath('brows', ctx.sex, shape)));
@@ -1685,8 +1762,9 @@ export function* faceHairSteps(ctx) {
         old?.dispose?.();
         dropCoat(old, oldCg);
         ctx.faceCoats.brows = nw; st.brows.shape = shape;
+        if (single(man)) { unveil(); veiled = nw.meshes.filter((m) => m.visible); for (const m of veiled) m.visible = false; }
         if (idst) idst.coats = null;
-        await whole(tables('brows'));
+        await whole(tables('brows')); settle();
         if (had) await put(cur);
         return shape;
         } finally { still = null; free(); }
@@ -1707,11 +1785,12 @@ export function* underlaySteps(vscene, sex, browsMan) {
     const px = new Uint8Array(4 * fields.tw * fields.th);
     for (let j = 1; j < px.length; j += 4) px[j] = px[j+2] = 255;
     const map = new THREE.DataTexture(px, fields.tw, fields.th, THREE.RGBAFormat, THREE.UnsignedByteType);
-    map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearFilter; map.generateMipmaps = false;
+    const own = single(browsMan);
+    map.magFilter = THREE.LinearFilter; map.minFilter = own ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; map.generateMipmaps = own;
     map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; map.colorSpace = THREE.NoColorSpace; map.flipY = false;
     map.name = 'brow_underlay_drawn';
     map.needsUpdate = true;
-    return { map, rect: fields.rect, fields, gain: b2.underlay_gain ?? 1.0, zone: !!fields.zone };
+    return { map, rect: fields.rect, fields, gain: b2.underlay_gain ?? 1.0, zone: !!fields.zone, lines: own };
 }
 
 export const bindLashRoots = (vscene, ul, fh) => whole(lashRootSteps(vscene, ul, fh));

@@ -4,7 +4,7 @@ const FIELD = { ripstop: [0, 0, 18, 0.530, 0.509, 0.343], neoprene: [1, 0, 12, 0
 
 const STRIP = [[0, 1, 0, 0, 3, 0], [1592, 24, 0.80, 1.0, 3, 2.1], [1676, 26, 0.38, 0.66, 3, 0.92], [1732, 34, 0.22, 0.82, 3, 0.70], [1732, 34, 1.5, 1.0, 6, 0.70], [1832, 19, 2.6, 0.30, 4, 3.55], [1936, 26, 0.70, 1.0, 3, 1.07], [2008, 20, 1.0, 0.8, 2, 1.9]];
 
-const RAIN = [[16.197, 5.81, 0.55], [39.662, 14.403, 0.26], [7.253, 17.367, 0.8], [17.367, 36.243, 0.42], [14.52, 11.14, 0.09]];
+const RAIN = [[16.197, 5.81, 0.44], [39.662, 14.403, 0.12], [7.253, 17.367, 0.70]];
 const COPPER = { dull: [0.235, 0.098, 0.052], bright: [0.86, 0.50, 0.335] }, GREEN = 0x5e9c8a;
 
 const M = (o) => ({ field: 'ripstop', scale: 1, turn: 0, colour: 0xffffff, dye: 0, rough: [0.8, 0.8], f0: 0.03, f90: 0.2, metal: 0, weave: 1, shade: 0.3, depth: 0.4, worn: [1.5, 0.02, 0.02, 0.02], raw: 0x9a988f, rawly: 0, fuzz: 0, second: null, afar: 1, polish: 0, flat: 0, soft: 0, ...o });
@@ -15,7 +15,8 @@ export const MATTER = {
     tarpaulin: M({ field: 'tarpaulin', colour: 0x1d1d1d, rough: [0.68, 0.58], f0: 0.024, f90: 0.24, shade: 0.9, depth: 0.12, worn: [1.35, 0.030, 0.029, 0.027], raw: 0x8b8880, rawly: 0.5 }),
     paint: M({ field: 'tarpaulin', colour: 0x5f615b, rough: [0.80, 0.70], f0: 0.032, f90: 0.25, shade: 0.7, depth: 0.16, worn: [0.8, 0.0, 0.0, 0.0] }),
     neoprene: M({ field: 'neoprene', colour: 0x17191b, rough: [0.86, 0.76], f0: 0.016, f90: 0.07, shade: 0.25, depth: 0.55, fuzz: 0.04, worn: [1.5, 0.014, 0.014, 0.014] }),
-    lining: M({ field: 'lining', colour: 0x131415, rough: [0.90, 0.84], f0: 0.015, f90: 0.07, shade: 0, depth: 0.45, afar: 0.6, second: { colour: [0.74, 0.405, 0.255], rough: 0.40, metal: 1, f0: 0.04, wide: 1.7 } }),
+
+    lining: M({ field: 'lining', colour: 0x2f4a46, rough: [0.90, 0.84], f0: 0.015, f90: 0.07, shade: 0, depth: 0.45, afar: 0.6, mean: 0.10, second: { colour: [0.74, 0.405, 0.255], rough: 0.40, metal: 1, f0: 0.04, wide: 1.7 } }),
     twill: M({ field: 'twill', dye: 1, rough: [0.92, 0.85], f0: 0.022, f90: 0.09, shade: 0.46, depth: 0.46, fuzz: 0.05, worn: [1.45, 0.030, 0.029, 0.027] }),
     dotted: M({ field: 'dotted', dye: 1, colour: 0xb4b2ae, rough: [0.92, 0.86], f0: 0.017, f90: 0.07, shade: 0, depth: 0.40, second: { colour: 0x101214, rough: 0.48, metal: 0, f0: 0.04 }, worn: [1.35, 0.018, 0.018, 0.017] }),
     rib: M({ field: 'rib', dye: 1, rough: [0.96, 0.90], f0: 0.022, f90: 0.12, shade: 0.26, depth: 0.62, fuzz: 0.20, worn: [1.25, 0.012, 0.014, 0.014] }),
@@ -35,14 +36,14 @@ export const MATTER = {
 };
 
 export function regions({ page, tile, garment = {}, dye = 0x808080, name = 'regions', kit, main = 'ripstop', thread = 0x474c50, top = false, matters = {}, stout = 1, places = false }) {
-    const T = globalThis.THREE, { texture, textureLoad, uv, vec2, vec3, vec4, float, int, ivec2, mix, step, floor, fract, uniform, uniformArray, normalMap, normalView, positionViewDirection, frontFacing, select, dFdx, dFdy, normalize, smoothstep, exp, sqrt, sin } = T;
+    const T = globalThis.THREE, { texture, textureLoad, uv, vec2, vec3, vec4, float, int, ivec2, mix, step, floor, fract, uniform, uniformArray, normalMap, normalView, positionViewDirection, frontFacing, select, dFdx, dFdy, normalize, smoothstep, exp, sqrt, sin, positionView } = T;
     const MAT = { ...MATTER, ...Object.fromEntries(Object.entries(matters).map(([k, o]) => [k, { ...MATTER[k], ...o }])) };
     const lin = (c) => (Array.isArray(c) ? c : new T.Color(c).toArray()), list = [...(garment.matter ?? [[main, 0]])], boxes = Object.entries(garment.parts ?? {}).filter(([k, v]) => MAT[k.replace(/\.s$/, '')] && Array.isArray(v)).map(([k, v]) => { let i = list.findIndex(([n]) => n === k); if (i < 0) i = list.push([k, 0]) - 1; return [i, v]; });
     const unknown = list.find(([k]) => !MAT[k.replace(/\.s$/, '')]); if (unknown) throw new Error(`[Bestiary] human: human_cloth_regions.js knows no '${unknown[0]}' (has: ${Object.keys(MAT).join(', ')})`);
 
     const R = 9, rows = list.flatMap(([k, turn]) => { const m = MAT[k.replace(/\.s$/, '')], F = FIELD[m.field], s = m.second, a = ((turn ?? 0) + m.turn) / 57.29578, fine = k.endsWith('.s') ? garment.small ?? 1 : 1, V = (...x) => new T.Vector4(...x); return [
         V(...lin(m.colour), m.dye), V(...(s ? lin(s.colour) : [0, 0, 0]), s ? s.metal : 0), V(m.rough[0], m.rough[1], m.f0, m.f90), V(m.weave, m.shade, m.depth, s ? s.wide ?? 1 : 0),
-        V(F[0] + 4 * F[1], fine / (F[2] * m.scale), Math.cos(a), Math.sin(a)), V(m.worn[1], m.worn[2], m.worn[3], m.worn[0]), V(m.metal, s ? s.rough : 0, m.fuzz, k === 'film' ? 1 : 0), V(...lin(m.raw), m.rawly), V(m.polish, m.flat, m.soft, 0), ]; }), means = list.map(([k]) => { const m = MAT[k.replace(/\.s$/, '')], F = FIELD[m.field]; return new T.Vector4(F[3], F[4] * m.afar, F[5], m.afar); });
+        V(F[0] + 4 * F[1], fine / (F[2] * m.scale), Math.cos(a), Math.sin(a)), V(m.worn[1], m.worn[2], m.worn[3], m.worn[0]), V(m.metal, s ? s.rough : 0, m.fuzz, k === 'film' ? 1 : 0), V(...lin(m.raw), m.rawly), V(m.polish, m.flat, m.soft, /^(webbing|elastic|binding|edge|leather|rubber|tread|aluminium|copper|gasket|hole|film|tarpaulin|paint)/.test(k) ? 1 : 0), ]; }), means = list.map(([k]) => { const m = MAT[k.replace(/\.s$/, '')], F = FIELD[m.field]; return new T.Vector4(F[3], F[4] * (m.mean ?? m.afar), F[5], m.afar); });
     const U = { dye: uniform(new T.Color(dye)), light: uniform(new T.Color(garment.light || garment.display ? 0x9dffd8 : 0x000000)), time: uniform(0), nearer: uniform(0.005), open: uniform(new T.Vector4(0, 0, 0, 0)), folds: uniform(1), weave: uniform(1), rubbed: uniform(1), greened: uniform(1), thread: uniform(new T.Color(thread)), ...(top ? { thighs: [0, 1, 2, 3].map(() => uniform(new T.Vector4(0, 1, 0, 0))) } : {}) };
     const table = uniformArray(rows), mean = uniformArray(means), row = (i, k) => table.element(int(i.mul(R).add(k))), strips = uniformArray(STRIP.map((s) => new T.Vector4(s[0] / 2048, s[1] / 2048, s[2], s[3]))), reaches = uniformArray(STRIP.map((s) => new T.Vector4(s[4], s[5], 0, 0)));
 
@@ -81,16 +82,19 @@ export function regions({ page, tile, garment = {}, dye = 0x808080, name = 'regi
     if (garment.display) {
         const D = garment.display, d = mm.sub(vec2(...D.at).mul(sheet)), o = vec2(d.dot(vec2(...D.right)), d.dot(vec2(...D.down))).toVar(), cell = floor(o.div(2)).add(0.5).mul(2), film = both('film').toVar(), w = D.size[0] / 2, h = D.size[1] / 2; let wet = float(0.0);
         const hash = (n) => fract(sin(n).mul(43758.5453));
-        for (let i = 0; i < 5; i++) { const every = 7.3 + 1.37 * i, t = U.time.div(every).add(RAIN[i][2]), turn = floor(t), f = t.sub(turn), c = vec2(hash(turn.mul(12.9898).add(RAIN[i][0])).sub(0.5).mul(2 * w - 16), hash(turn.mul(39.346).add(RAIN[i][1])).sub(0.5).mul(2 * h - 22)), r = f.pow(0.8).mul(37), e = cell.sub(c).length(), ring = exp(e.sub(r).div(1.55).pow(2).negate()).add(exp(e.sub(r.sub(6.2)).div(1.5).pow(2).negate()).mul(0.40).mul(step(8, r))); wet = wet.add(ring.mul(f.oneMinus().pow(1.25)).mul(smoothstep(0, 0.05, f))).add(exp(e.div(1.9).pow(2).negate()).mul(smoothstep(0.03, 0.12, f).oneMinus())); }
+        for (let i = 0; i < 3; i++) { const every = 8.3 + 1.7 * i, t = U.time.div(every).add(RAIN[i][2]), turn = floor(t), f = t.sub(turn), c = vec2(hash(turn.mul(12.9898).add(RAIN[i][0])).sub(0.5).mul(2 * w - 46), hash(turn.mul(39.346).add(RAIN[i][1])).sub(0.5).mul((2 * h) / 3 - 34).add(((i - 1) * 2 * h) / 3)), r = f.pow(0.75).mul(20.5), e = cell.sub(c).length(), wave = (back, much, wide_) => exp(e.sub(r.sub(back)).div(wide_).pow(2).negate()).mul(much).mul(step(back + 1.5, r)), ring = exp(e.sub(r).div(1.5).pow(2).negate()).add(wave(5.6, 0.48, 1.4)).add(wave(11.2, 0.22, 1.4)); wet = wet.add(ring.mul(f.oneMinus().pow(1.15)).mul(smoothstep(0, 0.05, f))).add(exp(e.div(1.9).pow(2).negate()).mul(smoothstep(0.03, 0.12, f).oneMinus())); }
         const dot = smoothstep(0.30, 0.52, o.sub(cell).length().sub(px.mul(0.25))).oneMinus(), far = smoothstep(0.45, 1.0, px), inside = smoothstep(w - 1.2, w - 2.2, o.x.abs()).mul(smoothstep(h - 1.2, h - 2.2, o.y.abs())).mul(film), points = mix(dot, float(0.17), far).mul(inside).toVar(), shine_ = mix(dot.mul(2.4), float(0.62), far).mul(inside);
         colour = mix(colour, vec3(0.055, 0.062, 0.060), points.mul(0.60)); glow = glow.add(mix(core, vec3(strong), 0.25).mul(shine_).mul(wet.min(1.15).add(0.006)).mul(1.35));
     }
 
     if (line) {
-        const { kind, a: aa, l, up } = line, is = (k) => select(kind.sub(k).abs().lessThan(0.5), float(1), float(0)), lit = is(4).toVar(), dot = is(7).toVar(), some = step(0.5, kind).mul(face).toVar(), S = strips.element(int(kind)), hand = select(aa.lessThan(0), float(-1), float(1)), fine = mix(float(1), float(1 / stout), is(3)).toVar();
-        const which = floor(l.fract().mul(4)), own = l.fract().mul(4).sub(which).sub(0.5).mul(4), rowed = reaches.element(int(kind)).y, beside = mix(aa.mul(fine), aa.abs().sub(3.1), lit), along = vec2(up.y, up.x.negate()), e1 = mix(along, up, dot).toVar(), e2 = mix(up.mul(mix(float(1), hand, lit)), vec2(up.y.negate(), up.x), dot).toVar(), sc = mix(vec2(1 / 64, 0).add(vec2(0, 1).mul(S.y.mul(fine))), vec2(20 / 2048), dot);
+        const { kind, a: onPage, l, up } = line, is = (k) => select(kind.sub(k).abs().lessThan(0.5), float(1), float(0)), lit = is(4).toVar(), dot = is(7).toVar();
+
+        const vx = dFdx(positionView).toVar(), vy = dFdy(positionView).toVar(), det = dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).toVar(), ju = vx.mul(dy.y).sub(vy.mul(dx.y)).toVar(), jv = vy.mul(dx.x).sub(vx.mul(dy.x)).toVar(), run0 = ju.mul(up.y).sub(jv.mul(up.x)).length().max(1e-12), pulled = select(det.abs().lessThan(1e-9), float(1), ju.cross(jv).length().div(run0).div(det.abs()).mul(1000).clamp(0.4, 8)), true_ = mix(pulled, float(1), dot).toVar();
+        const aa = onPage.mul(true_).toVar(), some = step(0.5, kind).mul(face).toVar(), S = strips.element(int(kind)), hand = select(aa.lessThan(0), float(-1), float(1)), fine = mix(float(1), float(1 / stout), is(3)).toVar();
+        const which = floor(l.fract().mul(4)), own = l.fract().mul(4).sub(which).sub(0.5).mul(4), rowed = reaches.element(int(kind)).y, beside = mix(aa.mul(fine), aa.abs().sub(3.1), lit), along = vec2(up.y, up.x.negate()), e1 = mix(along, up, dot).toVar(), e2 = mix(up.mul(mix(float(1), hand, lit)), vec2(up.y.negate(), up.x), dot).toVar(), sc = mix(vec2(1 / 64, 0).add(vec2(0, 1).mul(S.y.mul(fine).mul(true_))), vec2(20 / 2048), dot);
         const at = mix(vec2(l, S.x.add(beside.clamp(rowed.negate(), rowed).mul(S.y))), vec2(which.mul(80).add(40).add(aa.clamp(-1.9, 1.9).mul(20)).div(2048), S.x.add(own.clamp(-1.9, 1.9).mul(20 / 2048))), dot), gx = vec2(dx.dot(e1), dx.dot(e2)).mul(sc), gy = vec2(dy.dot(e1), dy.dot(e2)).mul(sc), foot = sqrt(gx.dot(gx).max(gy.dot(gy))).mul(2048), hold = float(11).div(foot.max(11)), k = texture(tile, at).grad(gx.mul(hold), gy.mul(hold)).toVar(), far = smoothstep(9, 24, foot).toVar(), hole = dot.mul(step(0.5, which)).mul(step(which, 1.5)), run = is(2).toVar();
-        const wide2 = dx.dot(up).abs().add(dy.dot(up).abs()).max(1e-3).toVar(), band = (half, x) => x.abs().add(wide2.mul(0.5)).min(half).sub(x.abs().sub(wide2.mul(0.5)).max(half.negate())).div(wide2).clamp(0, 1);
+        const wide2 = dx.dot(up).abs().add(dy.dot(up).abs()).mul(true_).max(1e-3).toVar(), band = (half, x) => x.abs().add(wide2.mul(0.5)).min(half).sub(x.abs().sub(wide2.mul(0.5)).max(half.negate())).div(wide2).clamp(0, 1);
 
         const wideL = dx.dot(along).abs().add(dy.dot(along).abs()).max(1e-3).toVar(), xl = fract(l.mul(8)).sub(0.497).mul(8), dash = xl.abs().add(wideL.mul(0.5)).min(2.5).sub(xl.abs().sub(wideL.mul(0.5)).max(-2.5)).div(wideL).clamp(0, 1), gaps = mix(S.w, dash, smoothstep(1.4, 3.2, wideL).oneMinus()), long = mix(S.w, gaps, run);
         const thread = mix(k.a, mix(band(mix(S.z.div(fine), float(0.22), lit), beside.div(fine)).mul(mix(long, float(0.82), lit)), smoothstep(0.75, 1.25, sqrt(aa.mul(aa).add(own.mul(own)))).oneMinus().mul(0.85), dot), far).mul(some).mul(hole.oneMinus()).toVar(), t = k.xy.mul(2).sub(1), tz = float(1).sub(t.dot(t)).max(0.10).sqrt(), lean = t.div(tz).mul(far.oneMinus()), hi = mix(k.b, float(0.62), far).toVar(), shadow = mix(k.b, float(0.86), far);
@@ -101,7 +105,8 @@ export function regions({ page, tile, garment = {}, dye = 0x808080, name = 'regi
         tilt = mix(tilt, vec2(0), thread.mul(0.92)).add(e1.mul(lean.x).add(e2.mul(lean.y)).mul(some)).toVar();
 
         if (garment.light) {
-            const L = garment.light, foot0 = vec2(...L.foot).mul(sheet), run = vec2(...L.hem).mul(sheet).sub(foot0), z = mm.sub(foot0).dot(run).div(run.dot(run)).clamp(0, 1), c = float(L.clasp), force = select(z.greaterThan(c), z.sub(c).div(c.oneMinus()).mul(0.08).add(0.92), z.div(c).pow(1.3).mul(0.35).add(0.15)).toVar();
+            const L = garment.light, foot0 = vec2(...L.foot).mul(sheet), run = vec2(...L.hem).mul(sheet).sub(foot0), z = mm.sub(foot0).dot(run).div(run.dot(run)).clamp(0, 1), c = float(L.clasp), force = select(z.greaterThan(c), z.sub(c).div(c.oneMinus()).mul(0.08).add(0.92), z.div(c).pow(1.5).mul(0.39).add(0.03)).toVar();
+
             const body = band(float(1.5), aa).mul(lit).mul(some).toVar(), r = aa.div(1.62).clamp(-0.97, 0.97), round = sqrt(r.mul(r).oneMinus()), beam = strong.mul(force), next = lit.mul(some).mul(body.oneMinus()), spill = float(1.5).div(aa.abs().max(1.5)).pow(1.6).mul(smoothstep(6, 3.2, aa.abs())).mul(0.34);
             open = open.mul(mix(float(1), smoothstep(1.35, 2.5, aa.abs()).mul(0.55).add(0.45), next)).toVar(); colour = mix(colour, mix(vec3(0.50, 0.545, 0.515), vec3(0.62, 0.66, 0.635), round), body).toVar(); metal = metal.mul(body.oneMinus()).toVar(); rough = mix(rough, float(0.34), body).toVar(); f0 = mix(f0, float(0.042), body).toVar(); f90 = mix(f90, float(0.8), body).toVar();
             tilt = mix(tilt, up.mul(r.div(round.max(0.25))).mul(far.mul(0.6).oneMinus()), body).toVar(); glow = glow.add(core.mul(2.9).mul(force).mul(round.mul(0.42).add(0.58)).mul(body)).add(mix(U.light, vec3(strong), 0.35).mul(force).mul(spill).mul(next).mul(colour.mul(5).add(0.012)));
@@ -111,10 +116,13 @@ export function regions({ page, tile, garment = {}, dye = 0x808080, name = 'regi
     const thirst = both('thirst'), stain = mix(smoothstep(0.02, 0.88, green), smoothstep(thirst, thirst.add(0.20), green).mul(step(0.004, green)), both('near')).mul(metal.oneMinus()).toVar(), gone = green.mul(1.5).sub(0.25).clamp(0, 1).mul(metal), dry = mix(vec3(...new T.Color(GREEN).toArray()), vec3(0.19, 0.235, 0.215), 0.45);
     colour = mix(colour, dry.mul(high.mul(0.50).add(0.24)), stain.mul(0.70)).toVar(); colour = mix(colour, dry.mul(high.mul(0.5).add(0.5)), gone.mul(line ? 0 : 1)); rough = mix(rough, float(0.92), stain.mul(0.8)); f0 = mix(f0, float(0.02), stain); f90 = mix(f90, float(0.08), stain);
 
-    const n = p.xy.mul(2).sub(1).mul(behind.mul(2).oneMinus()), nz = float(1).sub(n.dot(n)).max(0.04).sqrt(), slope = n.div(nz).mul(lying).mul(U.folds).add(tilt.mul(U.weave)), ao = mix(float(1), sky, lying).mul(open).mul(behind.mul(0.5).oneMinus()), ndv = normalView.dot(positionViewDirection).abs().clamp(0, 1);
+    const n = p.xy.mul(2).sub(1).mul(behind.mul(2).oneMinus()), nz = float(1).sub(n.dot(n)).max(0.04).sqrt(), slope = n.div(nz).mul(lying).mul(U.folds).add(tilt.mul(U.weave)), within = behind.max(select(frontFacing, float(0), float(1))).toVar(), ao = mix(mix(float(1), sky, lying).mul(open).max(0.24), open.mul(0.85), within).toVar(), ndv = normalView.dot(positionViewDirection).abs().clamp(0, 1);
+
+    const lined = list.some(([k]) => k.startsWith('lining')) ? lin(MATTER.lining.colour) : null; if (lined) colour = mix(colour, vec3(...lined).mul(high.mul(0.35).add(0.82)), face.oneMinus().mul(metal.oneMinus()).mul(row(A, 8).w.oneMinus())).toVar();
+
     const mat = new T.MeshPhysicalNodeMaterial(); mat.normalNode = normalMap(normalize(vec3(slope, 1)).mul(0.5).add(0.5));
     const shown = colour.mul(mix(smoothstep(0.0, 0.62, ao).mul(0.62).add(0.38), float(1), metal.mul(0.55))).add(float(1).sub(ndv).pow(3).mul(fuzz).mul(colour.mul(0.7).add(0.05)));
-    mat.colorNode = vec4(shown.mul(select(frontFacing, float(1), float(0.62))), 1); mat.roughnessNode = rough.clamp(0.08, 1); mat.metalnessNode = metal; mat.aoNode = ao; mat.emissiveNode = glow.mul(face);
+    mat.colorNode = vec4(shown.mul(select(frontFacing, float(1), float(lined ? 1 : 0.8))), 1); mat.roughnessNode = rough.clamp(0.08, 1); mat.metalnessNode = metal; mat.aoNode = ao; mat.emissiveNode = glow.mul(face);
     mat.vertexNode = kit.nearer(T, U.nearer); if (top) mat.positionNode = kit.overThighs(T, U.thighs); mat.maskNode = frontFacing.or(mark.lessThan(0.5)); mat.side = T.DoubleSide; mat.name = name; mat.userData.garment = { uniforms: U };
     return shine(mat, f0, f90, metal);
 }

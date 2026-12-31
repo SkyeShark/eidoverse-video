@@ -85,6 +85,8 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 return t*t*(3.-2.*t);
             };
             const arcL=arcWeight(w.eyeBlinkLeft), arcR=arcWeight(w.eyeBlinkRight);
+
+            const spare=['Left','Right'].map(S=>1-Math.min(1,Math.max(0,w['eyeLookUp'+S]||0)));
             const lashes=vrm.scene.userData.lashAction;
             if(lashes) {
 
@@ -113,7 +115,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                 if(lashes.lift){
                     lashes.liftPrev.value.copy(lashes.lift.value);
                     const drawn=(c,b)=>{ const t=Math.min(1,Math.max(0,b||0)/.6); return Math.min(1,Math.max(0,c||0))*(1-t*t*(3-2*t)); };
-                    lashes.lift.value.set(drawn(w.eyeLookUpLeft,w.eyeBlinkLeft),drawn(w.eyeLookUpRight,w.eyeBlinkRight),drawn(w.eyeWideLeft,w.eyeBlinkLeft),drawn(w.eyeWideRight,w.eyeBlinkRight));
+                    lashes.lift.value.set(drawn(w.eyeLookUpLeft,w.eyeBlinkLeft),drawn(w.eyeLookUpRight,w.eyeBlinkRight),spare[0]*drawn(w.eyeWideLeft,w.eyeBlinkLeft),spare[1]*drawn(w.eyeWideRight,w.eyeBlinkRight));
                 }
             }
 
@@ -168,9 +170,14 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
                     if (k[0].startsWith('lid_') && !c.startsWith('eyeBlink') && !c.startsWith('eyeLook')) {
                         share*=1-(k[0].endsWith('_L')?contactL:contactR);
                     }
-                    if (k[1] === 'rot') a.r.addScaledVector(tmp.fromArray(k[2]), (k[3] * share * Math.PI) / 180);
-                    if (k[1] === 'rot' && k[0].startsWith('lid_') && !c.startsWith('eyeBlink')) lining[side][top ? 0 : 1] += (k[2][0] * k[3] * share * Math.PI) / 180;
-                    else a.t.addScaledVector(tmp.fromArray(k[2]), x * (down && !top ? 1-.8*close : 1) * .001);
+                    const lift=top && c.startsWith('eyeWide') ? spare[side==='L'?0:1] : 1;
+                    share*=lift;
+
+                    if (k[1] === 'rot') {
+                        a.r.addScaledVector(tmp.fromArray(k[2]), (k[3] * share * Math.PI) / 180);
+                        if (k[0].startsWith('lid_') && !c.startsWith('eyeBlink')) lining[side][top ? 0 : 1] += (k[2][0] * k[3] * share * Math.PI) / 180;
+                    }
+                    else a.t.addScaledVector(tmp.fromArray(k[2]), x * lift * (down && !top ? 1-.8*close : 1) * .001);
                 }
             }
 

@@ -117,6 +117,8 @@ export function randomPerson(seed = 1, given = {}) {
 
     person.body.seed = 1 + (Math.imul((seed | 0) + 7, 0x9E3779B1) >>> 0) % 99991;
 
+    const cut = person.hair?.style; if (sex === 'F' && (cut === 'bob' || cut === 'long') && (!have || have.has(`${cut}_bangs`)) && (Math.imul((seed | 0) + 23, 0x85EBCA77) >>> 8) % 1000 < (cut === 'bob' ? 280 : 180) * (age < 45 ? 1 : 0.5)) person.hair.style = `${cut}_bangs`;
+
     const f = rng((seed | 0) * 17 + 40503), dark = /^(black|darkbrown)$/.test(colour) && /brown$/.test(eyes), part = (lo, hi) => Math.round(100 * (lo + (hi - lo) * f())) / 100;
     person.face.ancestry = kind === 'coily' || t >= 8 ? { black: part(0.7, 1), white: part(0, 0.25), east_asian: part(0, 0.08) }
         : t >= 6 ? (kind === 'curly' ? { black: part(0.35, 0.75), white: part(0.2, 0.6), east_asian: part(0, 0.15) } : { white: part(0.35, 0.65), black: part(0.1, 0.4), east_asian: part(0.15, 0.45) })

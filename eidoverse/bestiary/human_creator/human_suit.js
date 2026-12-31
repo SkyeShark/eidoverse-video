@@ -165,7 +165,10 @@ export function underCloth(body, sex) {
     let touched = few;
     const flag = () => { P.needsUpdate = true; N.needsUpdate = true; };
     const keep = () => { own = { P: touched.map((i) => [P.getX(i), P.getY(i), P.getZ(i)]), N: touched.map((i) => [N.getX(i), N.getY(i), N.getZ(i)]) }; };
+
+    const known = new Map(), numbers = () => { const had = known.get(on), ids = had?.ids ?? [...new Set([...touched, ...p.discs.flatMap((d) => d.held), ...p.tris.flat(), ...(on === 'suit' && chest ? chest.all : [])])], of = new Float32Array(6 * ids.length); ids.forEach((i, k) => { of[6 * k] = P.getX(i); of[6 * k + 1] = P.getY(i); of[6 * k + 2] = P.getZ(i); of[6 * k + 3] = N.getX(i); of[6 * k + 4] = N.getY(i); of[6 * k + 5] = N.getZ(i); }); return { ids, of }; };
     const lay = () => {
+        const asked = numbers(), had = known.get(on); if (had && had.of.every((x, k) => x === asked.of[k])) { laid = had.laid; touched.forEach((i, k) => { P.setXYZ(i, ...laid.P[k]); N.setXYZ(i, ...laid.N[k]); }); flag(); return; }
         for (const d of p.discs) {
             const H = d.held.map((w) => [P.getX(w), P.getY(w), P.getZ(w)]);
             d.inside.forEach((w, i) => {
@@ -183,7 +186,7 @@ export function underCloth(body, sex) {
         for (const [w, s] of S) { const l = Math.hypot(...s) || 1; for (const q of p.twins.get(w)) N.setXYZ(q, s[0] / l, s[1] / l, s[2] / l); }
         if (on === 'suit' && chest) span();
         laid = { P: touched.map((i) => [P.getX(i), P.getY(i), P.getZ(i)]), N: touched.map((i) => [N.getX(i), N.getY(i), N.getZ(i)]) };
-        flag();
+        known.set(on, { ...asked, laid }); flag();
     };
     const span = () => {
         const A = chest.all, S = new Float64Array(3 * A.length);

@@ -1546,12 +1546,15 @@ export function vrmLocomotion(ctrl, o = {}) {
     let aim = null;
 
     let raised = null;
+
+    const PACE = { FIRST: 0.28, LAST: 0.8, LEFT: 0.36 }; let went = false;
     const reach = (dt, goal) => {
         const cc = ctrl.charCtrl; if (raised) { if (cc.maxTurnRate === raised[1]) cc.maxTurnRate = raised[0]; raised = null; }
         const to = goal && ctrl.waypoints?.[ctrl.waypointIndex], rate = cc?.maxTurnRate; if (!to || !(rate > 0) || !(cc._smoothFwdSpeed > 0)) return;
         const p = ctrl.getPosition(), dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), side = 2 * Math.abs(Math.sin(Math.atan2(dx, dz) - ctrl.getHeading())), can = 0.8 * rate * d / Math.max(side, 1e-6), pace = Math.max(0.36, Math.min(can, dt > 0 ? d / dt : Infinity));
         if (can < 0.36) { raised = [rate, Math.min(12, rate * 0.36 / Math.max(can, 1e-3))]; cc.maxTurnRate = raised[1]; }
-        if (pace < cc._smoothFwdSpeed) cc._smoothFwdSpeed = pace;
+        const full = to.action === 'run' ? cc._runSpeed : cc._flatSpeed, ease = Math.min(0.5, 3 * dt), near = ctrl.waypointIndex === ctrl.waypoints.length - 1 && full > PACE.LEFT && d < PACE.LAST ? (Math.sqrt(PACE.LEFT * PACE.LEFT + (full * full - PACE.LEFT * PACE.LEFT) * d / PACE.LAST) - ease * full) / (1 - ease) : Infinity, go = Math.min(Math.max(0.36, pace), Math.max(0.1, near));
+        if (go < cc._smoothFwdSpeed) cc._smoothFwdSpeed = go;
     };
     const api = {
         now: 0,
@@ -1581,6 +1584,7 @@ export function vrmLocomotion(ctrl, o = {}) {
             const dt = lastT == null ? 0 : t - lastT;
             lastT = t;
             api.now = t;
+            { const on = (ctrl.waypointIndex ?? 0) < (ctrl.waypoints?.length ?? 0), cc = ctrl.charCtrl; if (on && !went && cc?._smoothFwdSpeed > 0) cc._smoothFwdSpeed = Math.min(cc._smoothFwdSpeed, PACE.FIRST * (cc._flatSpeed || cc._smoothFwdSpeed)); went = on; }
             if (v === 0 && w === 0) {
                 head = null;
 

@@ -56,7 +56,7 @@ export function lifeOf(vrm, seed = 1) {
 
             const la = vrm.lookAt, held = (state.focusPoint?.weight > 0 ? Math.min(1, state.focusPoint.weight) : 0) || (la?.autoUpdate && la.target ? 1 : 0);
             const size = (q, off) => (off ? amount * (1 - held) : 1 - 0.5 * held), a = size(before, before[2]), b = size(at.p, at.off), far = Math.hypot(at.p[0] * b - before[0] * a, at.p[1] * b - before[1] * a);
-            const u = Math.min(1, (t - t0) / (0.021 + 0.0022 * far)), s = u * u * u * (u * (6 * u - 15) + 10), g = state.glance || (state.glance = [0, 0]);
+            const u = Math.min(1, (t - t0) / (0.021 + 0.0022 * far)), s = u * u * u * (u * (6 * u - 15) + 10), g = state.glance && !state.glance.steady ? state.glance : (state.glance = [0, 0]);
             g[0] = before[0] * a + (at.p[0] * b - before[0] * a) * s; g[1] = before[1] * a + (at.p[1] * b - before[1] * a) * s;
         },
     };

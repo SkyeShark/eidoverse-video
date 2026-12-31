@@ -1,3 +1,5 @@
+import { installStand } from './human_stand.js';
+import { installWays } from './human_ways.js';
 import { armDriversSteps } from './arm_drivers.js';
 import { due, through } from './human_slices.js';
 import { STANCE } from './human_age.js';
@@ -934,16 +936,19 @@ export function cleanLegTubes(vrm) {
         const ra = find(weld[a]);
         par[find(weld[b])] = ra; par[find(weld[c])] = ra;
       }
-      const cnt = new Map(), sx = new Map();
+      const cnt = new Map(), sx = new Map(), lo = new Map(), hi = new Map();
       for (let v = 0; v < n; v++) {
         if (P[3 * v + 1] >= cut) continue;
         const r = find(weld[v]);
         cnt.set(r, (cnt.get(r) || 0) + 1); sx.set(r, (sx.get(r) || 0) + P[3 * v]);
+        if (!(lo.get(r) <= P[3 * v])) lo.set(r, P[3 * v]); if (!(hi.get(r) >= P[3 * v])) hi.set(r, P[3 * v]);
       }
-      const big = [...cnt.entries()].filter((e) => e[1] > 200);
-      if (big.length !== 2) continue;
-      const [a, b] = big.map((e) => ({ r: e[0], x: sx.get(e[0]) / e[1] }));
-      if (a.x * b.x < 0) tube = { cut, L: a.x > 0 ? a.r : b.r, R: a.x > 0 ? b.r : a.r };
+      const big = [...cnt.entries()].filter((e) => e[1] > 200).sort((p, q) => q[1] - p[1]);
+      if (big.length < 2) continue;
+      const [a, b] = big.slice(0, 2).map((e) => ({ r: e[0], x: sx.get(e[0]) / e[1] }));
+
+      const left = a.x > 0 ? a : b, right = a.x > 0 ? b : a;
+      if (a.x * b.x < 0 && lo.get(left.r) > -0.035 && hi.get(right.r) < 0.035) tube = { cut, L: a.x > 0 ? a.r : b.r, R: a.x > 0 ? b.r : a.r };
     }
     if (!tube) return;
     stat.meshes++;
@@ -971,7 +976,7 @@ export function cleanLegTubes(vrm) {
 export function installHumanDrivers(...a) { return through(humanDriversSteps(...a)); }
 
 export function* humanDriversSteps(vrm, ctrl, human, { face = null, arms = true, twists = true, contacts = null,
-  handRest = true, spineSplit = true, stancePlant = {}, limits = {}, kneePads = {}, stance = null } = {}) {
+  handRest = true, spineSplit = true, stancePlant = {}, limits = {}, kneePads = {}, stance = null, stand = null, ways = true } = {}) {
   if (handRest) applyHandRest(vrm, human?.gait?.hand_rest);
 
   const hb1 = !!human?.spine_split;
@@ -981,12 +986,16 @@ export function* humanDriversSteps(vrm, ctrl, human, { face = null, arms = true,
   if (spineSplit && hb1 && RIG1.neck) installNeckLaw(vrm, RIG1.neck);
 
   if (due(2)) yield;
+
+  if (hb1 && ways !== false && limits !== false) installWays(vrm, ctrl);
   if (hb1 && limits !== false) installBodyLimits(vrm, ctrl, { sex: human.sex || human.arms?.sex, ...limits });
 
   if (due(1)) yield;
   if (hb1 && kneePads !== false) yield* kneePadSteps(vrm, kneePads);
   if (due(2)) yield;
   if (stancePlant !== false) yield* stancePlantSteps(vrm, ctrl, stancePlant);
+
+  if (hb1 && stand && limits !== false) installStand(vrm, ctrl, stand);
   if (due(2)) yield;
 
   const spec = human?.arms?.drivers;

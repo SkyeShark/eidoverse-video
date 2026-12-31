@@ -12,7 +12,7 @@ import { humanDriversSteps } from './human_drivers.js';
 import { skinShapes } from './arm_drivers.js';
 import { smoothVisemes } from './human_visemes.js';
 import { initGraftDOF, applyGraftDOF, applyGraftContact, keepArmPose, restoreArmPose, graftTwists } from './robot_hand_dof.js';
-import { attachCoat, loadCoat, scalpLayer, hairTypeLook, hairColourLook, hairColourIsNatural, hairSecondColours, hairGreyLook, greyZoneMap, springGrid, COAT_LOOK } from './coat.js';
+import { attachCoat, loadCoat, scalpLayer, scalpBed, hairTypeLook, hairColourLook, hairColourIsNatural, hairSecondColours, hairGreyLook, greyZoneMap, springGrid, COAT_LOOK } from './coat.js';
 import { accessory, wear } from './accessories.js';
 import { vrmLocomotion } from './locomotion.js';
 import { vrmSpine } from './spine.js';
@@ -23,6 +23,10 @@ import { hairOver, clothForHair } from './human_over.js';
 import { closet, nothing, wardrobe } from './human_clothes.js';
 import { SPECIES, manifestOf } from './species.js';
 import { installLadder } from './human_ladder.js';
+import { fineEnds, fingerEnds } from './human_fingertips.js';
+import { ARM_WORDS, GESTURES } from './human_hands.js';
+import { installNails } from './human_nails.js';
+export { SHAPES as NAIL_SHAPES, POLISH as NAIL_POLISH } from './human_nails.js';
 import { parseShared, fileBytes, fileSteps } from './gltf_cache.js';
 import { lookIdentity, lookDerived, applyLook, hexToSkin, makeupOf, skinLightness } from './human_look.js';
 import * as FB from './human_brows.js';
@@ -34,7 +38,7 @@ const W = 'work/bestiary';
 
 export const HUMAN_DEFAULT_FACE = { F: 'white', M: 'white' };
 
-export const HUMAN_DEFAULT_BODY = { F: null, M: { trapezius: 1.5 } };
+export const HUMAN_DEFAULT_BODY = { F: { girdle: 1 }, M: { trapezius: 1.5, column: 1, girdle: 1 } };
 
 const HAIR_GREY_AGE = [[30, 0], [35, 0.03], [40, 0.08], [45, 0.15], [55, 0.27], [65, 0.40], [75, 0.60], [85, 0.80], [95, 0.92], [110, 1]];
 export function hairGreyAtAge(age, sex = 'F', toneHair = null) {
@@ -64,6 +68,8 @@ export const SKIN_PACKS = {
     game: (sex) => `${W}/human_creator/tex1/skin/skin_maps_${sex}_game.skm`,
 };
 export const skinPackPath = (want, sex) => (SKIN_PACKS[want] ? SKIN_PACKS[want](sex) : want);
+
+export const LIVING_HAIR = true;
 export const HUMAN_SLOTS = {
 
     base: (sex) => (sex === 'M' ? SPECIES.human?.variants?.M?.path : SPECIES.human?.path) || `${W}/human/hb1/build/glb/human_${sex}.glb`,
@@ -109,12 +115,12 @@ export const HUMAN_SLOTS = {
 };
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
-    longGuard: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_F.glb`,
-    long: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_F.glb`,
+    longGuard: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_F.glb`,
+    long: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_F.glb`,
     longDense: `${W}/human_creator/hair8/assets/coat_human_long_side_part_F.glb`,
     long790: `${W}/human_creator/hair6/bend638/coat_human_long_side_part_F.glb`,
-    shoulder: `${W}/human_creator/hair9/curtain/assets/coat_human_shoulder_side_part_F.glb`,
-    bob: `${W}/human_creator/hair9/curtain/assets/coat_human_bob_swept_fringe_F.glb`,
+    shoulder: `${W}/human_creator/hair12/v2/assets/coat_human_shoulder_side_part_F.glb`,
+    bob: `${W}/human_creator/hair12/v3/assets/coat_human_bob_swept_fringe_F.glb`,
     pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_F.glb`,
 });
 
@@ -141,9 +147,9 @@ Object.assign(HUMAN_SLOTS.realistic.F, {
     buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_F.glb`,
 });
 Object.assign(HUMAN_SLOTS.realistic.M, {
-    long: `${W}/human_creator/hair9/curtain/assets/coat_human_long_side_part_M.glb`,
-    shoulder: `${W}/human_creator/hair9/curtain/assets/coat_human_shoulder_side_part_M.glb`,
-    bob: `${W}/human_creator/hair9/curtain/assets/coat_human_bob_swept_fringe_M.glb`,
+    long: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_M.glb`,
+    shoulder: `${W}/human_creator/hair12/v2/assets/coat_human_shoulder_side_part_M.glb`,
+    bob: `${W}/human_creator/hair12/v3/assets/coat_human_bob_swept_fringe_M.glb`,
     pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_M.glb`,
     ponytail: `${W}/human_creator/hair9/assets/coat_human_ponytail_M.glb`,
     braid: `${W}/human_creator/hair9/assets/coat_human_braid_M.glb`,
@@ -151,9 +157,11 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
 });
 
 for (const x of ['F', 'M']) Object.assign(HUMAN_SLOTS.realistic[x], Object.fromEntries([['wavy', 'long'], ['wavy_shoulder', 'shoulder'], ['wavy_bob', 'bob']]
-    .map(([name, cut]) => [name, `${W}/human_creator/hair12/assets/coat_human_wavy_${cut}_${x}.glb`])));
+    .map(([name, cut]) => [name, `${W}/human_creator/hair12/${cut === 'bob' ? 'v3' : 'v2'}/assets/coat_human_wavy_${cut}_${x}.glb`])));
 
-for (const x of ['F', 'M']) for (const name of ['box_braids', 'locs', 'cornrows']) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/hair9/assets/coat_human_${name}_${x}.glb`;
+for (const x of ['F', 'M']) for (const cut of ['bob', 'long']) HUMAN_SLOTS.realistic[x][`${cut}_bangs`] = `${W}/human_creator/hair12/v3/assets/coat_human_${cut}_full_fringe_${x}.glb`;
+
+for (const x of ['F', 'M']) for (const [name, lane] of Object.entries({ box_braids: 'braids796', locs: 'braids796', cornrows: 'braids796' })) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/${lane}/assets/coat_human_${name}_${x}.glb`;
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
     ringlets: `${W}/human_creator/hair10/assets/coat_human_curly_medium_F.glb`,
@@ -170,9 +178,11 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
 
 HUMAN_SLOTS.realistic.F.receded = `${W}/human_creator/hair11/assets/coat_human_crop_receded_F.glb`;
 
-const REF_ID = { F: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 3, iris: 0x433a2c, irisInner: [1.95, 1.51, 0.91],
+for (const [x, cuts] of Object.entries({ M: { crop: 'crop_side_part', swept: 'medium_swept_back', receded: 'crop_receded', fade: 'fade', pixie: 'pixie_swept_fringe', buzz: 'buzz' }, F: { crop: 'crop_side_part', swept: 'medium_swept_back', receded: 'crop_receded', fade: 'fade', pixie: 'pixie_swept_fringe', buzz: 'buzz' } })) for (const [name, file] of Object.entries(cuts)) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/short795/assets/coat_human_${file}_${x}.glb`;
+
+const REF_ID = { F: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 3, iris: 0x565042, irisInner: [1.16, 0.96, 0.73],
     browHair: [0.50, 0.49, 0.52] },
-    M: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 5, iris: 0x563d29, irisInner: [0.71, 0.77, 0.93],
+    M: { freckles: 0.0, moles: 15, mottle: 1.0, seed: 5, iris: 0x553f34, irisInner: [0.76, 0.76, 0.37],
         browHair: [0.44, 0.43, 0.46] } };
 
 function hash01(i, seed) {
@@ -642,6 +652,7 @@ function* building(opts, pace, so) {
     if (hasLids && faceOpt && typeof faceOpt === 'object' && faceOpt.eye === undefined) faceOpt = faceOpt === opts.face ? faceCall : { ...faceOpt, eye: eyeLids };
     const ID = bodyOpt || faceOpt || opts.mix != null ? yield import('./human_identity.js') : null;
     if (ID) ID.pinSkin(vscene);
+    fineEnds(bodySkin, sex);
     const partOrder = { eyeshell: 1, eyering: 2, caruncle: 3 };
 
     const MOUTH_KEYS = ['human_teeth', 'human_gums', 'human_tongue'];
@@ -760,6 +771,11 @@ function* building(opts, pace, so) {
     let realHair = null;
     let hairSprings = null, hairSpringsFar = 0;
     const hairO = typeof opts.hair === 'string' ? { style: opts.hair } : (opts.hair || null);
+
+    let headSkin = null; vscene.traverse((o) => { if (o.isMesh && o.name === 'skin_HEAD') headSkin = o; });
+    const solids = new Map(), chestAt = new Map(); if (bones.get('head') && bones.get('spine_05')) { vscene.updateMatrixWorld(true); chestAt.set('spine_05', new THREE.Matrix4().copy(bones.get('spine_05').matrixWorld).invert().multiply(bones.get('head').matrixWorld)); }
+    const cutOf = function* (hairO, home) {
+    let coat = null, hairStyle = null, wornHairLook = null, realHair = null, hairSprings = null, hairSpringsFar = 0, paint = () => { if (headSkin?.material.userData.scalpBed) scalpBed(headSkin.material).bare(); };
     if (hairO && hairO.style && hairO.style !== 'none') {
         hairStyle = hairO.style;
 
@@ -825,7 +841,7 @@ function* building(opts, pace, so) {
                     : hairGreyAtAge((realHair.api?.identity ? realHair.api.identity.body?.age : opts.body?.age) ?? ageOpt, sex, id.naturalHair)),
             worn: () => ({ ...realHair.scaled({ ...realHair.base, ...realHair.col }),
                 ...(realHair.grey != null ? { grey: realHair.share() } : {}), ...realHair.over }),
-            zones: greyZones(vscene.getObjectByName('skin_HEAD')?.geometry),
+            zones: (solids.zones ??= greyZones(vscene.getObjectByName('skin_HEAD')?.geometry)),
             coatLook: (L) => hairGreyLook(L, realHair.scaled({ ...realHair.base, ...hairColourLook('white') }),
                 'grey' in realHair.over ? realHair.over.grey : realHair.share(),
                 { zones: realHair.zones, thin: realHair.thinned(), lock: man.style === 'human_crop_side_part' ? .069 : .2, keep: Object.keys(realHair.over), coily: man.atlas?.hair_type === 'coily' }) });
@@ -836,7 +852,7 @@ function* building(opts, pace, so) {
         if (due(6)) yield;
         const longForehead = hairStyle === 'longGuard' && man.style === 'human_long_side_part'
             && !!man.scalp_pack?.partTaper;
-        coat = yield attachCoat({ group: vscene, gltf, uniforms: null }, cg,
+        coat = yield attachCoat(home, cg,
             { look: real ? realHair.coatLook(look) : look, skinLayer: false, longForehead, temporalAA: globalThis._taa === true,
                 auto: false,
 
@@ -844,6 +860,7 @@ function* building(opts, pace, so) {
                 ...(real ? { receiveAO: false, ...(hairO.whip === false ? {} : { whip: typeof hairO.whip === 'object' ? hairO.whip : {} }),
                     ...(hairO.attach || {}) } : {}),
                 ...(hairO.springs && typeof hairO.springs === 'object' ? { springs: hairO.springs } : {}) });
+        coat.file = hairO.bytes ? null : HUMAN_SLOTS.hair(hairStyle, sex);
 
         if (due(2)) yield;
         if (coat.springs && hairO.springs !== false) {
@@ -858,16 +875,17 @@ function* building(opts, pace, so) {
             if (due(3)) yield;
             const headJ = coat.springs.parent, chestJ = bones.get(sc.bust_joint || 'spine_05');
             vscene.updateMatrixWorld(true);
-            if (sc.head) coat.springs.colliders.push({ name: 'head', object: headJ, rides: 'head', ...grid(sc.head) });
+            const solid = (p, of) => solids.get(p) ?? solids.set(p, { ...of(), ...grid(p) }).get(p);
+            if (sc.head) coat.springs.colliders.push(solid(sc.head, () => ({ name: 'head', object: headJ, rides: 'head' })));
             if (due(2)) yield;
-            if (sc.bust && chestJ) {
-                const ref = new THREE.Object3D();
+            if (sc.bust && chestJ) coat.springs.colliders.push(solid(sc.bust, () => {
+                const ref = new THREE.Object3D(), rides = sc.bust_joint || 'spine_05';
                 ref.name = 'hair_bust_collider';
                 chestJ.add(ref);
-                new THREE.Matrix4().copy(chestJ.matrixWorld).invert().multiply(headJ.matrixWorld)
+                (chestAt.get(rides) ?? new THREE.Matrix4().copy(chestJ.matrixWorld).invert().multiply(headJ.matrixWorld))
                     .decompose(ref.position, ref.quaternion, ref.scale);
-                coat.springs.colliders.push({ name: 'bust', object: ref, rides: sc.bust_joint || 'spine_05', ...grid(sc.bust) });
-            }
+                return { name: 'bust', object: ref, rides };
+            }));
             coat.springs.wind = hairO.springs && hairO.springs.wind !== undefined ? hairO.springs.wind : { velocity: [0, 0, 0] };
             hairSprings = coat.springs;
             if (man.springs.cardSupport) {
@@ -880,15 +898,17 @@ function* building(opts, pace, so) {
                 + `${coat.springs.colliders.map((c) => c.name).join(' + ') || 'NONE'}; stepped in update()`);
         } else if (coat.springs) coat.springs.enabled = false;
         if (due(2)) yield;
-        let headSkin = null;
-        vscene.traverse((o) => { if (o.isMesh && o.name === 'skin_HEAD') headSkin = o; });
         if (headSkin && coat.packs?.human_skin_HEAD && hairO.scalp !== false) {
-            scalpLayer(headSkin.material, coat.packs.human_skin_HEAD, coat.uniforms,
-                real ? { cropCoverage: man.style === 'human_crop_side_part', longForehead, rows: /^(box_braids|locs|cornrows)$/.test(hairStyle), ...(man.scalp_pack?.opts || {}), ...(hairO.scalpOpts || {}) } : undefined);
+            const rows = /^(box_braids|locs|cornrows)$/.test(hairStyle); paint = () => scalpLayer(headSkin.material, coat.packs.human_skin_HEAD, coat.uniforms,
+                real ? { cropCoverage: man.style === 'human_crop_side_part', longForehead, rows, ...(man.scalp_pack?.opts || {}), ...(hairO.scalpOpts || {}) } : undefined);
         }
         for (const m of coat.meshes) { m.castShadow = true; m.receiveShadow = true; }
         report.push(`hair ${hairStyle} (${sex}): ${coat.meshes.length} coat meshes, look ${JSON.stringify(look).slice(0, 160)}`);
     }
+    return { coat, hairStyle, wornHairLook, realHair, hairSprings, hairSpringsFar, paint, home, over: null, body: null, twigs: null };
+    };
+    const putOn = (c) => { ({ coat, hairStyle, wornHairLook, realHair, hairSprings, hairSpringsFar } = c); };
+    let wearing = yield* cutOf(hairO, { group: vscene, gltf, uniforms: null }); putOn(wearing); if (headSkin) scalpBed(headSkin.material); wearing.paint();
 
     const lashO = opts.lashes && typeof opts.lashes === 'object' ? opts.lashes : {};
     const faceCoats = {};
@@ -931,11 +951,12 @@ function* building(opts, pace, so) {
                 const tab = fh.man.lash2.cards, n=ranges.count;
                 const nv=ranges.getX(n-1)+ranges.getY(n-1);
 
-                const table=new Float32Array(nv*8), packed=new Float32Array(nv*17);
-                const lever=new THREE.InterleavedBuffer(packed,17);
+                const alone=!!fh.man.lash2.lines, WIDE=alone?20:17;
+                const table=new Float32Array(nv*8), packed=new Float32Array(nv*WIDE);
+                const lever=new THREE.InterleavedBuffer(packed,WIDE);
                 const attr=new THREE.InterleavedBufferAttribute(lever,4,0);
                 const relief=new THREE.InterleavedBufferAttribute(lever,4,4);
-                blinkLash={attr,now:THREE.uniform(new THREE.Vector4(0,0,0,0)),prev:THREE.uniform(new THREE.Vector4(0,0,0,0))};
+                blinkLash={way:alone?new THREE.InterleavedBufferAttribute(lever,3,17):null,attr,now:THREE.uniform(new THREE.Vector4(0,0,0,0)),prev:THREE.uniform(new THREE.Vector4(0,0,0,0))};
                 Object.assign(blinkLash,{hold:[.25,.85],lift:THREE.uniform(new THREE.Vector4(0,0,0,0)),liftPrev:THREE.uniform(new THREE.Vector4(0,0,0,0)),press:[8,11,14].map(o=>new THREE.InterleavedBufferAttribute(lever,3,o))});
                 blinkLash.stockFan=defaultLashes && !!fh.man.lash2.upperShadow &&
                     ((sex==='F' && n===518) || (sex==='M' && n===465));
@@ -1072,7 +1093,19 @@ function* building(opts, pace, so) {
                             }
                         }
                     }
-                    const press=geo.userData.lashPress; for(let v=0;v<nv;v++){ for(let c=0;c<8;c++)packed[17*v+c]=table[8*v+c]; for(let c=0;c<9;c++)packed[17*v+8+c]=press?press[9*v+c]:0; }
+                    const press=geo.userData.lashPress; for(let v=0;v<nv;v++){ for(let c=0;c<8;c++)packed[WIDE*v+c]=table[8*v+c]; for(let c=0;c<9;c++)packed[WIDE*v+8+c]=press?press[9*v+c]:0; }
+                    if(alone){
+                        const way=geo.userData.lashTangent??=(()=>{const c=geo.attributes.tangent.clone();geo.setAttribute('tangent',c);return c;})();
+                        const mid=(v,d,k)=>.5*(p.getComponent(v,d)+p.getComponent(v+1,d)+(k&&press?press[9*v+d]+press[9*v+9+d]:0));
+                        for(let k=0;k<n;k++){
+                            const r=ranges.getX(k),m=ranges.getY(k)/2;
+                            for(let i=0;i<m;i++){
+                                const a=r+2*Math.max(0,i-1),b=r+2*Math.min(m-1,i+1),run=[0,1].map(q=>{const x=[0,1,2].map(d=>mid(b,d,q)-mid(a,d,q)),l=Math.hypot(...x)||1;return x.map(y=>y/l);});
+                                for(const v of [r+2*i,r+2*i+1]){way.setXYZ(v,...run[0]);for(let d=0;d<3;d++)packed[WIDE*v+17+d]=run[1][d]-run[0][d];}
+                            }
+                        }
+                        way.needsUpdate=true;
+                    }
                     attr.needsUpdate=true;
                 };
             }
@@ -1099,6 +1132,7 @@ function* building(opts, pace, so) {
                 g.setAttribute('_lashlever',blinkLash.attr);
                 g.setAttribute('_lashrelief',blinkLash.relief);
                 ['_lashrest','_lashup','_lashwide'].forEach((n,k)=>g.setAttribute(n,blinkLash.press[k]));
+                if(blinkLash.way)g.setAttribute('_lashway',blinkLash.way);
                 const slots=new Set(Object.values(g.attributes).map(a=>a.data||a)).size;
                 if(slots>8)throw Error('Too many lash vertex buffers');
             }
@@ -1193,13 +1227,14 @@ function* building(opts, pace, so) {
 
     let ctrl = null, loco = null, spine = null, slab = null, gait = null;
     const idleWant = opts.idles && typeof opts.idles === 'object' ? { blink: true, ...opts.idles } : opts.idles ?? { blink: true };
-    let lastT = null, first = false, facing = null, rising = null; const gestures = new Set(), CHAIR = /^(sit_to_stand|stand_to_sit)$/;
+    let lastT = null, first = false, facing = null, armsUntil = null, rising = null; const gestures = new Set(), CHAIR = /^(sit_to_stand|stand_to_sit)$/;
     const last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
 
     const vpose = { p: new THREE.Vector3(), r: new THREE.Euler() };
     const tmpM = new THREE.Matrix4(), tmpP = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
 
     const life = lifeOf(vrm, opts.seed ?? opts.face?.seed ?? 1); life.set(opts.idles === undefined || opts.idles === true ? true : opts.idles?.glance);
+    const standLife = () => vrm.scene.userData.standLife, standAsked = (o) => (o === undefined || o === true ? 1 : o === false || o === null ? 0 : typeof o === 'object' ? (o.stand === undefined || o.stand === true ? 1 : +o.stand || 0) : +o || 0);
     const worldPose = () => {
         group.updateWorldMatrix(true, false);
         group.matrixWorld.decompose(tmpP, tmpQ, tmpS);
@@ -1282,6 +1317,7 @@ function* building(opts, pace, so) {
             yield* humanDriversSteps(vrm, ctrl, c3 ? { ...human, twists: graftTwists(human.twists, vrm, c3) } : human,
                 { face: faceEval, stance: () => (Number.isFinite(opts.stance) ? Math.min(1, Math.max(0, opts.stance))
                     : stanceAt((apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt, sex, (apiNow?.identity?.face ?? opts.face)?.seed ?? null)),
+                stand: { seed: opts.seed ?? opts.face?.seed ?? (sex === 'M' ? 2 : 1), amount: standAsked(opts.idles), fingers: !c3, age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt }, ways: opts.ways !== false,
                 limits: opts.limits === false ? false : {
                     age: () => (apiNow?.identity ? apiNow.identity.body?.age : opts.body?.age) ?? ageOpt,
                     flexibility: () => opts.flexibility ?? null, ...(opts.limits || {}) } });
@@ -1337,12 +1373,19 @@ function* building(opts, pace, so) {
         setTalkEnvelope(fn) { spine?.setTalkEnvelope(fn); return api; },
         get hasJaw() { return true; },
 
-        idles(o) { if (o != null) life.set(typeof o === 'object' ? o.glance ?? life.amount : o); const r = spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; return o == null ? { ...r, glance: life.amount } : r; },
+        idles(o) { if (o != null) life.set(typeof o === 'object' ? o.glance ?? life.amount : o); const L = standLife(); if (o != null && L && (typeof o !== 'object' || o.stand !== undefined)) L.amount = Math.min(1.5, Math.max(0, standAsked(o))); const r = spine ? spine.idles(o) : { blink: true, flick: false, tailWhip: false }; return o == null ? { ...r, glance: life.amount, stand: L ? L.amount : 0 } : r; },
+
+        lookTo(where, o) { standLife()?.lookTo(where, o); return api; },
         fly() { console.warn('[Bestiary] human fly(): the human walks (the controller has no flight)'); },
         land() {},
         get flying() { return false; },
 
-        emote(name, dur = 2) { const cc = ctrl?.charCtrl; if (cc && (cc._emoteFacingY == null || cc._emoteFacingY === facing)) cc._emoteFacingY = facing = cc._heading; if (ctrl) gestures.add(name); return ctrl?.forceAction(name, dur); },
+        holdArms(word = null, seconds = Infinity) { vscene.userData.handsState = word; armsUntil = word && Number.isFinite(seconds) ? (lastT ?? 0) + seconds : null; return word; },
+
+        get gestures() { return { arms: Object.keys(ARM_WORDS), clips: [...GESTURES] }; },
+
+        emote(name, dur = 2) { if (ARM_WORDS[name]) return Promise.resolve(!!api.holdArms(ARM_WORDS[name], dur));
+            const cc = ctrl?.charCtrl; if (cc && (cc._emoteFacingY == null || cc._emoteFacingY === facing)) cc._emoteFacingY = facing = cc._heading; if (ctrl) gestures.add(name); return ctrl?.forceAction(name, dur); },
         express(what, o) { life.express(what, o, o?.t0 ?? lastT ?? 0); return api; },
         wear(acc, o = {}) { return wear(wearer, lend(acc), o); },
         palette(p = {}) {
@@ -1369,6 +1412,7 @@ function* building(opts, pace, so) {
 
             if (p.brows != null && fb) fb.setBrows(p.brows);
             if (p.lashes != null && fb) fb.setLashes(p.lashes);
+            if (p.nails !== undefined) api.setNails(p.nails);
             if (p.beard != null && beard) beard.set(p.beard);
             if (p.hair != null && coat) {
 
@@ -1413,6 +1457,7 @@ function* building(opts, pace, so) {
             lastT = t;
             U.t.value = t;
             life.step(t);
+            standLife()?.step(t);
             voice?.step(t);
             if (ctrl) {
                 if (!solid(group)) return;
@@ -1448,9 +1493,11 @@ function* building(opts, pace, so) {
                     for (const [k, v] of Object.entries(visTrack.S.at(t - visTrack.t0))) vrm.expressionManager.setValue(k, v);
                     if (t - visTrack.t0 > visTrack.S.duration) visTrack = null;
                 }
+                if (armsUntil !== null && t >= armsUntil) { armsUntil = null; vscene.userData.handsState = null; }
+                { const s = vscene.userData.touch; if (s) { s.far = (cpu?.state.seenWas ?? 0) > 1; s.begin(); } }
                 if (c3) restoreArmPose(vrm);
                 gait?.step(dt);
-                // whoever gets up from a chair keeps facing the way he sat: an active clip would turn the body to the engine's own direction as soon as the seat lets go, and back again afterwards
+
                 {
                     const cc = ctrl.charCtrl, chair = CHAIR.test(cc?._activeEmote ?? '');
                     if (chair && (cc._emoteFacingY == null || cc._emoteFacingY === rising)) { if (cc._seated || rising === null) rising = vscene.rotation.y; cc._emoteFacingY = rising; }
@@ -1462,7 +1509,7 @@ function* building(opts, pace, so) {
                     const cc = ctrl.charCtrl; if (ctrl.state !== 'seated' && gestures.has(cc?._activeEmote)) cc.stopEmote?.();
                     if (cc && cc._emoteFacingY === facing) cc._emoteFacingY = null; facing = null; gestures.clear();
                 }
-                // ... and lives on: the clip of getting up ends when it has been played, nobody has to call stopEmote() for it
+
                 { const cc = ctrl.charCtrl, up = cc?._activeEmote; if (up && !cc._seated && ctrl.state === 'idle' && CHAIR.test(up) && cc._emoteActions?.[up]?.isRunning?.() === false) cc.stopEmote?.({ fadeOut: 0.5 }); }
                 vscene.updateMatrixWorld(true);
 
@@ -1487,7 +1534,7 @@ function* building(opts, pace, so) {
             }
             if (faceEval && opts.browMotion === true) updateBrowFold(U.skinWrA, faceEval.lastControls());
             if (mcal && HS.setAperture) HS.setAperture(U, vscene, mcal);
-            clothes?.update();
+            clothes?.update(t);
             ladder?.update();
 
             const n8 = globalThis._n8ao;
@@ -1573,7 +1620,15 @@ function* building(opts, pace, so) {
     apiNow = api;
 
     let cloth = null;
-    api.underCloth = (on = true) => { if (!cloth && on) { const b = vrm.scene.getObjectByName('skin_BODY'); if (b?.geometry?.index) cloth = underCloth(b, sex); } cloth?.set(on); return api; };
+    api.underCloth = (on = true, how = null) => {
+        const b = vrm.scene.getObjectByName('skin_BODY'), P = b?.geometry?.attributes.position, was = P?.version; if (!cloth && on && b?.geometry?.index) cloth = underCloth(b, sex); cloth?.set(on); if (how?.slices && ctrl && P && P.version !== was) smoothed(b, was, how.slices); return api;
+    };
+    let smoothing = 0; const smoothed = (mesh, was, slices) => {
+        const mine = ++smoothing, P = mesh.geometry.attributes.position, now = P.version, pads = vscene.userData.kneePads, it = skinShapes(mesh).steps(), first = it.next(); if (pads?.version === was) pads.version = now; if (first.done) return;
+
+        let done = false; const rest = function* () { try { for (let r = first; !r.done;) { const x = yield r.value; if (mine !== smoothing || P.version !== now || gone) return; r = it.next(x); } done = true; } finally { if (!done) { it.return?.(); if (mine === smoothing && P.version === now) skinShapes(mesh).dirty = true; } } };
+        sliced(rest(), new Pace(slices)).catch(() => {});
+    };
     const followed = (r) => { if (r) faceEval?.rescan?.(); cloth?.again(); }, hairsFollow = () => followed(api.carryHairs?.());
     hairsFollow();
     const follow = function* () { followed(api._identity?.carryHairs ? yield* api._identity.carryHairs() : null); };
@@ -1612,12 +1667,12 @@ function* building(opts, pace, so) {
             return r;
         };
     }
-    if (realHair) {
+    {
         const setId1 = identity;
-        realHair.api = api;
+        if (realHair) realHair.api = api;
         identity = function* (idn, o) {
-            const thin = realHair.thinned(), r = yield* setId1(idn, o);
-            if (coat && idn && (realHair.thinned() !== thin || ('body' in idn && (idn.body == null || 'age' in idn.body))) && !('grey' in realHair.over)) coat.look(realHair.coatLook(realHair.worn()));
+            const thin = realHair?.thinned(), r = yield* setId1(idn, o);
+            if (realHair && coat && idn && (realHair.thinned() !== thin || ('body' in idn && (idn.body == null || 'age' in idn.body))) && !('grey' in realHair.over)) coat.look(realHair.coatLook(realHair.worn()));
             return r;
         };
     }
@@ -1648,7 +1703,8 @@ function* building(opts, pace, so) {
         api.setAge = (years, o) => api.setIdentity({ age: years }, o);
     }
 
-    if (bodySkin?.geometry?.index && !(top && !sewn)) over = api.over = hairOver({ h: api, body: bodySkin });
+    const overFor = (ctl, rest = null) => hairOver({ h: { coatCtl: ctl, get manifest() { return api.manifest; }, get identity() { return api.identity; }, get group() { return api.group; } }, body: bodySkin, rest });
+    if (bodySkin?.geometry?.index && !(top && !sewn)) over = api.over = overFor(coat);
     if (bodySkin?.geometry?.index && !(top && !sewn)) clothes = api.clothes = closet({ h: api, sex, body: bodySkin, names: garmentU, ladder: () => ladder, hair: over, asBuilt: (f) => {
         if (!cloth?.on) return f();
         const { position: P, normal: N } = bodySkin.geometry.attributes, p = P.version, n = N.version;
@@ -1659,7 +1715,53 @@ function* building(opts, pace, so) {
     api.dye = (o) => clothes?.dye(o) ?? null;
     api.wears = () => clothes?.wears() ?? null;
 
+    let hairAsked = 0, wornColours = null; const CUTS = 4, atRest = over?.rest ?? null, atHand = new Map(), theirBones = new Set(bodySkin?.skeleton.bones), { style: _0, bytes: _1, colour: _2, color: _3, grey: _4, thin: _5, tips: _6, highlights: _7, look: _8, ...stays } = hairO || {};
+    const coatMeshes = (c) => [...(c.coat?.meshes ?? []), ...(c.coat?.cap ? [c.coat.cap] : [])], allOf = (c) => coatMeshes(c).flatMap((m) => [m.userData.coatPrepass, m]).filter(Boolean);
+
+    const hangUp = (c) => { for (const m of allOf(c)) m.removeFromParent(); c.twigs ??= [...new Set(coatMeshes(c).flatMap((m) => m.skeleton.bones))].filter((b) => !theirBones.has(b)).map((b) => [b, b.parent]); for (const [b] of c.twigs) b.removeFromParent(); };
+    const throwAway = (c) => {
+        hangUp(c); c.body?.forget?.(); c.over?.dispose(); const pictures = [...Object.values(c.coat.packs || {}), ...Object.values(c.coat.tips || {})]; for (const m of allOf(c)) { const s = m.userData.coatSources; pictures.push(s?.pack, s?.attributes, s?.tip, s?.src?.map, s?.src?.emissiveMap, s?.src?.normalMap, s?.src?.userData?.coatCoverageR8); m.material?.coatAOMaterial?.dispose(); m.material?.dispose(); m.geometry.dispose(); let shared = false; vscene.traverse((o) => { if (o.skeleton === m.skeleton) shared = true; }); if (!shared) m.skeleton.dispose(); }
+        c.coat.dispose(); for (const t of new Set(pictures)) if (t?.isTexture) t.dispose();
+    };
+
+    const colours = () => (realHair ? { colour: realHair.colour, grey: realHair.grey, thin: realHair.thin, ...realHair.second, look: realHair.over } : wornColours ?? { colour: hairO?.colour ?? hairO?.color, grey: hairO?.grey, thin: hairO?.thin, tips: hairO?.tips, highlights: hairO?.highlights });
+    const tint = (c, w) => { const r = c.realHair; if (!r) return; for (const k of ['grey', 'thin']) if (k in w) r[k] = w[k] ?? null; for (const k of ['tips', 'highlights']) if (k in w) r.second[k] = w[k]; const col = w.colour ?? w.color; if (col != null && hairColourLook(col)) Object.assign(r, { col: hairColourLook(col), colour: col }); r.col = { ...r.col, ...hairSecondColours(r.second) }; c.wornHairLook = r.worn(); c.coat.look(r.coatLook(c.wornHairLook)); };
+    function* hairSteps(o, { ready = null, seen = null } = {}) {
+        const { style: named = 'none', ...said } = typeof o === 'string' ? { style: o } : o && !('style' in o) ? { style: hairStyle, ...o } : o || {}, style = named === 'none' ? null : named ?? null;
+        if (style === hairStyle) { if (Object.keys(said).length) api.palette({ hair: said }); return { style }; }
+        const me = ++hairAsked, late = () => gone || me !== hairAsked, look = { ...colours(), ...said }; if (look.colour == null) delete look.colour; let next = null, there = false; const had = style ? atHand.get(style) : null;
+        try {
+
+            if (had) { next = had; atHand.delete(style); for (const [b, p] of next.twigs) p.add(b); tint(next, look); }
+            else if (style) {
+                const hall = new THREE.Group(); hall.traverse = (f) => vscene.traverse(f);
+                next = yield* cutOf({ ...stays, ...look, style }, { group: hall, gltf, uniforms: null }); if (next.realHair) next.realHair.api = api;
+                next.over = clothes ? overFor(next.coat, atRest) : null;
+            } else next = yield* cutOf(null, null);
+            if (late()) return false; if (due(3)) yield;
+            if (next.coat && api._identity) next.body = yield* (yield import('./human_identity.js')).otherHair(api, next.coat, next.body); if (late()) return false; if (due(4)) yield;
+            const lies = clothes ? yield* clothes.combed(next.over ?? null) : null; if (late()) return false;
+
+            if (next.coat) { next.home.group = vscene; for (const m of allOf(next)) vscene.add(m); if (ready && !had && ((yield Promise.resolve(ready(allOf(next), api, next.coat))) === false || late())) return false; }
+
+            there = true; const was = wearing, st = api._identity, old = allOf(was); Object.assign(was, { wornHairLook, realHair, over }); if (was.coat) wornColours = colours();
+            if (was.coat && st?.coats) was.body = { ...was.body, recs: st.coats.filter((r) => r.part === 'hair'), cageBind: st.cageBind, cagePosed: st.cagePosed, tick: st.moveTick || 0 };
+            let anew = false; if (next.body?.put) anew = next.body.put(); else if (st?.coats) { st.coats = st.coats.filter((r) => r.part !== 'hair'); st.cageBind = null; st.cagePosed = false; }
+            putOn(next); wearing = next; over = api.over = next.over ?? null; api.coatCtl = coat; api.manifest.hair = hairStyle; if (lies) lies(anew); next.paint(); lookFaceHair(toneHair());
+            if (coat && globalThis._n8ao && allOf(next).some((m) => m.userData.cannotReceiveAO)) for (let p = vscene; p; p = p.parent) if (!p.isMesh) p.userData.cannotReceiveAO = true;
+            const keep = seen?.(had ? [] : allOf(next), old);
+            if (was.coat) { if (Array.isArray(keep) && keep.some((m) => old.includes(m))) { hangUp(was); atHand.set(was.hairStyle, was); for (const [k, c] of atHand) if (atHand.size > CUTS) { atHand.delete(k); throwAway(c); } } else throwAway(was); }
+            return { style };
+        } finally { if (!there && next?.coat) { if (had) { hangUp(next); atHand.set(style, next); } else throwAway(next); } }
+    }
+    api.setHair = (o, how = {}) => (how?.slices ? sliced(hairSteps(o, how), new Pace(how.slices)) : whole(hairSteps(o, how)));
+
     if (faceEval && opts.speech !== false) voice = speechOf(api, { vrm, face: human.face, joints: faceEval.joints, seed: opts.seed ?? opts.face?.seed ?? 1, now: () => lastT ?? 0 });
+
+    const nails = api._nails = opts.nails === false ? null : installNails(api, { body: bodySkin, sex, U, lut, HS, wish: opts.nails === true ? null : opts.nails, ends: (P, P0) => fingerEnds(sex, P, P0) });
+    api.setNails = (o) => nails?.set(o) ?? null;
+    Object.defineProperty(api, 'nails', { get: () => (nails ? { ...nails.wish } : null), enumerable: true });
+    if (due(1)) yield;
     if (ID) {
 
         const tries = [[bodyOpt, faceOpt, '']];
@@ -1697,10 +1799,10 @@ function* building(opts, pace, so) {
     api.dispose = () => {
         if (gone) return;
         gone = true;
-        clothes?.dispose();
+        clothes?.dispose(); hairAsked++; for (const c of atHand.values()) throwAway(c); atHand.clear();
         const list = globalThis._autoCreatures, at = list ? list.indexOf(auto) : -1;
         if (at >= 0) list.splice(at, 1);
-        const theirs = [U.ownLines?.map, U.ownNeck?.map, browUnder?.map, coat?.uniforms?.look?.greyZones];
+        const theirs = [U.ownLines?.map, U.ownNeck?.map, browUnder?.map, coat?.uniforms?.look?.greyZones, solids.zones];
 
         theirs.push(...Object.values(lut), U.makeup?.map, beard?.state?.zones);
         vscene.traverse((o) => { const s = o.userData.coatSources; if (s) theirs.push(s.pack, s.attributes, s.tip, s.src?.map, s.src?.emissiveMap, s.src?.normalMap, s.src?.userData?.coatCoverageR8); });

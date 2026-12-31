@@ -23,6 +23,8 @@ export const BEARD_STYLES = {
 const HEAD_MM = [0.0, 1556.8873, 40.5637];
 
 const SHADE = [0.46, 0.33, 0.215], LIP = 0.62, CUT = [0.80, 0.76, 0.70];
+
+const LIP_EDGE = 1.9;
 const UNDER = 0.55;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -146,7 +148,8 @@ function beardLayer(m, pack, U, B, seated = false) {
     const fx = tx.dFdx().length(), fy = tx.dFdy().length();
     const lod = fx.max(fy).min(fx.min(fy).mul(4.0)).max(0.25).log2().sub(0.35).max(0.0).toVar();
     const hair = texture(H, at).level(lod).toVar();
-    const f = texture(pack.tex.fields, at).level(0.0).toVar(), fs = texture(pack.tex.fields, at).level(1.9).toVar();
+    const f = texture(pack.tex.fields, at).level(0.0).toVar(), wide = U.skinCloud ? U.skinCloud.z.mul(LIP_EDGE).mul(smoothstep(11.0, 21.0, P.x.abs())).mul(smoothstep(22.0, 30.0, P.y)).mul(smoothstep(40.0, 52.0, P.z)).add(1.9) : 1.9;
+    const fs = texture(pack.tex.fields, at).level(wide).toVar();
     const hum_ = (q, w, ph) => {
         const x = q.x.mul(w), y = q.y.mul(w), z = q.z.mul(w);
         return sin(x.add(sin(y.mul(1.1).add(ph)).mul(1.3)).add(ph.mul(2.1))).add(sin(y.mul(0.9).add(sin(z.add(ph.mul(1.7))).mul(1.2)).add(ph.mul(4.0))))
@@ -367,7 +370,7 @@ function* growBeard(ctx, first, head, base, born = null) {
 
         if (due(2)) yield;
         for (const [nm, size] of [['position', 3], ['normal', 3], ['tangent', 4], ['skinWeight', 4]]) g.setAttribute(nm, new THREE.BufferAttribute(new Float32Array(rowsOf(g.attributes[nm])), size));
-        g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(rowsOf(g.attributes.skinIndex)), 4));
+        g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint32Array(rowsOf(g.attributes.skinIndex)), 4));
         g.setAttribute('beardWorn', new THREE.BufferAttribute(new Float32Array(2 * n).fill(2), 2));
         if (due(1)) yield;
         wearForm(mesh, man);

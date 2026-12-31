@@ -1,4 +1,5 @@
 import { fileBytes } from './gltf_cache.js';
+import { FINE } from './human_fingertips.js';
 
 const THREE = globalThis.THREE;
 
@@ -136,12 +137,12 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
     const restTall = (() => { const a = vscene.getObjectByName('head'), b = vscene.getObjectByName('foot_L'), p = new THREE.Vector3(), q = new THREE.Vector3(); return a && b ? 1.14 * (a.getWorldPosition(p).y - b.getWorldPosition(q).y) : 1.7; })();
     const cam = new THREE.Vector3(), at = new THREE.Vector3();
 
-    function sizeIn(camera) {
+    function sizeIn(camera, by = joints) {
         camera.getWorldPosition(cam);
         const T = (0.001 * (h.identity?.stature_mm || 0) || restTall) * vscene.getWorldScale(at).y;
         if (camera.isOrthographicCamera) return T / Math.max(1e-6, (camera.top - camera.bottom) / (camera.zoom || 1));
         let d = Infinity;
-        for (const j of joints) d = Math.min(d, at.setFromMatrixPosition(j.matrixWorld).distanceTo(cam));
+        for (const j of by) d = Math.min(d, at.setFromMatrixPosition(j.matrixWorld).distanceTo(cam));
         return 0.5 * T / (Math.max(0.05, d) * Math.abs(Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / (camera.zoom || 1));
     }
     function levelAt(size, was) {
@@ -166,7 +167,7 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
     const hook = (w) => {
         const o = w[0], before = o.onBeforeRender, after = o.onAfterRender, stack = w[3] = [];
         o.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-            const k = pick(renderer, scene, camera), own = w[1], lists = w[2], L = lists[k];
+            const k = pick(renderer, scene, camera), own = w[1], lists = w[2], L = (k === 0 && st.size > FINE.NEAR && geometry.userData.fineEnds?.index) || lists[k];
             stack.push(geometry.index);
 
             if (L && (geometry.index === own || lists.includes(geometry.index))) geometry.index = L;
@@ -214,12 +215,15 @@ export function installLadder(h, { vscene, sex, U, opts = {}, report = [] }) {
             }
         }
     }
+
+    const plates = h._nails ? switched(h._nails.mesh) : null;
     const root = () => { let r = vscene; while (r.parent) r = r.parent; return r; };
     let hall = null;
     function look(renderer, scene, camera) {
         if (root() !== scene) { hall = null; return false; }
         pick(renderer, scene, camera);
         parts();
+        if (plates && !scene.overrideMaterial?.isShadowPassMaterial) plates.off = !h._nails.see((by) => sizeIn(camera, by), st.force, st.drawn <= LADDER.warm);
         coats(renderer, scene, camera);
         return true;
     }

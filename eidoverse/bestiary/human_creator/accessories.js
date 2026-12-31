@@ -335,6 +335,7 @@ function wearGlasses(creature, acc, seat, opts) {
     object.traverse((o) => {
         if (o.isMesh) {
             o.material = /lens/.test(o.material?.name || '') ? lens : frame;
+            if (o.material === lens) o.renderOrder = 5;
             o.castShadow = true;
             o.receiveShadow = true;
             o.frustumCulled = false;
@@ -451,6 +452,7 @@ function wearMonocle(creature, acc, opts) {
     const dress = (root) => root.traverse((o) => {
         if (o.isMesh) {
             o.material = /lens/.test(o.material?.name || '') ? lens : frame;
+            if (o.material === lens) o.renderOrder = 5;
             o.castShadow = true;
             o.receiveShadow = true;
         }
