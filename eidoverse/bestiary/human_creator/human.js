@@ -1193,7 +1193,7 @@ function* building(opts, pace, so) {
 
     let ctrl = null, loco = null, spine = null, slab = null, gait = null;
     const idleWant = opts.idles && typeof opts.idles === 'object' ? { blink: true, ...opts.idles } : opts.idles ?? { blink: true };
-    let lastT = null, first = false, facing = null; const gestures = new Set();
+    let lastT = null, first = false, facing = null, rising = null; const gestures = new Set(), CHAIR = /^(sit_to_stand|stand_to_sit)$/;
     const last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
 
     const vpose = { p: new THREE.Vector3(), r: new THREE.Euler() };
@@ -1450,12 +1450,20 @@ function* building(opts, pace, so) {
                 }
                 if (c3) restoreArmPose(vrm);
                 gait?.step(dt);
+                // whoever gets up from a chair keeps facing the way he sat: an active clip would turn the body to the engine's own direction as soon as the seat lets go, and back again afterwards
+                {
+                    const cc = ctrl.charCtrl, chair = CHAIR.test(cc?._activeEmote ?? '');
+                    if (chair && (cc._emoteFacingY == null || cc._emoteFacingY === rising)) { if (cc._seated || rising === null) rising = vscene.rotation.y; cc._emoteFacingY = rising; }
+                    else if (!chair && rising !== null) { if (cc._emoteFacingY === rising) cc._emoteFacingY = null; rising = null; }
+                }
                 ctrl.update(t, dt);
 
                 if (gestures.size && ctrl.state !== 'performing') {
                     const cc = ctrl.charCtrl; if (ctrl.state !== 'seated' && gestures.has(cc?._activeEmote)) cc.stopEmote?.();
                     if (cc && cc._emoteFacingY === facing) cc._emoteFacingY = null; facing = null; gestures.clear();
                 }
+                // ... and lives on: the clip of getting up ends when it has been played, nobody has to call stopEmote() for it
+                { const cc = ctrl.charCtrl, up = cc?._activeEmote; if (up && !cc._seated && ctrl.state === 'idle' && CHAIR.test(up) && cc._emoteActions?.[up]?.isRunning?.() === false) cc.stopEmote?.({ fadeOut: 0.5 }); }
                 vscene.updateMatrixWorld(true);
 
                 if (opts.afterPose) { opts.afterPose(api, t); vscene.updateMatrixWorld(true); }
