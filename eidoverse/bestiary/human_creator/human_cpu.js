@@ -256,7 +256,7 @@ function gatherer(root, W, h, on, st, P, bones) {
 
                         if (k.alone && (k.x.layers.mask === 0 || k.x.layers.off) && !Object.hasOwn(k.x.layers, 'test')) continue;
                         if (k.twin && !ao) continue;
-                        if (k.first && (k.face ? level >= 2 : level >= 3 && k.first.material.depthWrite === true)) continue;
+                        if (k.first && k.face && level >= 2) continue;
                         if (shade && !every) { let c = false; for (const m of k.m) if (m.castShadow && !(level >= 2 && m.userData.globe_mm)) { c = true; break; } if (!c) continue; }
                     }
                     S.push(k.x);
