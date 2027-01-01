@@ -117,6 +117,10 @@ export function randomPerson(seed = 1, given = {}) {
 
     person.body.seed = 1 + (Math.imul((seed | 0) + 7, 0x9E3779B1) >>> 0) % 99991;
 
+    person.face.uneven = { seed: person.face.seed };
+
+    if (age <= 70) person.flexibility = { raise: 5 + ((Math.imul((seed | 0) + 41, 0x9E3779B1) >>> 9) % 91) };
+
     const cut = person.hair?.style; if (sex === 'F' && (cut === 'bob' || cut === 'long') && (!have || have.has(`${cut}_bangs`)) && (Math.imul((seed | 0) + 23, 0x85EBCA77) >>> 8) % 1000 < (cut === 'bob' ? 280 : 180) * (age < 45 ? 1 : 0.5)) person.hair.style = `${cut}_bangs`;
 
     const f = rng((seed | 0) * 17 + 40503), dark = /^(black|darkbrown)$/.test(colour) && /brown$/.test(eyes), part = (lo, hi) => Math.round(100 * (lo + (hi - lo) * f())) / 100;

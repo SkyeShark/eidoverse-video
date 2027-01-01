@@ -32,6 +32,18 @@ const LEGS = new Set(POSES.flatMap((p, q) => (/seated|squat|run/.test(p) ? [q] :
 const PRESS = [0.008, 0.010], LIMB = [1 / 8, 0.22], IN = [[0.010, 0.030], [0.035, 0.070]], SEAM = 0.03;
 const layerOf = (c) => c.own.layer ?? 3;
 
+const HOOD = { rises: [0.05, 0.11], most: 0.05, ring: [0.088, 0.115], under: 0.03, together: 0.02 };
+function hoodOf(c) {
+    if (c.hoodie !== undefined) return c.hoodie; const H = c.own.hood; if (!H) return (c.hoodie = null); const { n, pos0: P, uv, bound: { wid, nw } } = c, all = new Uint8Array(n), on = new Uint8Array(n), cap = new Float32Array(n), body = new Uint8Array(nw); let any = false;
+    for (let i = 0; i < n; i++) { const u = uv.getX(i), v = uv.getY(i); for (const [a, b, d, e] of H.page) if (u > a && u < d && v > b && v < e) { all[i] = 1; if (P[3 * i + 2] < H.fore) on[i] = any = 1; } if (!all[i]) body[wid[i]] = 1; } if (!any) return (c.hoodie = null);
+
+    const far = new Float32Array(nw).fill(9), F = c.lists[0].array, E = []; for (let i = 0; i < n; i++) if (all[i] && body[wid[i]]) far[wid[i]] = 0; for (let t = 0; t < F.length; t += 3) for (let k = 0; k < 3; k++) { const a = F[t + k], b = F[t + (k + 1) % 3]; if (all[a] && all[b]) E.push(wid[a], wid[b], Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2])); }
+    for (let go = true, k = 0; go && k < 80; k++) { go = false; for (let e = 0; e < E.length; e += 3) { const a = E[e], b = E[e + 1], l = E[e + 2]; if (far[a] + l < far[b] - 1e-6) { far[b] = far[a] + l; go = true; } if (far[b] + l < far[a] - 1e-6) { far[a] = far[b] + l; go = true; } } }
+    for (let i = 0; i < n; i++) if (on[i]) { const t = Math.min(1, Math.max(0, (far[wid[i]] - HOOD.rises[0]) / (HOOD.rises[1] - HOOD.rises[0]))), z = Math.min(1, (H.fore - P[3 * i + 2]) / 0.03); cap[i] = HOOD.most * t * t * (3 - 2 * t) * z; } return (c.hoodie = { all, on, cap, fore: H.fore, far: Float32Array.from(all, (x, i) => (x ? far[wid[i]] : 0)) });
+}
+
+const hoodCut = (c) => (c.hoodAlone ??= Object.assign(Object.create(c), { only: hoodOf(c).on, stand: null, under: null }));
+
 const folder = (c) => c.path.slice(0, c.path.lastIndexOf('/')), pair = (sock, shoe) => layerOf(sock) === 0 && layerOf(shoe) === 1 && folder(sock) === folder(shoe);
 
 let FOUND = new Int32Array(4096);
@@ -174,7 +186,7 @@ function* ground(cut, base) {
     if (due(2)) yield; const size = new Map(); for (let i = 0; i < n; i++) { const r = root(wid[i]), b = size.get(r) ?? size.set(r, [9, 9, 9, -9, -9, -9]).get(r); for (let c = 0; c < 3; c++) { b[c] = Math.min(b[c], P[3 * i + c]); b[3 + c] = Math.max(b[3 + c], P[3 * i + c]); } }
     if (due(2)) yield; const area = new Map(); for (let t = 0; t < F.length; t += 3) { const a = 3 * F[t], b = 3 * F[t + 1], c = 3 * F[t + 2], u = P[b] - P[a], v = P[b + 1] - P[a + 1], w = P[b + 2] - P[a + 2], x = P[c] - P[a], y = P[c + 1] - P[a + 1], z = P[c + 2] - P[a + 2], r = root(wid[F[t]]); area.set(r, (area.get(r) ?? 0) + Math.hypot(v * z - w * y, w * x - u * z, u * y - v * x) / 2); }
     const thin = new Set([...size].filter(([r, b]) => (area.get(r) ?? 0) < THIN * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2])).map(([r]) => r)); if (due(2)) yield;
-    const list = []; for (let t = 0; t < F.length; t += 3) { if (!(t & 1023) && due()) yield; if (turned[F[t]] + turned[F[t + 1]] + turned[F[t + 2]] > 0 || thin.has(root(wid[F[t]]))) continue; list.push(t); }
+    const list = []; for (let t = 0; t < F.length; t += 3) { if (!(t & 1023) && due()) yield; if (cut.only && !(cut.only[F[t]] && cut.only[F[t + 1]] && cut.only[F[t + 2]])) continue; if (turned[F[t]] + turned[F[t + 1]] + turned[F[t + 2]] > 0 || thin.has(root(wid[F[t]]))) continue; list.push(t); }
     const from = new Int32Array(nw + 1); for (const t of list) for (let c = 0; c < 3; c++) from[wid[F[t + c]] + 1]++; for (let q = 0; q < nw; q++) from[q + 1] += from[q];
     const tri = new Int32Array(3 * list.length), fill = from.slice(0, nw); for (const t of list) for (let c = 0; c < 3; c++) tri[fill[wid[F[t + c]]]++] = t; if (due(2)) yield;
     const box = new Cells(P, 0.02), face = (i) => !turned[i] && from[wid[i] + 1] > from[wid[i]];
@@ -299,16 +311,22 @@ export function packPlan(plan, cuts) {
 export function* planOf(cuts, body, base) {
     const key = cuts.map((c) => c.path), had = plans.get(key); if (had) return had; const each = cuts.map((c) => ({ lists: c.lists, sink: null, high: null, hid: null, bare: null, wishes: [] })), rows = []; if (!cuts.length) return { each, skin: null, flesh: null };
     const L = looksOf(body.n, base.bones), { neck } = base; if (cuts.length < 2) { yield* standing(cuts[0], L, base); return plans.set(key, { each, skin: null, flesh: yield* fleshUnder(cuts, body, L, base, cuts[0].bits) }); }
-    for (let k = 0; k < cuts.length; k++) { const over = []; for (let j = k + 1; j < cuts.length; j++) if (layerOf(cuts[j]) > layerOf(cuts[k])) { const c = yield* coverOf(cuts[k], cuts[j], L, base); if (c.any) over.push([j, c]); } if (over.length) rows.push(yield* edgeOf(k, cuts, over)); }
+    for (let k = 0; k < cuts.length; k++) { const over = [], hood = hoodOf(cuts[k]); for (let j = k + 1; j < cuts.length; j++) if (layerOf(cuts[j]) > layerOf(cuts[k])) { const c = yield* coverOf(cuts[k], cuts[j], L, base); if (c.any) over.push(hood ? [j, { ...c, t: c.t.map((t, i) => (hood.on[i] ? -1 : t)) }, null, c] : [j, c]); }
+        for (let j = 0; j < k; j++) if (layerOf(cuts[k]) > layerOf(cuts[j]) && hoodOf(cuts[j])) { const up = hoodCut(cuts[j]), c = yield* coverOf(cuts[k], up, L, base); if (c.any) over.push([j, { ...c, t: c.t.map((t, i) => (t >= 0 && c.high[i] < 0.008 ? t : -1)) }, up]); }
 
-    const legs = cuts.find((c) => layerOf(c) === 2 && c.stand); for (const r of rows) { r.short = !!legs && layerOf(cuts[r.k]) > 2; for (const [j] of r.over) if (r.short) r.short = yield* risesOver(cuts[j], legs, L, base); }
+        if (over.length) rows.push(yield* edgeOf(k, cuts, over)); }
+
+    const legs = cuts.find((c) => layerOf(c) === 2 && c.stand); for (const r of rows) { r.short = !!legs && layerOf(cuts[r.k]) > 2; for (const [j, , hood] of r.over) if (r.short && !hood) r.short = yield* risesOver(cuts[j], legs, L, base); if (r.over.every((o) => o[2])) r.short = false; }
     const moving = rows.filter((r) => !(layerOf(cuts[r.k]) > 2 && !r.any && !r.short && cuts.slice(0, r.k).some((c) => layerOf(c) === 2 && c.stand)));
     for (let q = 0; q < L.many; q++) { const room = new Map(); for (const r of moving) yield* lightOn(r, cuts, room, L, base, q); }
-    for (const r of moving) yield* given(r, cuts, neck);
+    for (const r of moving) if (!r.over.some((o) => o[2])) yield* given(r, cuts, neck);
     for (const r of rows) {
         const { k, bare, light } = r, { n, stand: { S } } = cuts[k], hid = new Uint8Array(n), open = new Cells(S, SPARE, (i) => bare[i] || light[i]); if (due(1)) yield;
         for (let i = 0; i < n; i++) { if (!(i & 127) && due()) yield; if (bare[i] || light[i]) continue; const x = S[3 * i], y = S[3 * i + 1], z = S[3 * i + 2]; if (!open.some(x, y, z, SPARE)) hid[i] = 1; }
-        for (const [j] of r.over) { const say = cuts[j].own.covers?.[cuts[k].own.kind]; if (say) yield* coveredBy(say, cuts[k], hid); } Object.assign(each[k], { hid, bare });
+        for (const [j] of r.over) { const say = cuts[j].own.covers?.[cuts[k].own.kind] ?? cuts[j].own.covers?.[cuts[k].own.like];                                                                                                    if (say) yield* coveredBy(say, cuts[k], hid); }
+
+        for (const [j, c, up] of r.over) if (up) { const { fore } = hoodOf(cuts[j]), own = hoodOf(cuts[k])?.all; for (let i = 0; i < n; i++) if (!own?.[i] && S[3 * i + 1] > neck[1] - 0.01 && S[3 * i + 2] < fore - HOOD.under && (S[3 * i] - neck[0]) ** 2 + (S[3 * i + 2] - neck[2]) ** 2 < HOOD.ring[c.t[i] >= 0 ? 1 : 0] ** 2) hid[i] = 1; }
+        { const hood = hoodOf(cuts[k]); if (hood) for (let i = 0; i < n; i++) if (hood.all[i]) hid[i] = 0; } Object.assign(each[k], { hid, bare });
     }
     const { skin, bald } = yield* skinUnder(cuts, each, body, L, base, key, rows);
     if (cuts.some((c) => layerOf(c) === 2 && !c.skirt)) for (let k = 0; k < cuts.length; k++) if (layerOf(cuts[k]) > 2) { yield* standing(cuts[k], L, base); each[k].high = yield* highOf(cuts[k]); }
@@ -326,10 +344,10 @@ export function* planOf(cuts, body, base) {
         }
 
         const R = 0.02, was = sink.slice(), box = low.stand.box, some = box.about((i) => was[i] !== 0, R); for (let i = 0; i < n; i++) { if (!(i & 255) && due()) yield; const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; if (!some[box.cell(x, y, z)]) continue; let t = 0, s = 0; for (let a = 0, b = box.ball(x, y, z, R); a < b; a++) { const m = FOUND[a], d = apart(P, m, x, y, z); if (d >= R * R) continue; const w = (1 - d / (R * R)) ** 2; t += w; s += w * was[m]; } sink[i] = s / t; }
-        e.lists = []; for (const ix of low.lists) { e.lists.push(without(ix, n, hid)); if (due(1)) yield; } e.sink = sink;
+        { const hood = hoodOf(low); if (hood) for (let i = 0; i < n; i++) if (hood.all[i]) sink[i] = 0; } e.lists = []; for (const ix of low.lists) { e.lists.push(without(ix, n, hid)); if (due(1)) yield; } e.sink = sink;
 
         const drawn = new Uint8Array(n); for (const i of e.lists[0].array) drawn[i] = 1;
-        e.wishes = over.filter(([j]) => !pair(low, cuts[j])).map(([j, c]) => { const l = [], F = cuts[j].lists[0].array, h = each[j].hid; for (let i = 0; i < n; i++) if (drawn[i] && c.t[i] >= 0 && !(h && h[F[c.t[i]]] && h[F[c.t[i] + 1]] && h[F[c.t[i] + 2]])) l.push(i); return { by: j, points: Int32Array.from(l), cover: c }; }).filter((w) => w.points.length);
+        e.wishes = over.filter(([j, , up]) => !up && !pair(low, cuts[j])).map(([j, c2, , c = c2]) => { const l = [], F = cuts[j].lists[0].array, h = each[j].hid; for (let i = 0; i < n; i++) if (drawn[i] && c.t[i] >= 0 && !(h && h[F[c.t[i]]] && h[F[c.t[i] + 1]] && h[F[c.t[i] + 2]])) l.push(i); return { by: j, points: Int32Array.from(l), cover: c }; }).filter((w) => w.points.length);
     }
     const flesh = yield* fleshUnder(cuts, body, L, base, skin.bits); for (const c of cuts) c.shapes = null; return plans.set(key, { each, skin, flesh });
 }
@@ -354,19 +372,19 @@ function* edgeOf(k, cuts, over) {
     const all = new Cells(S, 0.03), first = [], seeds = new Uint8Array(n); for (let i = 0; i < n; i++) { if (!(i & 255) && due()) yield; const x = S[3 * i], y = S[3 * i + 1], z = S[3 * i + 2]; if (bare[i]) { let by = false; for (let a = 0, b = all.ball(x, y, z, 0.03); a < b; a++) { const m = FOUND[a]; if (!bare[m] && apart(S, m, x, y, z) < 9e-4) by = seeds[m] = true; } if (by) first.push(i); } }
     const inside = new Float32Array(n).fill(0.05), at = Float32Array.from(first.flatMap((i) => [S[3 * i], S[3 * i + 1], S[3 * i + 2]])), rim = new Cells(at, 0.05); for (let i = 0; i < n; i++) { if (!(i & 255) && due()) yield; if (bare[i]) { inside[i] = 0; continue; } const x = S[3 * i], y = S[3 * i + 1], z = S[3 * i + 2]; rim.closest(x, y, z, 0.05); inside[i] = Math.sqrt(rim.d); }
 
-    for (const [j] of over) { const U = cuts[j].stand; for (const m of U.ends) { const x = U.S[3 * m], y = U.S[3 * m + 1], z = U.S[3 * m + 2]; for (let a = 0, b = all.ball(x, y, z, 0.04); a < b; a++) { const i = FOUND[a]; if (!bare[i] && !seeds[i] && apart(S, i, x, y, z) < 0.0016) seeds[i] = 1; } } if (due(1)) yield; }
+    for (const [j, , hood] of over) { const U = (hood ?? cuts[j]).stand; for (const m of U.ends) { const x = U.S[3 * m], y = U.S[3 * m + 1], z = U.S[3 * m + 2]; for (let a = 0, b = all.ball(x, y, z, 0.04); a < b; a++) { const i = FOUND[a]; if (!bare[i] && !seeds[i] && apart(S, i, x, y, z) < 0.0016) seeds[i] = 1; } } if (due(1)) yield; }
     const list = []; for (let i = 0; i < n; i++) if (seeds[i]) list.push(i); return { k, over, bare, like, inside, seeds: list, light: new Uint8Array(n), any: bare.some((b) => b) };
 }
 
 function* lightOn(r, cuts, room, L, base, q) {
     const { k, bare, like, light } = r, low = cuts[k], over = r.over.filter(([j]) => layerOf(cuts[j]) > 2 || LEGS.has(q)); if (!over.length) return; const P = low.pos0, n = low.n, asked = new Uint8Array(n), way = new Float32Array(n), queue = r.seeds.slice(), { box } = low.stand, at = posing(low, L, base, q), here = [0, 0, 0]; for (const i of queue) asked[i] = 1;
-    for (const [j] of over) if (!room.has(j)) { const { round, band } = cuts[j].stand, S = new Float32Array(3 * cuts[j].n), f = posing(cuts[j], L, base, q); for (let a = 0; a < round.length; a++) { if (!(a & 511) && due()) yield; f(round[a], q3); S.set(q3, 3 * round[a]); } room.set(j, { S, f, box: new Cells(S, 0.04, (i) => band[i]) }); if (due(1)) yield; }
+    for (const [j, , hood] of over) { const up = hood ?? cuts[j]; if (!room.has(up)) { const { round, band } = up.stand, S = new Float32Array(3 * up.n), f = posing(up, L, base, q); for (let a = 0; a < round.length; a++) { if (!(a & 511) && due()) yield; f(round[a], q3); S.set(q3, 3 * round[a]); } room.set(up, { S, f, box: new Cells(S, 0.04, (i) => band[i]) }); if (due(1)) yield; } }
     for (let a = 0; a < queue.length; a++) {
         if (!(a & 31) && due()) yield; const i = queue[a], l = like[i], X = P[3 * i], Y = P[3 * i + 1], Z = P[3 * i + 2]; at(i, here); let under = false, room2 = 0;
-        for (const [j, c] of over) { if (under || c.t[l] < 0) continue; const u = room.get(j), { F, band } = cuts[j].stand, e = c.t[l];
+        for (const [j, c, hood] of over) { if (under || c.t[l] < 0) continue; const up = hood ?? cuts[j], u = room.get(up), { F, band } = up.stand, e = c.t[l];
 
             if (!(band[F[e]] && band[F[e + 1]] && band[F[e + 2]])) { let d = 0; b3.fill(0); for (let v = 0; v < 3; v++) { u.f(F[e + v], q3); const s = v === 0 ? 1 - c.w[2 * l] - c.w[2 * l + 1] : c.w[2 * l + v - 1]; for (let o = 0; o < 3; o++) b3[o] += s * q3[o]; } for (let o = 0; o < 3; o++) d += (b3[o] - here[o]) ** 2; if (d < 0.9 * ROUND * ROUND) { under = true; room2 = Math.min(d, 0.0036); continue; } }
-            if (nearest(cuts[j], cuts[j].stand, u.S, u.box, here[0], here[1], here[2], X, Y, Z, 0.06, null, cuts[j].stand.band) && !hit.aside) { under = true; room2 = hit.d; } }
+            if (nearest(up, up.stand, u.S, u.box, here[0], here[1], here[2], X, Y, Z, 0.06, null, up.stand.band) && !hit.aside) { under = true; room2 = hit.d; } }
 
         if (under && way[i] > LOOK * Math.sqrt(room2)) continue; light[i] = 1; for (let b = 0, c = box.ball(X, Y, Z, 0.022); b < c; b++) { const m = FOUND[b]; if (asked[m] || bare[m]) continue; const d = apart(P, m, X, Y, Z); if (d < 4.84e-4) { asked[m] = 1; way[m] = under ? way[i] + Math.sqrt(d) : 0; queue.push(m); } }
     }
@@ -465,6 +483,7 @@ function* bellyUnder(W, cuts, each, body, L, base, drawn, covered) {
 
 function* neckUnder(cuts, each, body, L, base, hidden) {
     const { pos0: P, n, mesh } = body, tops = cuts.filter((c) => layerOf(c) > 2 && c.stand), [nx, ny, nz] = base.neck, off = (Q, i) => apart(Q, i, nx, ny, nz); if (!tops.length) return [];
+    for (const c of tops) if (!c.stand.end) yield* standing(c, L, base);
     const rims = new Map(tops.map((c) => [c, new Cells(c.pos0, 0.05, (i) => c.stand.end[c.stand.wid[i]] && off(c.pos0, i) < OPENS * OPENS)])), ids = []; if (due(2)) yield;
 
     for (let v = 0; v < n; v++) { if (!(v & 255) && due()) yield; if (!hidden(v) || off(P, v) > (OPENS + HANDS) ** 2) continue; const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2]; let by = 0; if (cuts.every((c) => { const near = rims.get(c)?.some(x, y, z, HANDS); if (near) by++; return near || !isIn(c.bits, v); }) && by) ids.push(v); } if (!ids.length) return [];
@@ -537,25 +556,48 @@ function heights(low, up, w, piv, f) {
     }
 }
 
+const pressedOf = (c) => { if (c.flat !== undefined) return c.flat; const p = c.own.pressed; if (!p) return (c.flat = null); const b = (s) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0)).buffer, at = new Uint16Array(b(p.at)), on = new Uint16Array(b(p.on)); return (c.flat = { at, move: new Int16Array(b(p.move)), on: new Map(Array.from(at, (i, e) => [i, on[e]])) }); };
+function press(worn, plan) {
+    for (let k = 0; k < worn.length - 1; k++) { const g = worn[k], p = pressedOf(g.cut); if (!p || !plan.each[k].wishes.some((w) => w.by > k && layerOf(worn[w.by].cut) > layerOf(g.cut))) continue; const P = g.r.pos.array; p.at.forEach((i, e) => { for (let c = 0; c < 3; c++) P[3 * i + c] += p.move[3 * e + c] * 1e-5; }); settled(g); }
+}
+
 export const layered = (worn, plan, body, b) => through(layering(worn, plan, body, b));
 
 export function* layering(worn, plan, body, b) {
-    if (worn.length < 2) return; const { piv } = jointsOf(body);
+    if (worn.length < 2) return; const { piv } = jointsOf(body), before = new Map(); worn.forEach((g, k) => { if (hoodOf(g.cut)) before.set(k, g.r.pos.array.slice()); });
+    press(worn, plan);
     for (let u = 1; u < worn.length; u++) {
         const g = worn[u], need = new Float32Array(g.cut.n); let hits = false;
         for (let k = 0; k < u; k++) {
             const w = plan.each[k].wishes.find((x) => x.by === u), low = worn[k]; if (!w) continue; if (due(3)) yield;
 
+            const out = hoodOf(low.cut)?.on;
             const right = g.cut.own.hung?.includes(low.cut.own.kind) ? w.cover.high : null, gap = right ? (i) => Math.min(GAP, -right[i] - 0.001) : () => GAP;
 
             if (layerOf(low.cut) > 2) {
                 const give = new Float32Array(low.cut.n), clear = new Float32Array(low.cut.n).fill(9); let some = false; for (let m = 0; m < k; m++) { const v = plan.each[m].wishes.find((x) => x.by === k); if (v) heights(worn[m], low, v, piv, (h, _, a, b, c) => { const d = -h - GAP; if (d < clear[a]) clear[a] = d; if (d < clear[b]) clear[b] = d; if (d < clear[c]) clear[c] = d; }); }
-                const most4 = (i) => Math.max(0, Math.min(clear[i], depth(low, i, b, plan.skin.bits))); heights(low, g, w, piv, (h, i) => { const d = Math.min(h + gap(i), most4(i)); if (d > 0) { give[i] = d; some = true; } }); if (due(4)) yield; if (some && (yield* carry(low, give, -1, most4)) > 0) settled(low); if (due(2)) yield;
+                const own4 = (i) => Math.max(0, Math.min(clear[i], depth(low, i, b, plan.skin.bits))), flat = pressedOf(low.cut)?.on, most4 = flat ? (i) => (flat.has(i) ? Math.min(own4(i), own4(flat.get(i))) : own4(i)) : own4;
+                heights(low, g, w, piv, (h, i) => { if (out?.[i]) return; const d = Math.min(h + gap(i), most4(i)); if (d > 0) { give[i] = d; some = true; } }); if (due(4)) yield; if (some && (yield* carry(low, give, -1, most4)) > 0) settled(low); if (due(2)) yield;
             }
-            heights(low, g, w, piv, (h, i, a, b, c) => { const d = h + gap(i); if (d > 0) { hits = true; if (d > need[a]) need[a] = d; if (d > need[b]) need[b] = d; if (d > need[c]) need[c] = d; } });
+            heights(low, g, w, piv, (h, i, a, b, c) => { if (out?.[i]) return; const d = h + gap(i); if (d > 0) { hits = true; if (d > need[a]) need[a] = d; if (d > need[b]) need[b] = d; if (d > need[c]) need[c] = d; } });
         }
         if (due(6)) yield; if (hits && (yield* carry(g, need, 1)) > 0) settled(g); if (due(2)) yield;
     }
+
+    for (let u = 0; u < worn.length; u++) {
+        const g = worn[u], hood = hoodOf(g.cut); if (!hood) continue; const need = new Float32Array(g.cut.n); let hits = false, over = false;
+        for (let k = u + 1; k < worn.length; k++) { const w = plan.each[u].wishes.find((x) => x.by === k); if (!w) continue; over = true; if (due(3)) yield; heights(g, worn[k], w, piv, (h, i) => { const d = Math.min(GAP + 0.002 - h, hood.cap[i]); if (hood.on[i] && d > need[i]) { need[i] = d; hits = true; } }); }
+        if (!over) continue; if (due(4)) yield; if (hits) yield* carry(g, need, 1, (i) => hood.cap[i]); const any = yield* together(g, hood, before.get(u)); if (hits || any) settled(g); if (due(2)) yield;
+    }
+}
+
+function* together(g, hood, was) {
+    const { cut } = g, { box } = cut.stand, P0 = cut.pos0, P = g.r.pos.array, n = cut.n, D = new Float32Array(3 * n), R = HOOD.together; for (let i = 0; i < n; i++) if (hood.all[i]) for (let c = 0; c < 3; c++) D[3 * i + c] = P[3 * i + c] - was[3 * i + c]; let any = false;
+    for (let i = 0; i < n; i++) {
+        if (!hood.all[i] || !(hood.far[i] > 0)) continue; if (!(i & 31) && due()) yield; const u = Math.min(1, hood.far[i] / 0.03), t = u * u * (3 - 2 * u), x = P0[3 * i], y = P0[3 * i + 1], z = P0[3 * i + 2]; let k = 0, a = 0, b = 0, c = 0;
+        for (let e = 0, m = box.find(x, y, z, R); e < m; e++) { const j = FOUND[e]; if (!hood.all[j]) continue; const d = apart(P0, j, x, y, z); if (d >= R * R) continue; const w = (1 - d / (R * R)) ** 2; k += w; a += w * D[3 * j]; b += w * D[3 * j + 1]; c += w * D[3 * j + 2]; }
+        P[3 * i] += t * (a / k - D[3 * i]); P[3 * i + 1] += t * (b / k - D[3 * i + 1]); P[3 * i + 2] += t * (c / k - D[3 * i + 2]); any = true;
+    } return any;
 }
 
 function depth(g, i, b, bits) { const v = g.idx[g.K * i]; if (v < 0) return 0.03; const P = g.r.pos.array, B = b.pos.array, N = b.nrm.array; return Math.max(0, (P[3 * i] - B[3 * v]) * N[3 * v] + (P[3 * i + 1] - B[3 * v + 1]) * N[3 * v + 1] + (P[3 * i + 2] - B[3 * v + 2]) * N[3 * v + 2] + ((bits[v >> 3] >> (v & 7)) & 1 ? 0.012 : 0.002)); }
@@ -593,6 +635,8 @@ export function layDown(C, E) {
 
         const c = u * x + v * y + w * z, t = Math.min(1, Math.max(0, (c + 0.1) / 0.45)); W.value.set(u - c * x, v - c * y, w - c * z, (Math.sqrt(Math.max(0, 1 - c * c)) / Math.max(0.2, 1 - c)) * (1 - 0.6 * t * t * (3 - 2 * t))); });
 }
+
+export function tailOf(cuts, k) { const j = cuts.findIndex((c, i) => c.own.tail && cuts.some((d, m) => m > i && layerOf(d) > layerOf(c))); return j < 0 || k < j || layerOf(cuts[k]) < 3 ? 0 : cuts[j].own.tail + (k - j) * GAP; }
 
 function* highOf(cut) {
     const U = cut.stand; if (U.high !== undefined) return U.high; const { pos0: P, n, pit } = cut, F = cut.lists[0].array, CELL = 0.025, LONG = 0.045, of = (x) => Math.floor(x / CELL), key = (a, b, c) => (a + 512) * 1048576 + (b + 512) * 1024 + c + 512, tris = new Map(), ids = []; for (let i = 0; i < n; i++) if (pit.getZ(i) > 0) ids.push(i); if (!ids.length) return (U.high = null); if (due(1)) yield;

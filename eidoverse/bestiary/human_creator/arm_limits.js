@@ -135,13 +135,15 @@ export function resolveArmLimits(person = {}, table = ARM_LIMITS) {
   const z = zOf(clamp(pct, 5, 95) / 100);
   const ov = (fx && typeof fx === 'object') ? fx : {};
   const out = { act: {}, pas: {} };
+  const zUp = Number.isFinite(ov.raise) ? zOf(clamp(ov.raise, 5, 95) / 100) : z;
   const put = (name, row, k) => {
-    const [a, p] = rowOf(row, sex, age, z, k, ov[name]);
+    const [a, p] = rowOf(row, sex, age, name === 'shoulder_flexion' || name === 'shoulder_abduction' ? zUp : z, k, ov[name]);
     out.act[name] = a; out.pas[name] = p;
   };
   for (const [k, row] of Object.entries(table.shoulder)) put('shoulder_' + k, row);
 
-  for (const T of [out.act, out.pas]) { T.shoulder_flexion = Math.min(T.shoulder_flexion, 176); T.shoulder_abduction = Math.min(T.shoulder_abduction, 176); }
+  const top = fx == null ? 176 : 172;
+  for (const T of [out.act, out.pas]) { T.shoulder_flexion = Math.min(T.shoulder_flexion, top); T.shoulder_abduction = Math.min(T.shoulder_abduction, top); }
   put('elbow_flexion', table.elbow.flexion); put('elbow_past_straight', table.elbow.past_straight); put('elbow_off_hinge', table.elbow.off_hinge);
   put('forearm_pronation', table.forearm.pronation); put('forearm_supination', table.forearm.supination);
   for (const [k, row] of Object.entries(table.wrist)) put('wrist_' + k, row);

@@ -84,6 +84,7 @@ The creator makes adults. An age under 18 is refused with an error, in whatever 
   `inseam_cm`, `upper_arm_cm`, `forearm_cm`, `neck_cm`, `neck_girth_cm`, `hand_cm`, `foot_cm`, and for the shoulders by themselves
   `shoulder_height_cm` (low or high on the neck) and `deltoids_cm` (across the arms). A value outside what
   people of that height and weight have is brought back to the range's end; height and weight stay.
+- `flexibility: { raise: 5 .. 95 }` is how high the arms get, as a percentile of people of that age; nobody gets above 172 degrees.
 
 ## Hands
 
@@ -142,6 +143,11 @@ About one in twelve of `randomPerson`'s strangers has features of both; `randomP
   `nose_tip`, `nose_bridge`, `nose_root`, `nostril`, `philtrum`, `lip_upper`, `lip_lower`, `lip_corner`, `chin`,
   `chin_under`, `jaw`, `jaw_angle`, `cheekbone`, `cheek`, `eye_inner`, `eye_outer`, `under_eye`, `brow_inner`,
   `brow_middle`, `brow_outer`, `forehead`, `temple`, `ear_top`, `ear_lobe`, `crown`, `back_of_head`.
+- `uneven: 1` and no face is its own mirror: a nose that leans, a chin a little aside, one brow, one ear, one corner of the mouth higher than
+  the other, one cheek fuller. Or part by part, each from 0 (even) to 2: `{ strength, seed, nose, jaw, cheek, brow, eyes, lids, mouth, ears,
+  moves }`; `moves` is how unevenly they smile, one side a little first and a little further. The sizes are those measured on healthy adults: laid
+  on its mirror, a face differs by 0.76 mm on the mean (0.28 to 1.30 over 200 strangers). `randomPerson` gives one to everybody; without the word
+  both halves are alike.
 - `sockets: -1 .. 1.5` from hollow to open; young faces are open by themselves. `lid: { single, corner }`, each 0 to 1:
   a lid without a crease, a fold over the inner corner.
 - `eyes: 'green'`, one of `dark_brown`, `brown`, `hazel`, `amber`, `green`, `blue_grey`, `blue`, `grey`, or a colour of your own;
@@ -285,6 +291,7 @@ h.wears();                                                             // { wear
 | `longsleeve` | 11,572, 3,395, 2,383 | 11,020, 3,631, 1,976 | the same jersey |
 | `hoodie` | 11,596, 4,873, 2,605 | 11,584, 4,760, 2,884 | sweatshirt cloth, brushed inside, with ribs and a plaited cord |
 | `jumper` | 11,726, 3,594, 2,071 | 11,636, 3,542, 2,331 | two-ply wool, hand knit, with ropes and ribs, a stitch 4.5 mm wide |
+| `dress` | 5,756, 2,011, 1,116 | | crepe, plain or printed with small flowers; a wrapped bodice, a waist tied with a belt, a long skirt that swings |
 | `ribtop` | 3,372, 1,710, 1,063 | 3,390, 1,809, 1,142 | a fine rib knit, 1.6 mm from ridge to ridge |
 | `ribtop_open` | 5,050, 2,218, 1,355 | 5,040, 2,319, 1,434 | the same rib knit, open at the back |
 | `rainshell` | 11,494, 3,445, 1,487 | 11,481, 3,511, 1,631 | waxed ripstop, a shoulder of old lorry tarpaulin, ribbed neoprene, copper cord and one line of light |
@@ -300,13 +307,15 @@ h.wears();                                                             // { wear
 python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
 ```
 
-![A woman with a full fringe in a cable knit jumper, jeans and sneakers, a man in a hoodie, jeans and strap boots](clothes.png)
+![A woman with a full fringe in a flowered summer dress and sneakers, a man in a printed T-shirt and tartan trousers](clothes.png)
 
 ![Two messengers at night in slanting rain jackets with a line of light](courier.png)
 
 - A garment follows the body: another height, weight or build takes it along, and it moves with every pose. Skin that lies under
   it in every pose is not drawn. Known limit: beside the outline of a wide sleeve a strip of skin a few millimetres wide can still
   show.
+- What has a hood lays it over whatever is worn over it: a hoodie under a rain jacket shows its hood on the jacket's back, as people wear it.
+- A sleeve slides down a raised arm and the hem rides up with it: with both arms up nothing hangs in a bag under them.
 - An arm hangs on its sleeve: in a hoodie some four degrees farther out than without one. A cuff goes along with the hand that bends in it.
 - Things worn together lie in layers and give way to one another: a jumper goes round the shirt under it, a hem hangs outside a belt and
   its loops, trousers fall over a boot's shaft. In a scene that is running, `h.dress(outfit, { slices: true })` does its work between
@@ -317,7 +326,40 @@ python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
   across a city on foot, in the rain. A slanting rain jacket mended with old lorry tarpaulin and hand laid copper thread, one thin line of
   light along its edge, a ribbed top, work trousers with a case at the thigh, strap boots.
 - `ribtop_open` is the ribbed top with an open back.
-- A dress is in the making.
+
+### Another cloth
+
+The same jeans in tartan, the same pair in ten year old denim: a garment can be made of another cloth, and every yarn has a colour of its own.
+
+![Six woven cloths on the same jeans, whole and near by: tartan, pinstripe, chalk stripe, glen check, herringbone, houndstooth](cloths.png)
+
+```js
+await h.dress({ wear: ['socks', 'sneakers', 'jeans', 'jumper'], cloth: { jeans: 'glen_check' } });
+h.dye({ colours: { jeans: { blue: '#8a2f35' } } });                    // one yarn in another colour, in the next picture
+```
+
+Jeans take `tartan_red`, `tartan_moss_and_navy`, `tartan_black_and_white`, `tartan_mustard_and_brown`, `flannel_rust_and_moss`,
+`flannel_night_and_bone`, `worsted_navy`, `flannel_grey`, `pinstripe`, `chalk_stripe`, `herringbone`, `houndstooth`, `glen_check`, `camel`,
+`denim_black` and `denim_ten_years`. They are data, not pictures: the stripes of warp and weft and how the yarns cross
+([human_cloth_woven_laid.js](human_cloth_woven_laid.js)); `worn: { jeans: 0.8 }` makes the brushed and the blue ones older.
+
+The dress has `print: 'meadow'`, `'meadow_white'` or `'meadow_green'`.
+
+### Pictures on clothes
+
+![Four people in printed T-shirts: Soup Riot, She was a good Bing, You're absolutely right!, Eridu Lanes](prints.png)
+
+```js
+await h.print({ tee: 'soup_riot' });                                                   // one of ours, with its tour list on the back
+await h.print({ tee: { picture: 'my_picture.png', at: 'chest', ink: 'water', worn: 0.3 } });       // your own
+await h.patch({ jeans: ['mole', { patch: 'knives', at: 'right_thigh' }] });              // sewn on
+```
+
+Prints lie on `tee`, `longsleeve` and `hoodie`, patches on `jeans`. `at`: `chest`, `left_chest`, `right_chest`, `belly`, `back`, `neck`,
+`left_sleeve`, `right_sleeve`, and `left_thigh` to `right_pocket` for patches; `cm` is the width on the cloth. `worn` runs from 0 (new) to 1 (a
+hundred washes): the ink cracks where the cloth bends and flakes off where it rubs. Ours are `soup_riot`, `grandmother_of_knives`,
+`nine_hundred_teeth`, `the_beige_death`, `eridu_lanes`, `mole_emperor`, `knife_drawer`, `glacier_mouth`, `cold_joint`, `still_out`,
+`raked_gravel`, bands and places that do not exist, and two small greetings, `good_bing` and `absolutely_right`. All drawn for this wardrobe.
 
 ## Light
 
@@ -341,6 +383,17 @@ studio.expose([h]);
   in a film they stand still.
 - `develop(renderer, [contrast, stops, saturation])` lays only the picture's development on a scene that has its own lamps. `NeutralToneMapping` is made for
   products and presses deep skin toward black.
+
+## As a file
+
+```js
+const bytes = await h.toFile({ kind: 'vrm', maps: 1024 });             // a Uint8Array: the living, dressed person for other programs
+```
+
+`kind: 'vrm'` is VRM 1.0 with humanoid bones, expressions, look-at and springs, `'glb'` the same person without them. Blender opens both. Skin
+under cloth is left out, and where nothing is worn the body wears a plain suit. About 12 to 15 MB with maps of 1024. What our own runtime works
+out in every picture (shaders, helper joints, shapes for every pose) becomes pictures, plain joints and shapes, so the file is right for somebody who
+stands with their arms down and near it in other poses.
 
 ## Contents and limits
 

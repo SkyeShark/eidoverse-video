@@ -1011,7 +1011,7 @@ export function* humanDriversSteps(vrm, ctrl, human, { face = null, arms = true,
   const tw = twists ? (human?.twists || {}) : {};
   ctrl.onPreVrmUpdate = (...a) => {
     if (prev) prev(...a);
-    if (face) face.update();
+    if (face) face.update(a[0]);
     openArms(vrm, deg);
     driveTwists(vrm, tw);
   };

@@ -1,7 +1,8 @@
 import { due, through, whole, Tables, UNTOUCHED, clear, roomFor, rowsOf, fixed, tooLate } from './human_slices.js';
 import { fileBytes, fileSteps } from './gltf_cache.js';
 import { AgeShape, ageingOf, neckMove, handMove, NECK } from './human_age.js';
-export { ageingOf };
+import { UnevenShape, unevenOf, movesOf } from './human_uneven.js';
+export { ageingOf, unevenOf };
 const W = 'work/bestiary';
 
 console.log('[human identity] module read: a person asked for a body or a face (runtime/human_identity.js)');
@@ -872,7 +873,7 @@ function fitGlobeAtHeight(P, n, y, R, c0) {
     return c;
 }
 
-function globeForMrd1(P, n, upperI, target, R, lift, span) {
+function globeForMrd1(P, n, upperI, target, R, lift, span, common = null) {
     const cFree = fitGlobe(P, n, R);
     const at = (y) => {
         const c = fitGlobeAtHeight(P, n, y, R, cFree);
@@ -882,6 +883,7 @@ function globeForMrd1(P, n, upperI, target, R, lift, span) {
     };
     let lo = cFree[1] - span, hi = cFree[1] + span;
     const fLo = at(lo)[0], fHi = at(hi)[0];
+    if (common != null && fLo > common && common > fHi && !(fLo > target && target > fHi)) target = Math.max(fHi + 0.05, Math.min(fLo - 0.05, target));
     if (!(fLo > target && target > fHi)) {
         throw new FaceRefused(`the lid rule: MRD1 ${target} mm is outside ${fHi.toFixed(2)} .. ${fLo.toFixed(2)} within ${span} mm of the free fit`);
     }
@@ -1038,7 +1040,7 @@ function eyeRules(tb, V) {
     const R = tb.R, mg = tb.margin, nm = mg.length;
     const P = new Float64Array(3 * nm);
     for (let i = 0; i < nm; i++) { P[3 * i] = V[3 * mg[i]]; P[3 * i + 1] = V[3 * mg[i] + 1]; P[3 * i + 2] = V[3 * mg[i] + 2]; }
-    const c = tb.mrd1 != null ? globeForMrd1(P, nm, tb.upperI, tb.mrd1, R, tb.lift, tb.span) : fitGlobe(P, nm, R);
+    const c = tb.mrd1 != null ? globeForMrd1(P, nm, tb.upperI, tb.mrd1, R, tb.lift, tb.span, tb.common) : fitGlobe(P, nm, R);
     const Dm = new Float64Array(3 * nm);
     for (let i = 0; i < nm; i++) {
         const dx = P[3 * i] - c[0], dy = P[3 * i + 1] - c[1], dz = P[3 * i + 2] - c[2], k = R / Math.hypot(dx, dy, dz);
@@ -1214,10 +1216,10 @@ export class HeadBasis {
         return this._eye;
     }
 
-    eyePass(c, dc, seat = null) {
+    eyePass(c, dc, seat = null, common = null) {
         const e = this.eyeTables();
         const V = this.rows('eye_ref_B', c, Float64Array.from(e.T));
-        const cen = eyeRules(seat == null ? e.tb : Object.assign(Object.create(e.tb), { mrd1: +seat }), V);
+        const cen = eyeRules(seat == null ? e.tb : Object.assign(Object.create(e.tb), { mrd1: +seat, common }), V);
         const s = this.seat(c);
         const n = e.out.length, delta = this.rows('eye_tgt_delta', dc, new Float64Array(3 * n));
         for (let j = 0; j < n; j++) for (let a = 0; a < 3; a++) delta[3 * j + a] = (V[3 * e.out[j] + a] - e.T0[3 * j + a]) + s[a] - delta[3 * j + a];
@@ -1373,8 +1375,8 @@ export class HeadBasis {
         return out;
     }
 
-    evaluate(c, exact = true, eye = null, ageing = null) { return through(this.steps(c, exact, eye, ageing)); }
-    * steps(c, exact = true, eye = null, ageing = null) {
+    evaluate(c, exact = true, eye = null, ageing = null, uneven = null) { return through(this.steps(c, exact, eye, ageing, uneven)); }
+    * steps(c, exact = true, eye = null, ageing = null, uneven = null) {
         c = Float64Array.from(c);
         const dc = this.dc(c), g0 = this.globesBase;
         let head = yield* this.rowSteps('head_delta', dc, Float64Array.from(this.headBase));
@@ -1393,11 +1395,22 @@ export class HeadBasis {
             const e = this.eyeTables(), row = e.row, col = e.col, val = e.val, mir = e.mir, two = e.two;
             const lin = head, basis = this;
 
-            const pass = function* (seat) {
+            const pass = function* (seat, seatR = seat, common = null) {
                 if (due(4)) yield;
-                const { delta, shift } = basis.eyePass(c, dc, seat);
+                const { delta, shift } = basis.eyePass(c, dc, seat, common);
                 if (due(1)) yield;
                 const h = seat == null ? lin : Float64Array.from(lin);
+                if (seatR !== seat) {
+                    if (due(4)) yield;
+                    const R = basis.eyePass(c, dc, seatR, common), a = delta, b = R.delta; if (due(1)) yield;
+                    for (let k = 0, n = row.length; k < n; k++) {
+                        const j = 3 * col[k], v = val[k], o = 3 * row[k];
+                        if (!two[col[k]]) { h[o] += v * a[j]; h[o + 1] += 0.5 * v * (a[j + 1] + b[j + 1]); h[o + 2] += 0.5 * v * (a[j + 2] + b[j + 2]); continue; }
+                        h[o] += v * a[j]; h[o + 1] += v * a[j + 1]; h[o + 2] += v * a[j + 2];
+                        const m = 3 * mir[row[k]]; h[m] -= v * b[j]; h[m + 1] += v * b[j + 1]; h[m + 2] += v * b[j + 2];
+                    }
+                    return { h, g: Float64Array.of(g0[0] + shift[0], g0[1] + shift[1], g0[2] + shift[2], g0[3] - R.shift[0], g0[4] + R.shift[1], g0[5] + R.shift[2]) };
+                }
                 for (let k = 0, n = row.length; k < n; k++) {
                     const j = col[k], v = val[k], o = 3 * row[k];
                     const dx = v * delta[3 * j], dy = v * delta[3 * j + 1], dz = v * delta[3 * j + 2];
@@ -1421,15 +1434,20 @@ export class HeadBasis {
                     return { G, F: lidFrame(h, G, mw[sd], bl[sd][0], near) };
                 };
 
-                let seat = tu, n = 0, L = null, ed = null;
+                const own = uneven && (uneven.lid_up || uneven.lid_down) ? { up: 0.5 * uneven.lid_up, low: 0.5 * uneven.lid_down } : null, inside = (x, [a, b]) => Math.min(b, Math.max(a, x)), RG = EYE_REST.range;
+                const tuL = own ? inside(tu + own.up, RG.upper) : tu, tuR = own ? inside(tu - own.up, RG.upper) : tu, tlL = own ? inside(tl + own.low, RG.lower) : tl, tlR = own ? inside(tl - own.low, RG.lower) : tl;
+                let seat = tuL, n = 0, L = null, ed = null, seatR = tuR, right = null, er = null;
                 for (let it = 0; it < 4; it++) {
-                    r = yield* pass(seat);
+                    r = yield* pass(seat, own ? seatR : seat, tu);
                     n++;
                     if (due(1)) yield;
                     L = frame(r.h, r.g, 'L');
                     ed = lidEdges(r.h, L.G, L.F, lift, ball);
-                    if (!(Math.abs(ed.up - tu) > TOL)) break;
-                    seat += tu - ed.up;
+                    if (own) { right = frame(r.h, r.g, 'R'); er = lidEdges(r.h, right.G, right.F, lift, ball); }
+                    const off = Math.abs(ed.up - tuL) > TOL, offR = own && Math.abs(er.up - tuR) > TOL;
+                    if (!off && !offR) break;
+                    if (off) seat += tuL - ed.up;
+                    if (offR) seatR += tuR - er.up;
                 }
                 const before = { upper_lid_mm: ed.up, lower_lid_mm: ed.low };
 
@@ -1442,16 +1460,22 @@ export class HeadBasis {
                 const SKIN = this.lidSkin();
                 if (due(1)) yield;
                 const trial = (s) => { back(); lidSlide(r.h, L.G, L.F, s, NRM, SKIN); return lidEdges(r.h, L.G, lidFrame(r.h, L.G, mw.L, bl.L[0], L.F.near), lift, ball).low; };
-                let s0 = 0.0, l0 = ed.low, s1 = (ed.low - tl) / Math.max(1e-6, e.tb.R * Math.cos(lineAt(L.F.low, L.F.x0)) * gap0), l1 = trial(s1), tries = 1;
-                while (tries < 5 && Math.abs(l1 - tl) > TOL && Math.abs(l1 - l0) > 1e-5) {
+                let s0 = 0.0, l0 = ed.low, s1 = (ed.low - tlL) / Math.max(1e-6, e.tb.R * Math.cos(lineAt(L.F.low, L.F.x0)) * gap0), l1 = trial(s1), tries = 1;
+                while (tries < 5 && Math.abs(l1 - tlL) > TOL && Math.abs(l1 - l0) > 1e-5) {
                     if (due(1)) yield;
-                    const s2 = Math.min(0.9, Math.max(-0.9, s1 + (tl - l1) * (s1 - s0) / (l1 - l0)));
+                    const s2 = Math.min(0.9, Math.max(-0.9, s1 + (tlL - l1) * (s1 - s0) / (l1 - l0)));
                     s0 = s1; l0 = l1; s1 = s2; l1 = trial(s1);
                     tries++;
                 }
                 if (due(1)) yield;
                 const R2 = frame(r.h, r.g, 'R');
                 const keepR = Float64Array.from(R2.F.near.flatMap((v) => [r.h[3 * v], r.h[3 * v + 1], r.h[3 * v + 2]]));
+                let sR = s1, lR = null;
+                if (own) {
+                    const again = (s) => { R2.F.near.forEach((v, i) => { r.h[3 * v] = keepR[3 * i]; r.h[3 * v + 1] = keepR[3 * i + 1]; r.h[3 * v + 2] = keepR[3 * i + 2]; }); lidSlide(r.h, R2.G, R2.F, s, NRM, SKIN); return lidEdges(r.h, R2.G, lidFrame(r.h, R2.G, mw.R, bl.R[0], R2.F.near), lift, ball).low; };
+                    let p0 = 0.0, q0 = er.low; sR = (er.low - tlR) / Math.max(1e-6, e.tb.R * Math.cos(lineAt(R2.F.low, R2.F.x0)) * (lineAt(R2.F.up, R2.F.x0) - lineAt(R2.F.low, R2.F.x0))); lR = again(sR);
+                    for (let t = 1; t < 5 && Math.abs(lR - tlR) > TOL && Math.abs(lR - q0) > 1e-5; t++) { if (due(1)) yield; const p2 = Math.min(0.9, Math.max(-0.9, sR + (tlR - lR) * (sR - p0) / (lR - q0))); p0 = sR; q0 = lR; sR = p2; lR = again(sR); }
+                } else
                 lidSlide(r.h, R2.G, R2.F, s1, NRM, SKIN);
                 if (due(1)) yield;
                 this.oneSheet(r.h, L, keep, SKIN); if (due(1)) yield; this.oneSheet(r.h, R2, keepR, SKIN);
@@ -1462,9 +1486,10 @@ export class HeadBasis {
                 if (ageing) this._age.late(r.h, ageing);
                 if (due(1)) yield;
 
-                if (s1 > 0) {
+                if (s1 > 0 || sR > 0) {
                     const ln = this.lining(), ids = [], pos = [];
-                    for (const [F, K, set] of [[L.F, keep, ln.L], [R2.F, keepR, ln.R]]) {
+                    for (const [F, K, set, up] of [[L.F, keep, ln.L, s1], [R2.F, keepR, ln.R, sR]]) {
+                        if (!(up > 0)) continue;
                         const slot = new Map(F.near.map((v, i) => [v, i]));
                         for (const v of set) {
                             const i = slot.get(v);
@@ -1499,6 +1524,7 @@ export class HeadBasis {
                 }
                 out.eye = { upper_lid_mm: lidEdges(r.h, L.G, lidFrame(r.h, L.G, mw.L, bl.L[0], L.F.near), lift, ball).up, lower_lid_mm: l1,
                     seat, share: s1, passes: n, trials: tries, lining: out.tuck ? out.tuck.ids.length : 0, before };
+                if (own) out.eye.right = { upper_lid_mm: lidEdges(r.h, R2.G, lidFrame(r.h, R2.G, mw.R, bl.R[0], R2.F.near), lift, ball).up, lower_lid_mm: lR, seat: seatR, share: sR, before: { upper_lid_mm: er.up, lower_lid_mm: er.low } };
             }
             head = r.h;
             globes = r.g;
@@ -1509,6 +1535,7 @@ export class HeadBasis {
             globes = this.globes(c);
         }
         if (due(1)) yield;
+        if (uneven && out.exact) { const shape = this._uneven ||= yield* UnevenShape.made(this); if (due(2)) yield; out.head = head; out.globes = globes; shape.add(out, uneven); if (due(1)) yield; }
         const rg = this.rigTables();
         const jl = this.joints(c);
         for (let i = 0; i < jl.length; i++) jl[i] -= rg.off[i];
@@ -1556,12 +1583,14 @@ export class HeadBasis {
             }
         }
         for (const nm of MOUTH_PARTS) { if (due(1)) yield; out.mouth[nm] = this.partMove(nm, c); }
+        if (out.liningMove) { const d = out.mouth.mouth_lining, m = out.liningMove; for (let i = 0; i < d.length; i++) d[i] += m[i]; }
         if (due(1)) yield;
         if (out.tuck) {
 
-            const D = Math.PI / 180, SK = LID_SLIDE.SKIRT_DEG, mw = this.meta.eye_pass.margin_welded, k = out.eye.share / Math.max(1e-6, 1 - out.eye.share);
+            const D = Math.PI / 180, SK = LID_SLIDE.SKIRT_DEG, mw = this.meta.eye_pass.margin_welded, turns = (s) => s / Math.max(1e-6, 1 - s);
             out.skirt = {};
             for (const sd of ['L', 'R']) {
+                const k = turns(sd === 'R' && out.eye.right ? Math.max(0, out.eye.right.share) : out.eye.right ? Math.max(0, out.eye.share) : out.eye.share);
                 const G = sd === 'L' ? globes.subarray(0, 3) : globes.subarray(3, 6), F = lidFrame(head, G, mw[sd], rg.bl[sd][0], []);
                 const P = out.parts[`eyering_${sd}`], n = P ? P.length / 3 : 0;
                 if (!n || n % 5) continue;
@@ -2439,12 +2468,14 @@ function resolveFace(st, want, bev) {
 
     const ageing = face ? ageingOf(face, want.body, bev?.info || null, sex) : null;
     if (ageing) rolled = null;
+    const uneven = face ? unevenOf(face, want.body) : null;
+    if (uneven) rolled = null;
     let same = true;
     for (let i = 0; i < H.K && same; i++) same = c[i] === H.c0[i];
-    if (same && !eye) return { c: null, key: 'c0' };
+    if (same && !eye && !uneven) return { c: null, key: 'c0' };
     let h = 0;
     for (let i = 0; i < H.K; i++) h = (Math.imul(h, 31) + Math.round(c[i] * 1e7)) | 0;
-    return { c, key: `c${h}:${c[0]}:${c[H.K - 1]}${eye ? `:e${eye.upper_lid_mm}:${eye.lower_lid_mm}` : ''}${ageing ? `:a${ageing.key}` : ''}`, note, ev: rolled, eye, ageing };
+    return { c, key: `c${h}:${c[0]}:${c[H.K - 1]}${eye ? `:e${eye.upper_lid_mm}:${eye.lower_lid_mm}` : ''}${ageing ? `:a${ageing.key}` : ''}${uneven ? `:u${uneven.key}` : ''}`, note, ev: rolled, eye, ageing, uneven };
 }
 
 export const EYE_REST = {
@@ -2510,7 +2541,7 @@ function* evalFace(st, face) {
     const ok = headIsBasis(st, H);
     if (due(1)) yield;
     if (ok !== true) throw new Error(`[Bestiary] human: face options are refused for this glb: ${ok}`);
-    const ev = face.ev || (yield* H.steps(face.c, true, face.eye || null, face.ageing || null));
+    const ev = face.ev || (yield* H.steps(face.c, true, face.eye || null, face.ageing || null, face.uneven || null));
     if (ev.refused) throw new FaceRefused(`[Bestiary] human face refused: ${ev.refused} (the forge refuses this face too)`);
     if (due(1)) yield;
     const n = ev.head.length, dHead = new Float64Array(n);
@@ -2923,14 +2954,14 @@ function blinkKeys(st, fev) {
 export const GAZE_DOWN_CONTROLS = [['eyeLookDownLeft', 'L'], ['eyeLookDownRight', 'R']];
 const GAZE_DOWN = { ROT: 3.4, PUSH: 0.15, DEG: 45.0, UPPER: 0.95 };
 function gazeKeys(st, fev) {
-    const met = fev?.eye?.met, raise = met?.before ? Math.max(0, met.before.lower_lid_mm - met.lower_lid_mm) : 0;
-    const G = GAZE_DOWN, on = !!fev, k = on ? G.DEG / st.gazeDown0 : 1.0;
+    const met = fev?.eye?.met, left = met?.before ? Math.max(0, met.before.lower_lid_mm - met.lower_lid_mm) : 0, right = met?.right ? Math.max(0, met.right.before.lower_lid_mm - met.right.lower_lid_mm) : left;
+    const G = GAZE_DOWN, on = !!fev, k = on ? G.DEG / st.gazeDown0 : 1.0, raise = Math.max(left, right);
     for (const g of st.gazeKeys || []) {
         if (g.upper) {
             if (g.rot) g.k[3] = on ? G.UPPER * G.DEG : g.v0;
             else g.k[2][2] = g.v0[2] * k;
-        } else if (g.rot) g.k[3] = (g.v0 + G.ROT * raise) * k;
-        else g.k[2][2] = (g.v0[2] + G.PUSH * raise) * k;
+        } else if (g.rot) g.k[3] = (g.v0 + G.ROT * (/_R$/.test(g.k[0]) ? right : left)) * k;
+        else g.k[2][2] = (g.v0[2] + G.PUSH * (/_R$/.test(g.k[0]) ? right : left)) * k;
     }
     if (st.gazeDeg) st.gazeDeg.down = on ? G.DEG : st.gazeDown0;
     const map = st.ctx?.vrm?.lookAt?.applier?.rangeMapVerticalUp;
@@ -4732,7 +4763,7 @@ function* seatUpperLashes(st, rec) {
         for (const q of L) {
             const { v, w } = q, a = [0, 1, 2].map((d) => rest[3 * v[1] + d] - rest[3 * v[0] + d]), b = [0, 1, 2].map((d) => rest[3 * v[2] + d] - rest[3 * v[0] + d]), N = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...N) || 1;
             const J = new Map(); for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++) { const z = w[x] * SW.getComponent(v[x], y), id = z > 0 ? by.get(hb[SI.getComponent(v[x], y)].name) : undefined; if (id !== undefined) J.set(id, (J.get(id) || 0) + z); }
-            q.N = N.map((x) => x / l); q.four = seatFour(J);
+            q.N = N.map((x) => x / l); if (!J.size) J.set(by.get('lid_upper_' + sd) ?? 0, 1); q.four = seatFour(J);
         }
         { const raw = L.map((q) => q.N); L.forEach((q, k) => { const n = [0, 0, 0]; for (let j = 0; j < L.length; j++) { const w = Math.max(0, 1 - Math.abs(L[j].s - q.s) / S.LINE); if (w) for (let d = 0; d < 3; d++) n[d] += w * raw[j][d]; } const l = Math.hypot(...n) || 1; q.N = n.map((x) => x / l); }); }
 
@@ -5560,6 +5591,7 @@ export function* identitySteps(api, ctx, id = {}, o = {}) {
 
     if (api.clothes) { if (due(6)) yield; api.clothes.follow(); }
     ms.normals = now() - t; t = now();
+    { const data = st.ctx.vrm.scene.userData, sides = movesOf(want.face); if (sides || data.sides) data.sides = sides; }
 
     writeSkeleton(st, bev, fev);
     ms.skeleton = now() - t; t = now();

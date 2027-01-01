@@ -467,7 +467,7 @@ export function* armDriversSteps(vrm, ctrl, spec, { face = null, armOpenDeg = 0,
 
     if (lim && lim.enabled) lim.keep();
     if (prev) prev(dt);
-    if (face) face.update();
+    if (face) face.update(dt);
 
     const currentClip=lim && lim.enabled ? lim.name() : null;
     for (let i=0;i<2;i++) {
@@ -1083,7 +1083,7 @@ export const SHAPES = { chest: [50, 150], plane: [30, 120], top: [100, 150], ble
 
 const SHAPE_MESHES = new WeakSet();
 let shapesWrapped = false;
-function shapesKeepHistory(mesh) {
+export function shapesKeepHistory(mesh) {
   SHAPE_MESHES.add(mesh);
   const T = THREE;
   if (shapesWrapped || !T || !T.MorphNode || !T.positionPrevious || !T.positionLocal || !T.positionGeometry) return;

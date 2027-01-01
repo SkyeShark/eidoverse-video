@@ -117,12 +117,12 @@ export const HUMAN_SLOTS = {
 };
 
 Object.assign(HUMAN_SLOTS.realistic.F, {
-    longGuard: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_F.glb`,
-    long: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_F.glb`,
+    longGuard: `${W}/human_creator/hair12/v4/coats/coat_human_long_side_part_F.glb`,
+    long: `${W}/human_creator/hair12/v4/coats/coat_human_long_side_part_F.glb`,
     longDense: `${W}/human_creator/hair8/assets/coat_human_long_side_part_F.glb`,
     long790: `${W}/human_creator/hair6/bend638/coat_human_long_side_part_F.glb`,
-    shoulder: `${W}/human_creator/hair12/v2/assets/coat_human_shoulder_side_part_F.glb`,
-    bob: `${W}/human_creator/hair12/v3/assets/coat_human_bob_swept_fringe_F.glb`,
+    shoulder: `${W}/human_creator/hair12/v4/coats/coat_human_shoulder_side_part_F.glb`,
+    bob: `${W}/human_creator/hair12/v4/coats/coat_human_bob_swept_fringe_F.glb`,
     pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_F.glb`,
 });
 
@@ -149,9 +149,9 @@ Object.assign(HUMAN_SLOTS.realistic.F, {
     buzz: `${W}/human_creator/hair9/assets/coat_human_buzz_F.glb`,
 });
 Object.assign(HUMAN_SLOTS.realistic.M, {
-    long: `${W}/human_creator/hair12/v2/assets/coat_human_long_side_part_M.glb`,
-    shoulder: `${W}/human_creator/hair12/v2/assets/coat_human_shoulder_side_part_M.glb`,
-    bob: `${W}/human_creator/hair12/v3/assets/coat_human_bob_swept_fringe_M.glb`,
+    long: `${W}/human_creator/hair12/v4/coats/coat_human_long_side_part_M.glb`,
+    shoulder: `${W}/human_creator/hair12/v4/coats/coat_human_shoulder_side_part_M.glb`,
+    bob: `${W}/human_creator/hair12/v4/coats/coat_human_bob_swept_fringe_M.glb`,
     pixie: `${W}/human_creator/hair11/assets/coat_human_pixie_swept_fringe_M.glb`,
     ponytail: `${W}/human_creator/hair9/assets/coat_human_ponytail_M.glb`,
     braid: `${W}/human_creator/hair9/assets/coat_human_braid_M.glb`,
@@ -159,9 +159,9 @@ Object.assign(HUMAN_SLOTS.realistic.M, {
 });
 
 for (const x of ['F', 'M']) Object.assign(HUMAN_SLOTS.realistic[x], Object.fromEntries([['wavy', 'long'], ['wavy_shoulder', 'shoulder'], ['wavy_bob', 'bob']]
-    .map(([name, cut]) => [name, `${W}/human_creator/hair12/${cut === 'bob' ? 'v3' : 'v2'}/assets/coat_human_wavy_${cut}_${x}.glb`])));
+    .map(([name, cut]) => [name, `${W}/human_creator/hair12/v4/coats/coat_human_wavy_${cut}_${x}.glb`])));
 
-for (const x of ['F', 'M']) for (const cut of ['bob', 'long']) HUMAN_SLOTS.realistic[x][`${cut}_bangs`] = `${W}/human_creator/hair12/v3/assets/coat_human_${cut}_full_fringe_${x}.glb`;
+for (const x of ['F', 'M']) for (const cut of ['bob', 'long']) HUMAN_SLOTS.realistic[x][`${cut}_bangs`] = `${W}/human_creator/hair12/v4/coats/coat_human_${cut}_full_fringe_${x}.glb`;
 
 for (const x of ['F', 'M']) for (const [name, lane] of Object.entries({ box_braids: 'braids796', locs: 'braids796', cornrows: 'braids796' })) HUMAN_SLOTS.realistic[x][name] = `${W}/human_creator/${lane}/assets/coat_human_${name}_${x}.glb`;
 
@@ -1284,6 +1284,8 @@ function* building(opts, pace, so) {
             hair: hairStyle, brows: !!faceCoats.brows, lashes: !!faceCoats.lashes },
 
         coatCtl: coat, faceHair: faceCoats, worn, garments: garmentU, report, size: 1.0,
+
+        get faceEval() { return faceEval; }, get faceTable() { return human.face ?? null; },
         get controller() { return ctrl; },
 
         start(o) { return whole(api._start(o)); },
@@ -1537,7 +1539,7 @@ function* building(opts, pace, so) {
             } else {
 
                 if (c3) applyGraftDOF(vrm, handStats, dt);
-                faceEval?.update();
+                faceEval?.update(dt);
                 vrm.update(dt);
                 if (c3) { vrm.scene.updateMatrixWorld(true); applyGraftContact(vrm, handStats); }
             }
@@ -1653,6 +1655,7 @@ function* building(opts, pace, so) {
 
     api.setBeard = (o, how) => change((function* () { return beard ? yield* beard.setSteps(o) : null; })(), how);
     Object.defineProperty(api, 'beard', { get: () => beard?.worn ?? null, enumerable: true });
+    Object.defineProperty(api, 'beardCoat', { get: () => (beard?.state?.opt?.cards ? beard.state.coat : null), enumerable: true });
     {
 
         const setId0 = identity;
@@ -1777,6 +1780,9 @@ function* building(opts, pace, so) {
     const nails = api._nails = opts.nails === false ? null : installNails(api, { body: bodySkin, sex, U, lut, HS, wish: opts.nails === true ? null : opts.nails, ends: (P, P0) => fingerEnds(sex, P, P0) });
     api.setNails = (o) => nails?.set(o) ?? null;
     Object.defineProperty(api, 'nails', { get: () => (nails ? { ...nails.wish } : null), enumerable: true });
+    api.nailsSeen = (whole) => nails?.seen(whole) ?? null;
+
+    api.toFile = async (o = {}) => (await import('./human_file.js')).toFile(api, o);
     if (due(1)) yield;
     if (ID) {
 

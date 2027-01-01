@@ -18,7 +18,8 @@ export const EXPRESSIONS = {
 export function lifeOf(vrm, seed = 1) {
     const acts = [], uneven = 0.09 * (2 * hash(301, seed) - 1), ahead = 0.05 * (2 * hash(302, seed) - 1), soft = (u) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); }; let wrote = new Set();
 
-    const share = (a, t, side) => { const u = t - a.t0 - Math.max(0, side * ahead); return Math.min(soft(u / a.in), 1 - soft((t - a.t1) / a.out)); };
+    const own = () => (vrm.scene.userData.sides ? 0 : 1);
+    const share = (a, t, side) => { const u = t - a.t0 - Math.max(0, side * ahead * own()); return Math.min(soft(u / a.in), 1 - soft((t - a.t1) / a.out)); };
     const state = vrm.scene.userData; let amount = 0, k = 0, t0 = 0, at = null, before = [0, 0], stay = 0;
     const start = () => { k = 0; t0 = 0; before = [0, 0]; stay = LOOK.FIRST + 1.5 * hash(5, seed); at = next(); };
 
@@ -44,7 +45,7 @@ export function lifeOf(vrm, seed = 1) {
         step(t) {
             for (const a of acts) a.asked = false;
             if (acts.length || wrote.size) {
-                const w = new Map(), em = vrm.expressionManager; for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; if (t > a.t1 + a.out) { acts.splice(i, 1); continue; } for (const [k, v, s] of a.c) { const x = Math.min(1, v * (1 + s * uneven)) * share(a, t, s); w.set(k, Math.max(w.get(k) || 0, x)); } }
+                const w = new Map(), em = vrm.expressionManager; for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; if (t > a.t1 + a.out) { acts.splice(i, 1); continue; } for (const [k, v, s] of a.c) { const x = Math.min(1, v * (1 + s * uneven * own())) * share(a, t, s); w.set(k, Math.max(w.get(k) || 0, x)); } }
                 for (const k of wrote) if (!w.has(k)) em?.setValue(k, 0);
                 for (const [k, x] of w) em?.setValue(k, x);
                 wrote = new Set(w.keys());

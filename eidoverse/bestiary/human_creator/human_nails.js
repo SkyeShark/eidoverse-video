@@ -291,13 +291,17 @@ export function installNails(h, { body, sex, U, lut, HS, ends, wish }) {
     const wear = () => { const { polish, toes, gloss, length } = st.wish, foot = toes === 'same' ? polish : toes, put = (c, x) => { if (paints(x)) c.value.set(x); }; put(U.nail.hands, polish); put(U.nail.toes, foot); const r = (c) => SHINE.ROUGH(gloss ?? (c == null ? SHINE.OWN : SHINE.WORN)); U.nail.wear.value.set(paints(polish) ? 1 : 0, paints(foot) ? 1 : 0, r(polish), r(foot)); st.free = FREE + MORE * length; };
     lay(); wear(); lines(); U.nail.plates.value = 1;
     const hands = ['hand_L', 'hand_R'], feet = ['foot_L', 'foot_R'], find = (l) => l.map((x) => body.skeleton.bones[names.get(x)]).filter(Boolean), H = find(hands), K = find(feet), HANDS = net.nails.reduce((m, e, i) => (e.kind === 'finger' ? m | (1 << i) : m), 0);
+
+    const covered = (bits) => net.nails.reduce((m, e, i) => { let c = 0; if (bits) for (const v of e.ids) c += (bits[v >> 3] >> (v & 7)) & 1; return c > 0.6 * e.ids.length ? m | (1 << i) : m; }, lost);
     return {
         mesh, net, state: st, get wish() { return st.wish; }, follow: () => { lay(); lines(); },
+
+        seen: (whole = false) => listOf(net, all & ~(whole ? lost : covered(h.clothes?.covers?.hidden ?? null)), 0, st.wish.length > 0.12).array,
 
         set(o) { const w = nailWish(o, st.wish), other = w.length !== st.wish.length || w.shape !== st.wish.shape; st.wish = w; if (other) lay(true); wear(); return w; },
 
         see(size, force, early) {
-            const bits = h.clothes?.covers?.hidden ?? null; if (bits !== st.bits) { st.bits = bits; st.hidden = lost; if (bits) net.nails.forEach((e, i) => { let c = 0; for (const v of e.ids) c += (bits[v >> 3] >> (v & 7)) & 1; if (c > 0.6 * e.ids.length) st.hidden |= 1 << i; }); }
+            const bits = h.clothes?.covers?.hidden ?? null; if (bits !== st.bits) { st.bits = bits; st.hidden = covered(bits); }
             const line = (i, x, to) => { const was = st.level[i], up = (k) => (was < k ? 1 + NEAR.PLAY : 1); return (st.level[i] = x > NEAR.FULL * up(2) ? 2 : x > to * up(1) ? 1 : 0); };
             const tall = h.identity?.stature_mm || 1700, a = early ? 2 : force != null ? Math.max(0, 2 - force) : line(0, size(H), Math.min(NEAR.LIGHT, Math.max(NEAR.LONG, NEAR.PIXELS * tall / (1080 * st.free)))), b = early ? 2 : force != null ? Math.max(0, 2 - force) : line(1, size(K), NEAR.LIGHT), some = all & ~st.hidden, pick = (k) => ((a === k ? HANDS : 0) | (b === k ? all & ~HANDS : 0)) & some;
             const near = pick(2), light = pick(1); if (near | light) show(near, light); return !!(near | light);

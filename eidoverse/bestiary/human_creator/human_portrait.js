@@ -59,6 +59,7 @@ function plainSky([up, down]) {
 export function portraitStudio(renderer, scene, { light = 'studio', at = [0, 1.5, 0], from = 0, reach = 1, portraitWindow = null, backdrop = true, shadow = 4096 } = {}) {
     const picture = develop(renderer), target = new THREE.Vector3(...at), key = new THREE.DirectionalLight(), rim = new THREE.DirectionalLight();
     let L = null, side = from * D, open = 0;
+    const said = globalThis._bloomParams?.threshold !== undefined;
     key.castShadow = true;
     key.shadow.mapSize.set(shadow, shadow);
 
@@ -86,6 +87,8 @@ export function portraitStudio(renderer, scene, { light = 'studio', at = [0, 1.5
             key.color.set(L.key[0]); key.intensity = L.key[1]; rim.color.set(L.rim[0]); rim.intensity = L.rim[1];
             const sky = plainSky(L.sky);
             if (env) env.value = sky; else env = scene.environmentNode = THREE.pmremTexture(sky);
+
+            if (!said) globalThis._bloomParams = { ...globalThis._bloomParams, threshold: Math.max(0.85, 0.9 * (Math.max(L.key[1], L.rim[1]) / Math.PI + Math.max(...L.sky[0]))) };
             picture.set(L.look); place(); backdropNow();
             return studio;
         },

@@ -51,7 +51,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
 
         rescan() { corr = null; smileMeshes.length = 0; },
         lastGaze: () => lastGaze,
-        update() {
+        update(dt) {
             const w = {};
             const vowels = vrm.scene.userData.vowels;
             for (const nm of names) {
@@ -79,6 +79,7 @@ export function makeFaceEval(vrm, face, { warn = console.warn, coupleLids = true
             vowels?.done();
             const talk = vrm.scene.userData.talk;
             if (talk) talk.mix(w);
+            vrm.scene.userData.sides?.take(w, dt);
 
             const arcWeight=q=>{
                 const t=Math.max(0,Math.min(1,(q||0)/.45));

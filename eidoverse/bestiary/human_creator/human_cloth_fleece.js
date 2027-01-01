@@ -17,8 +17,10 @@ export function fleece({ page, tile, garment, dye = 0x8b8f96, name = 'fleece', k
     c = c.mul(wear.mul(0.24).add(1)).add(wear.mul(0.016)); c = mix(c, U.dye.mul(1.20).add(0.016), thread.mul(0.62)); c = mix(c, U.dye.mul(1.10).add(0.012).mul(p.b.mul(0.75).add(0.30)), cord); c = c.add(ndv.oneMinus().pow(3).mul(U.fuzz).mul(U.dye.mul(0.62).add(0.10)).mul(metal.oneMinus()));
 
     const shut = smoothstep(0.04, 0.42, sky).oneMinus().mul(mix(lying, float(1), inner.max(brushed))).mul(knitted).toVar(); c = c.mul(shut.mul(U.shut).oneMinus());
+
+    const lets = sky.mul(0.86).add(0.14), back = lets.div(float(1).sub(U.dye.dot(vec3(0.2126, 0.7152, 0.0722)).mul(lets.oneMinus()))), inside = mix(sky, back, shut).div(shut.mul(U.shut).oneMinus()).toVar();
     c = mix(c, vec3(0.560, 0.530, 0.480), metal); mat.colorNode = vec4(c.mul(mix(float(1), float(0.82), brushed)), 1);
-    mat.roughnessNode = mix(float(0.95), float(0.34), metal); mat.metalnessNode = metal; mat.aoNode = mix(float(1), sky, mix(lying, float(1), inner.max(brushed))); mat.vertexNode = kit.nearer(T, U.nearer); mat.positionNode = kit.overThighs(T, U.thighs); mat.side = T.DoubleSide;
+    mat.roughnessNode = mix(float(0.95), float(0.34), metal); mat.metalnessNode = metal; mat.aoNode = mix(float(1), inside, mix(lying, float(1), inner.max(brushed))); mat.vertexNode = kit.nearer(T, U.nearer); mat.positionNode = kit.overThighs(T, U.thighs); mat.side = T.DoubleSide;
 
     mat.receivedShadowPositionNode = T.positionWorld.add(T.normalWorldGeometry.mul(select(frontFacing, float(0.005), float(-0.005))).mul(smoothstep(0.10, 0.55, sky)).mul(smoothstep(0.42, 0.60, w).oneMinus()));
     mat.maskNode = frontFacing.or(w.lessThan(0.5)); mat.name = name; mat.userData.garment = { uniforms: U };

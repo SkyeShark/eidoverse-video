@@ -2,6 +2,7 @@ const THREE = globalThis.THREE;
 
 import { sameTexts } from './human_kind.js';
 import { hallOf } from './human_ladder.js';
+import { honest } from './human_three.js';
 export const CPU = {
     kinds: true,
     walk: true,
@@ -181,6 +182,7 @@ function enter(scene, guest) {
 
         const mend = () => { asked = false; for (const g of all) g.mend(); };
         scene.onBeforeRender = function (renderer, s, camera, target) {
+            honest(renderer);
             b.call(this, renderer, s, camera, target);
 
             const flat = !camera.isArrayCamera && camera.projectionMatrix;
