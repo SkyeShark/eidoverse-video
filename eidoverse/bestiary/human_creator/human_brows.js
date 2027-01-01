@@ -398,7 +398,10 @@ function* paintOf(fld, gw, gh) {
         const gx = (fld.mapXY[2 * j] - UL.box.x[0]) / UL.step, gy = (fld.mapXY[2 * j + 1] - UL.box.y[0]) / UL.step;
         if (gx >= 0 && gy >= 0 && gx <= gw - 1.001 && gy <= gh - 1.001) reach.push(j);
     }
-    return { reach: Int32Array.from(reach), bare };
+
+    const lies = new Float32Array(reach.length);
+    for (let q = 0; q < reach.length; q++) { if (!(q & 1023) && due()) yield; const j = reach[q]; lies[q] = 1 - sstep(2.4, 4.4, zSlope(fld, fld.mapS[j] - 1, fld.mapXY[2 * j], fld.mapXY[2 * j + 1])); }
+    return { reach: Int32Array.from(reach), bare, lies };
 }
 let ZONE = null;
 function browZone() {
@@ -1117,7 +1120,7 @@ export function* faceHairSteps(ctx) {
         const silver=portrait && T.innerFan ? sstep(48,76,ctx.age?.()??30) : 0;
         let sum = 0;
 
-        const { reach, bare } = fld.paint || (fld.paint = yield* paintOf(fld, gw, gh));
+        const { reach, bare, lies } = fld.paint || (fld.paint = yield* paintOf(fld, gw, gh));
         if (!BEGUN.has(ul)) { for (let j = 0, n = fld.tw * fld.th; j < n; j++) { data[4 * j] = 0; data[4 * j + 1] = bare ? bare[j] : 255; } BEGUN.add(ul); if (due(1)) yield; }
         for (let q = 0; q < reach.length; q++) {
             if (!(q & 1023) && due()) yield;
@@ -1133,9 +1136,9 @@ export function* faceHairSteps(ctx) {
             const backing=T.own ? 1-Math.exp(-gain*T.line*fine) : portrait>0
                 ? 1-Math.exp(-gain*((1.42-1.04*portrait-.20*silver)*t+(.51-.15*portrait)*fine))
                 : w;
-            data[4 * j] = Math.round(255 * backing);
+            data[4 * j] = Math.round(255 * backing * lies[q]);
             data[4 * j + 1] = !zone ? 255 : T.own ? Math.round(255 * zone[j]) : Math.round(255 * (1 - (1 - zone[j]) * (1 - Math.min(1, 3 * w))));
-            sum += backing;
+            sum += backing * lies[q];
         }
         ul.map.needsUpdate = true;
         st.underlaySum = sum;
@@ -1284,6 +1287,7 @@ export function* faceHairSteps(ctx) {
             }
             fc[part].look(pl.look);
             out[part] = { lab: pl.lab.map((x) => +x.toFixed(1)), grey: +pl.grey.toFixed(2) };
+            if (part === 'lashes') ctx.U?.lashRoot?.value.setRGB(...pl.albedo.map((x, i) => Math.min(0.62, (0.7 * Math.max(0, x) + 0.02) / ROOT_LINE.ON[i])));
             if (part === 'brows' && ctx.browUl?.()) {
 
                 const ul = ctx.browUl();
@@ -1788,11 +1792,13 @@ export function* underlaySteps(vscene, sex, browsMan) {
     const own = single(browsMan);
     map.magFilter = THREE.LinearFilter; map.minFilter = own ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; map.generateMipmaps = own;
     map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; map.colorSpace = THREE.NoColorSpace; map.flipY = false;
-    map.name = 'brow_underlay_drawn';
+    map.name = 'brow_underlay_drawn'; map.userData.rect = fields.rect;
     map.needsUpdate = true;
     return { map, rect: fields.rect, fields, gain: b2.underlay_gain ?? 1.0, zone: !!fields.zone, lines: own };
 }
 
+export const ROOT_LINE = { UV: 1 / 460, SHADE_MM: 0.75, SHADE: [0.30, 0.55, 0.45], ROWS_MM: [0.0, 1.35], SPOT: [0.9, 0.11], ENDS: [0.02, 0.16, 0.95, 1.0], ON: [0.42, 0.34, 0.28], LOWER: [0.12, 0.55] };
+const hashed = (k) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 export const bindLashRoots = (vscene, ul, fh) => whole(lashRootSteps(vscene, ul, fh));
 export function* lashRootSteps(vscene, ul, fh) {
     const a = fh.man.anchors, c = fh.man.lash2.cards;
@@ -1880,6 +1886,15 @@ export function* lashRootSteps(vscene, ul, fh) {
                         }
                         tau[j*W+i]+=fade*(base+root+shade);
                     }
+
+                const el=Math.hypot(ex,ey)||1,fx=ex/el,fy=ey/el,RL=ROOT_LINE,far=RL.SHADE_MM+3*RL.SHADE[1],own=hashed(k),at=RL.ROWS_MM[0]+(RL.ROWS_MM[1]-RL.ROWS_MM[0])*own;
+                const ends=sstep(RL.ENDS[0],RL.ENDS[1],u)*(1-sstep(RL.ENDS[2],RL.ENDS[3],u)), lx=far*RL.UV*W/dx, ly=far*RL.UV*H/dy;
+                if(ends>0)for(let j=Math.max(0,Math.ceil(y-ly));j<=Math.min(H-1,y+ly);++j)
+                    for(let i=Math.max(0,Math.ceil(x-lx));i<=Math.min(W-1,x+lx);++i){
+                        const a=(i-x)*dx/(W*RL.UV),b=(j-y)*dy/(H*RL.UV),up=a*fx+b*fy,side=b*fx-a*fy;
+                        const s0=(up-RL.SHADE_MM)/RL.SHADE[1],s1=side/RL.SHADE[2],q0=(up-at)/RL.SPOT[1],q1=side/RL.SPOT[1];
+                        tau[j*W+i]+=ends*(RL.SHADE[0]*Math.exp(-.5*(s0*s0+s1*s1))+RL.SPOT[0]*Math.exp(-.5*(q0*q0+q1*q1)));
+                    }
                 continue;
             }
             if (!upper && roots[k].length===4) {
@@ -1897,7 +1912,7 @@ export function* lashRootSteps(vscene, ul, fh) {
 
                         const base=.33*Math.exp(-.5*(f/.118+g/.27));
                         const spot=.68*Math.exp(-.5*(f/.035+g/.018));
-                        tau[j*W+i]+=amount*(base+spot);
+                        tau[j*W+i]+=amount*(ROOT_LINE.LOWER[0]*base+ROOT_LINE.LOWER[1]*spot);
                     }
                 continue;
             }

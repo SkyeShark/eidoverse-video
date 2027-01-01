@@ -16,10 +16,10 @@ deno run --allow-read eidoverse/bestiary/human_creator/check_assets.js
 python eido.py render eidoverse/bestiary/human_creator/people.json --at 1.0
 ```
 
-[people.js](people.js) is a group portrait of four strangers; change `SEEDS` for others. [clothes.js](clothes.js) shows two people
-dressed from head to foot, [courier.js](courier.js) two messengers at night.
+[people.js](people.js) is a group portrait of five strangers; change the seeds in `WHO` for others and `LIGHT` for an evening or a night.
+[clothes.js](clothes.js) shows two people dressed from head to foot, [courier.js](courier.js) two messengers at night.
 
-![Four strangers in T-shirts, a group portrait](group.png)
+![Five strangers in a studio's light, a group portrait](group.png)
 
 [portrait.json](portrait.json) is the smile study of the previous version and still runs.
 
@@ -90,10 +90,10 @@ The creator makes adults. An age under 18 is refused with an error, in whatever 
 - At rest the fingers are lightly bent, each a little differently; a hand hangs by the thigh or, on somebody who sits, lies on the
   knee, and keeps out of the clothes and of the other hand.
 - `h.holdArms('crossed')`, `'hips'` or `'heart'` crosses the arms, puts both palms on the hips or the right one on the breastbone, on
-  this person's own body and over a shirt; `h.holdArms(null)` lets them hang again. `h.emote('arms_crossed', 4)` does it for four
-  seconds, and `h.gestures` lists what there is. Known limits: somebody who sits only does the hand on the heart, a forearm can lie
-  some centimetres deep in a loose shirt, over a jacket a hand can still miss the hip, and under crossed arms a jumper or jacket still
-  folds too hard.
+  this person's own body, at any age, over every top of the wardrobe; a hand that lies on cloth goes with it. `h.holdArms(null)` lets
+  them hang again. `h.emote('arms_crossed', 4)` does it for four seconds, and `h.gestures` lists what there is. Known limits:
+  somebody who sits only does the hand on the heart; over thick sleeves and hoodie folds fingertips stand off the cloth by one to
+  four centimetres.
 - `nails: { length: 0 .. 1, shape, polish }`: length from cut short to 15 mm more, shape `round`, `square`, `oval` or `almond`,
   polish `clear`, `nude`, `rose`, `coral`, `red`, `cherry`, `plum`, `navy`, `black`, `white` or any colour (`'#rrggbb'`).
   `gloss` goes from 0, matt, to 1, wet; `toes` takes `'same'`, `null` for bare ones, or a colour. Without a word they are short
@@ -214,7 +214,8 @@ capitals is said, an abbreviation spelled: "I am NOT going", "the FBI", "8 AM". 
 
 Every style is a painted scalp, a low textured form and a few hundred alpha cards in one draw call. Waves are some thirty locks
 of their own that lie over each other.
-Hanging hair rides a small spring cage that keeps off the head, neck and shoulders.
+Hanging hair rides a small spring cage that keeps off the head, neck and shoulders. It shines in its own colour, lock by lock, and
+black hair stays black beside its gleam.
 
 | Style | Triangles near | at 40 m | Moves |
 |---|---:|---:|---|
@@ -233,7 +234,8 @@ Hanging hair rides a small spring cage that keeps off the head, neck and shoulde
 | `buzz` | 792 | 558 | with the head |
 
 All are there for both the woman and the man, fitted to each head. The bobs have bangs that grow out of the parting; `long_bangs` and
-`bob_bangs` have a full straight fringe that ends just over the brows.
+`bob_bangs` have a full straight fringe, cut to each person's own brows. `hair: { style: 'bob_bangs', fringe: 12 }` makes it 12 mm
+shorter, anything from -14, into the lashes, to 25; `h.setFringe(12)` does it on a living person. It gives way to raised brows.
 Colours: `black`, `darkbrown`, `brown`, `lightbrown`, `darkblonde`, `blonde`, `red`, `auburn`. Grey comes
 by itself with age, first at the temples, and hair thins at the crown, on some people hardly, on others early;
 `hair: { grey: 0.4, thin: 0.3 }` sets both by hand. `hair: 'none'` is a shaved head.
@@ -317,6 +319,29 @@ python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
 - `ribtop_open` is the ribbed top with an open back.
 - A dress is in the making.
 
+## Light
+
+People need a portrait photographer's light more than anything else, and `human_portrait.js` brings one: two lamps, a sky, and the development of the
+picture (contrast, exposure, saturation).
+
+```js
+const { createHumanCandidate, portraitWindow, portraitStudio } = await import(new URL('bestiary/human_creator/human_creator.js', EIDOVERSE_DIR).href);
+await renderer.init();
+const studio = portraitStudio(renderer, scene, { light: 'evening', at: [0, 1.5, 0], reach: 1, portraitWindow });
+const h = await createHumanCandidate({ sex: 'F' });
+scene.add(h.group);
+studio.expose([h]);
+```
+
+- `light`: `studio`, `window`, `evening`, `night`, or an object of your own with the fields of `LIGHTS`.
+- `at`: the middle of the faces. `from`: the side the camera stands on, in degrees; 0 is in front of somebody who looks along +z.
+- `reach`: half the width in metres that the key's shadow covers: 0.5 for one head, 1 for a group, 1.2 for a whole figure.
+- `studio.expose([h, ..])` opens the lens for deep skin, as a photographer does: up to three quarters of a stop for one very deep face, the mean for a group.
+- `studio.light('night')` changes the light later. `studio.follow(camera, target)`, called every frame, lets the lamps ride with a camera that is turned by hand;
+  in a film they stand still.
+- `develop(renderer, [contrast, stops, saturation])` lays only the picture's development on a scene that has its own lamps. `NeutralToneMapping` is made for
+  products and presses deep skin toward black.
+
 ## Contents and limits
 
 - The base files and the two skin packs are stored in binary parts under
@@ -324,6 +349,8 @@ python eido.py render eidoverse/bestiary/human_creator/clothes.json --at 1.0
   directly; no conversion or Git LFS step is needed. `check_assets.js` compares them with their SHA-256
   values in [the index](split_assets.json). A sparse checkout also needs
   `work/bestiary/human/h3/material/lut/skin_lut_preint.f16`.
+- At the distance of a portrait single pores break the skin's gleam, larger on nose, cheeks and chin than on the forehead and growing
+  with the years; `skin: { pores: 0.4 .. 1.6, oil: 0 .. 1 }` has them finer or coarser, drier or oilier.
 - The skin's layered material reads more than sixteen textures, so it needs an adapter with raised
   binding limits. The native renderer asks for them when it creates the device.
 - The skin's maps take 42 MB of graphics memory per sex, block compressed (`skinMaps: 'game'`, chosen by itself

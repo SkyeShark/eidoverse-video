@@ -1,3 +1,4 @@
+import { due } from './human_slices.js';
 const D = Math.PI / 180, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, held = (x, a, b, own) => (Number.isFinite(+x) ? Math.min(b, Math.max(a, +x)) : own);
 function dice(seed) { let s = (Math.imul((seed | 0) + 977, 0x9E3779B1) ^ 0x3C6EF372) >>> 0; const u = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return () => Math.max(-1.8, Math.min(1.8, Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()))); }
 
@@ -16,26 +17,28 @@ function pieces(geo, jaw) {
     return [...by.values()].filter((v) => v.length > 12).map((v) => { let low = 0; for (const i of v) for (let q = 0; q < 4; q++) if (J.getComponent(i, q) === jaw) low += W.getComponent(i, q); return { v: Int32Array.from(v), up: low < v.length / 2 }; });
 }
 
-function follow(gums, geo, was) {
+function* follow(gums, geo, was) {
     const A = gums.attributes.position.array, P = geo.attributes.position.array, n = was.length / 3, m = A.length / 3;
-    const N = gums._teeth ||= (() => {
+    const near = function* () {
         const at = new Int32Array(4 * m), w = new Float32Array(4 * m);
         for (let i = 0; i < m; i++) {
+            if (i && !(i & 63) && due(1)) yield;
             const x = A[3 * i], y = A[3 * i + 1], z = A[3 * i + 2], d = [9, 9, 9, 9], k = [0, 0, 0, 0];
             for (let j = 0; j < n; j++) { const e = (was[3 * j] - x) ** 2 + (was[3 * j + 1] - y) ** 2 + (was[3 * j + 2] - z) ** 2; if (e < d[3]) { let q = 3; while (q > 0 && d[q - 1] > e) { d[q] = d[q - 1]; k[q] = k[q - 1]; q--; } d[q] = e; k[q] = j; } }
             const share = 1 - S(0.8e-3, 3.5e-3, Math.sqrt(d[0])); if (share <= 0) continue; const c = d.map((e) => 1 / (e + 1e-8)), s = c[0] + c[1] + c[2] + c[3]; for (let q = 0; q < 4; q++) { at[4 * i + q] = k[q]; w[4 * i + q] = share * c[q] / s; }
         }
         return { at, w };
-    })();
+    };
+    const N = gums._teeth ||= yield* near();
     for (let i = 0; i < m; i++) for (let q = 0; q < 4; q++) { const w = N.w[4 * i + q]; if (w) { const j = 3 * N.at[4 * i + q]; for (let a = 0; a < 3; a++) A[3 * i + a] += w * (P[j + a] - was[j + a]); } }
     gums.attributes.position.needsUpdate = true;
 }
 
-export function dentition(geo, jaw, want, gums = null) {
+export function* dentition(geo, jaw, want, gums = null) {
     if (!want || !geo?.index) return 0;
     const was = gums ? geo.attributes.position.array.slice() : null;
     const list = geo._teeth ||= pieces(geo, jaw), P = geo.attributes.position.array, N = geo.attributes.normal.array, T = geo.attributes.tangent?.array ?? null, rows = [list.filter((t) => t.up), list.filter((t) => !t.up)];
-    let turned = 0;
+    let turned = 0; if (due(1)) yield;
     for (const row of rows) {
 
         for (const t of row) { let x = 0, z = 0, lo = Infinity, hi = -Infinity; for (const i of t.v) { x += P[3 * i]; z += P[3 * i + 2]; lo = Math.min(lo, P[3 * i + 1]); hi = Math.max(hi, P[3 * i + 1]); } Object.assign(t, { x: x / t.v.length, z: z / t.v.length, lo, hi }); }
@@ -71,7 +74,7 @@ export function dentition(geo, jaw, want, gums = null) {
             }
         }
     }
-    if (gums && turned) follow(gums, geo, was);
+    if (gums && turned) { if (due(1)) yield; yield* follow(gums, geo, was); }
     for (const k of ['position', 'normal', 'tangent']) if (geo.attributes[k]) geo.attributes[k].needsUpdate = true;
     return turned;
 }

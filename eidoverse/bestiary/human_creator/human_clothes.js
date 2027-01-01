@@ -20,9 +20,27 @@ export const CLOTH = { knit: `${A}/knit_jersey.png`, tile_m: 0.060 };
 
 export const clothesFor = (sex, kind) => CLOTHES[kind]?.[sex] ?? null;
 
+const lies = (sex, kind) => { try { return !!Deno.statSync(CLOTHES[kind][sex]).isFile; } catch { return false; } };
+
+export const clothesThere = (sex) => { const all = Object.keys(CLOTHES).filter((k) => CLOTHES[k][sex]), l = all.filter((k) => lies(sex, k)); return l.length ? l : all; };
+const wishOf = (o) => (Array.isArray(o) ? o : typeof o === 'string' ? [o] : o?.wear ?? (o?.top ? [o.top] : []));
+
+export const named = (o) => wishOf(o).some((k) => CLOTHES[k]);
+
+const notYet = (sex, o) => { const l = wishOf(o).filter((k) => CLOTHES[k] && !lies(sex, k)); if (!l.length) return l; const have = clothesThere(sex); return l.filter((k) => !have.includes(k)); };
+const sayNotYet = (sex, none, then) => console.warn(`[Bestiary] human: ${none.map((k) => `'${k}'`).join(', ')} ${none.length > 1 ? 'are' : 'is'} not made yet for ${sex === 'F' ? 'her' : 'him'}: ${then}. There is: ${clothesThere(sex).join(', ')}`);
+
+const INSTEAD = { shirt: ['longsleeve'], sweatshirt: ['hoodie'], denimjacket: ['hoodie'], chinos: ['jeans'], skirt: ['jeans'], dress: ['tee', 'jeans'], boots: ['strapboots'] }, PLACES = [['tee', 'longsleeve', 'ribtop', 'ribtop_open', 'hoodie', 'jumper', 'shirt', 'sweatshirt', 'dress'], ['jeans', 'courier', 'chinos', 'skirt', 'dress'], ['sneakers', 'strapboots', 'boots']];
+
+export function wearable(sex, o) {
+    const none = notYet(sex, o); if (!none.length) return o; const have = clothesThere(sex), wear = wishOf(o).filter((k) => !none.includes(k)), dye = { ...(o?.dye ?? (o?.top && o.shirt != null ? { [o.top]: o.shirt } : {})) }, came = [];
+    for (const k of none) { for (const x of INSTEAD[k] ?? []) if (have.includes(x) && !PLACES.find((p) => p.includes(x))?.some((y) => wear.includes(y))) { wear.push(x); came.push(x); if (dye[k] != null) dye[x] ??= dye[k]; } delete dye[k]; }
+    sayNotYet(sex, none, `${sex === 'F' ? 'she' : 'he'} is made ${came.length ? `with ${came.map((k) => `'${k}'`).join(' and ')} instead` : 'without'}`); return { wear, dye, ...(o?.glow !== undefined ? { glow: o.glow } : {}) };
+}
+
 export function wardrobe(sex, o) {
-    const list = Array.isArray(o) ? o : typeof o === 'string' ? [o] : o?.wear ?? (o?.top ? [o.top] : []), cutFor = list.filter((k) => clothesFor(sex, k)); if (!cutFor.length) return null;
-    const none = list.filter((k) => !clothesFor(sex, k)); if (none.length) throw new Error(`[Bestiary] human: no '${none[0]}' is cut for ${sex === 'F' ? 'her' : 'him'} (have: ${Object.keys(CLOTHES).filter((k) => CLOTHES[k][sex]).join(', ')})`);
+    const list = wishOf(o), cutFor = list.filter((k) => clothesFor(sex, k)); if (!cutFor.length) return null;
+    const none = list.filter((k) => !clothesFor(sex, k)); if (none.length) throw new Error(`[Bestiary] human: no '${none[0]}' is cut for ${sex === 'F' ? 'her' : 'him'} (have: ${clothesThere(sex).join(', ')})`);
     const dyes = (!Array.isArray(o) && o?.dye) || {}; return [...new Set(list)].map((kind) => ({ kind, path: clothesFor(sex, kind), dye: hex(dyes[kind] ?? (o?.top === kind ? o.shirt : undefined), DYES[kind]) }));
 }
 const hex = (c, d) => (typeof c === 'string' ? parseInt(c.replace('#', ''), 16) : c ?? d);
@@ -33,7 +51,7 @@ const NOT_IN = { socks: ['strapboots'] };
 
 function listFor(sex, o) {
     if (nothing(o)) return [];
-    const all = wardrobe(sex, o), list = all && all.filter((w) => !(NOT_IN[w.kind] && all.some((x) => NOT_IN[w.kind].includes(x.kind)))); if (!list) throw new Error(`[Bestiary] human: nothing of ${JSON.stringify(o?.wear ?? o?.top ?? o)} is cut for ${sex === 'F' ? 'her' : 'him'} (have: ${Object.keys(CLOTHES).filter((k) => CLOTHES[k][sex]).join(', ')})`);
+    const all = wardrobe(sex, o), list = all && all.filter((w) => !(NOT_IN[w.kind] && all.some((x) => NOT_IN[w.kind].includes(x.kind)))); if (!list) throw new Error(`[Bestiary] human: nothing of ${JSON.stringify(o?.wear ?? o?.top ?? o)} is cut for ${sex === 'F' ? 'her' : 'him'} (have: ${clothesThere(sex).join(', ')})`);
     return list;
 }
 
@@ -56,13 +74,20 @@ const pageOf = (path, gltf, index) => { if (!pages.has(path)) pages.set(path, (a
     t.colorSpace = T.NoColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
 })().catch((e) => { pages.delete(path); throw e; })); return pages.get(path); };
 
-export function matte(m, f0 = 0.022, f90 = 0.10) {
+export function matte(m, f0 = 0.022, f90 = 0.10, folds = 0) {
     const G = globalThis.THREE, T = G.TSL || G, { vec3, float, mix, positionViewDirection } = G;
     m.setupSpecular = function () { T.ior.assign(float(1.5)); T.specularColor.assign(vec3(f0)); T.specularColorBlended.assign(mix(T.specularColor, T.diffuseColor.rgb, T.metalness)); T.specularF90.assign(float(f90)); };
     const setup = m.setupLightingModel.bind(m);
     m.setupLightingModel = (builder) => {
         const model = setup(builder), direct = model.direct.bind(model);
-        model.direct = (args, b) => { const rl = args.reflectedLight, was = rl.directSpecular.toVar(); direct(args, b); const s5 = float(1).sub(positionViewDirection.dot(positionViewDirection.add(args.lightDirection).normalize()).clamp(0, 1)).pow(5); rl.directSpecular.assign(was.add(rl.directSpecular.sub(was).mul(s5.mul(f90 - f0).add(f0).div(s5.mul(1 - f0).add(f0))))); };
+        model.direct = (args, b) => {
+            const rl = args.reflectedLight, was = rl.directSpecular.toVar(), lit = folds && rl.directDiffuse.toVar(); direct(args, b); const s5 = float(1).sub(positionViewDirection.dot(positionViewDirection.add(args.lightDirection).normalize()).clamp(0, 1)).pow(5); let own = s5.mul(f90 - f0).add(f0).div(s5.mul(1 - f0).add(f0));
+            if (folds) {
+                const N = G.normalViewGeometry.mul(G.select(G.frontFacing, float(1), float(-1))), up = N.dot(args.lightDirection).toVar(), c = N.dot(G.normalView).clamp(0.3, 1), a2 = float(1).div(c.mul(c)).sub(1).mul(folds).clamp(0, 1), s = up.max(0.02), t2 = float(1).div(s.mul(s)).sub(1);
+                const share = float(2).div(a2.mul(t2).add(1).sqrt().add(1)).mul(G.smoothstep(-0.05, 0.10, up)).toVar(); own = own.mul(share); rl.directDiffuse.assign(lit.add(rl.directDiffuse.sub(lit).mul(share)));
+            }
+            rl.directSpecular.assign(was.add(rl.directSpecular.sub(was).mul(own)));
+        };
         return model;
     };
     return m;
@@ -77,10 +102,31 @@ export function jersey({ page, loops, garment, dye = 0x3a6ea8, name = 'jersey' }
     mat.normalNode = normalMap(normalize(vec3(n.xy.mul(U.folds).add(slope.mul(n.z)), n.z)).mul(0.5).add(0.5));
     let c = U.dye.mul(k.a.sub(0.5).mul(U.heather).add(1)).mul(mix(float(1), k.b.mul(0.4).add(0.8), near));
     c = c.mul(wear.mul(0.16).add(1)).add(wear.mul(0.018)); c = mix(c, U.dye.mul(1.25).add(0.02), thread.mul(0.5)); c = c.add(float(1).sub(ndv).pow(3).mul(U.fuzz).mul(U.dye.mul(0.6).add(0.12)));
-    mat.colorNode = vec4(c.mul(select(frontFacing, float(1), float(0.8))), 1); mat.roughnessNode = float(0.93); mat.metalnessNode = float(0); mat.aoNode = mix(float(1), p.b, lying); mat.vertexNode = nearer(T, U.nearer); mat.positionNode = overThighs(T, U.thighs); mat.side = T.DoubleSide; mat.maskNode = frontFacing.or(marks.w.toVarying().lessThan(0.5)); mat.name = name; mat.userData.garment = { uniforms: U }; return matte(mat);
+    mat.colorNode = vec4(c.mul(select(frontFacing, float(1), float(0.8))), 1); mat.roughnessNode = float(0.93); mat.metalnessNode = float(0); mat.aoNode = mix(float(1), p.b, lying); mat.vertexNode = nearer(T, U.nearer); mat.positionNode = overThighs(T, U.thighs); mat.side = T.DoubleSide; mat.maskNode = frontFacing.or(marks.w.toVarying().lessThan(0.5)); mat.name = name; mat.userData.garment = { uniforms: U }; return matte(mat, 0.022, 0.10, 0.3);
 }
 
 export const calm = (U, marks) => { const a = marks.x, b = marks.y, o = U.open; return a.max(0).mul(o.x).max(a.negate().max(0).mul(o.y)).max(b.max(0).mul(o.z)).max(b.negate().max(0).mul(o.w)).clamp(0, 1).toVarying(); };
+
+const TURNED = ['upperarm_twist_01_', 'upperarm_twist_02_'], KEEPS = { rainshell: [1, 1], tee: [0.53, 0.5], others: [0.85, 0.8] }, BEHIND = [-0.35, -0.05], HILL = 0.8, SLEEVES = new WeakMap(); let hills = null;
+const PLAIN = [[0.295, -0.954, 0.051, -1.1, -1.7], [0.67, -0.741, 0.04, -1.2, -1.8], [1, 0, 0, -1.4, -1.9], [0.515, 0.856, -0.035, -2.5, -3.5], [0.259, -0.68, 0.686, -16.9, -26], [0.242, 0.085, 0.967, -37.3, -56.5], [0.264, -0.823, -0.502, 10.9, 17.3], [-0.308, -0.447, 0.84, -20.1, -34.1]];
+const hill = (p, q) => Math.exp(-((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2) / HILL ** 2);
+function sleevesOf(h, body, { kind, own: { keeps = KEEPS[kind] ?? KEEPS.others } }) {
+    const B = body.skeleton, all = SLEEVES.get(B) ?? SLEEVES.set(B, new Map()).get(B), key = keeps.join(); if (all.has(key)) return all.get(key);
+    const T = globalThis.THREE, bones = B.bones.slice(), at = (n) => B.bones.findIndex((b) => b.name === n), chest = B.bones[at('spine_05')]; hills ??= ((G) => [3, 4].map((c) => PLAIN.map((_, i) => PLAIN.reduce((s, q, j) => s + G[i][j] * q[c], 0) / 57.29577951)))(inverse(PLAIN.map((p) => PLAIN.map((q) => hill(p, q)))));
+    const arms = ['L', 'R'].map((s, i) => ({ k: i ? -1 : 1, up: B.bones[at('upperarm_' + s)], rest: ['upperarm_', 'lowerarm_'].map((n) => B.boneInverses[at(n + s)].elements), own: TURNED.map((n) => { const j = at(n + s), b = new T.Bone(); b.name = (n + s).replace('_twist_', `_sleeve${all.size || ''}_`); B.bones[j].add(b); bones[j] = b; return b; }) }));
+    const skeleton = new T.Skeleton(bones, B.boneInverses.slice()), known = h._identity?.skeletons?.(); if (known?.has(B)) known.set(skeleton, known.get(B));
+    const C = new T.Matrix4(), M = new T.Matrix4(), q = new T.Quaternion(), a = new T.Vector3(), d = new T.Vector3(); let last = -1;
+    const step = (beat) => {
+        if (beat === last) return; last = beat; chest.updateWorldMatrix(true, false); C.copy(chest.matrixWorld).invert();
+        for (const { k, up, rest: [u, l], own } of arms) {
+            up.updateWorldMatrix(true, false); a.set(u[12] - l[12], u[13] - l[13], u[14] - l[14]).normalize(); d.copy(a).applyQuaternion(q.setFromRotationMatrix(M.multiplyMatrices(C, up.matrixWorld))); d.x *= k; const to = [d.x, d.y, d.z], f = Math.min(1, Math.max(0, (d.z - BEHIND[0]) / (BEHIND[1] - BEHIND[0]))), front = f * f * (3 - 2 * f);
+            for (let j = 0; j < 2; j++) {
+                const b = own[j]; b.parent.updateWorldMatrix(false, false); q.setFromRotationMatrix(M.multiplyMatrices(C, b.parent.matrixWorld)); let far = k * 2 * Math.atan2(q.x * a.x + q.y * a.y + q.z * a.z, q.w); for (let i = 0; i < PLAIN.length; i++) far -= hills[j][i] * hill(to, PLAIN[i]);
+                far -= 2 * Math.PI * Math.round(far / (2 * Math.PI)); b.quaternion.setFromAxisAngle(a, -k * front * keeps[j] * Math.max(0, far));
+            }
+        }
+    }; const S = { skeleton, step }; all.set(key, S); return S;
+}
 
 function sway(mesh, S) {
     const T = globalThis.THREE, sk = mesh.skeleton, at = (n) => { const i = sk.bones.findIndex((b) => b.name === n); if (i < 0) throw new Error(`[Bestiary] human: a garment is moved by '${n}', which this skeleton has not`); return i; }, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), E = new T.Matrix4(), inf = mesh.morphTargetInfluences;
@@ -262,7 +308,7 @@ async function cutFrom(kind, path, body, base = jointsOf(body)) {
     for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) at[4 * i + q] = ids[si.getComponent(i, q)];
     const lies = own.lies ? await Promise.all([own.lies.on, own.lies.by].map(get)) : null;
     const [bits, far, ...levels] = await Promise.all([own.hides.bits, own.hides.far, ...own.levels].map(get)), skinIndex = new T.Uint32BufferAttribute(at, 4);
-    const c = { kind, path, own, n, pos0: list(A.position), nrm0: list(A.normal), uv: A.uv, pit: A._pit, low: A._sunk && own.sunk ? Float32Array.from({ length: n }, (_, i) => A._sunk.getX(i) * own.sunk) : null, skinIndex, skinWeight: A.skinWeight, lists: [g.index, ...levels.slice(1)], morph: { ...g.morphAttributes }, bits: bits.array, far: far.array, page: await pageOf(path, gltf, own.page), fabric: await fabricOf(own.fabric ?? 'jersey'), bound: null, skirt: false, lies: lies && { on: lies[0].array, by: lies[1].array } };
+    const c = { kind, path, own, n, pos0: list(A.position), nrm0: list(A.normal), uv: A.uv, pit: A._pit, low: A._sunk && own.sunk ? Float32Array.from({ length: n }, (_, i) => A._sunk.getX(i) * own.sunk) : null, skinIndex, skinWeight: A.skinWeight, lists: [g.index, ...levels.slice(1)], morph: { ...g.morphAttributes }, bits: bits.array, far: far.array, page: await pageOf(path, gltf, own.page), fabric: await fabricOf(own.fabric ?? 'jersey'), bound: null, skirt: false, sleeves: !(own.keeps && !own.keeps[0] && !own.keeps[1]) && TURNED.some((t) => { const j = by.get(t + 'L'); for (let i = 0; i < 4 * n; i++) if (at[i] === j && A.skinWeight.getComponent(i >> 2, i & 3) > 0) return true; return false; }), lies: lies && { on: lies[0].array, by: lies[1].array } };
     await turn();
 
     { const m = c.fabric.make({ page: c.page, tile: c.fabric.tile, garment: own, dye: 0, name: 'a look', kit: { matte, nearer, overThighs, overLegs, calm } }); c.skirt = !!(own.skirt || m.userData.garment?.uniforms?.legs); m.dispose(); } await turn();
@@ -405,20 +451,20 @@ function together(g) {
     for (let i = 0; i < n; i++) { const q = 3 * wid[i]; P[3 * i] = P0[3 * i] + M[q]; P[3 * i + 1] = P0[3 * i + 1] + M[q + 1]; P[3 * i + 2] = P0[3 * i + 2] + M[q + 2]; }
 }
 
-function made(cut, dye, body) {
+function made(cut, dye, body, sleeves = null) {
     const T = globalThis.THREE, { kind, own } = cut, geo = new T.BufferGeometry(), pos = new T.BufferAttribute(cut.pos0.slice(), 3), nrm = new T.BufferAttribute(cut.nrm0.slice(), 3), layer = own.layer ?? 3;
     for (const [k, a] of [['position', pos], ['normal', nrm], ['uv', cut.uv], ['_pit', cut.pit], ['skinIndex', cut.skinIndex], ['skinWeight', cut.skinWeight]]) geo.setAttribute(k, a); geo.setAttribute('_sink', new T.BufferAttribute(new Float32Array(2 * cut.n), 2)); geo.setIndex(cut.lists[0]);
      geo.morphAttributes = { ...cut.morph }; geo.morphTargetsRelative = true;
     const mat = cut.fabric.make({ page: cut.page, tile: cut.fabric.tile, garment: own, dye, name: `cloth_${kind}`, kit: { matte, nearer, overThighs, overLegs, calm } }), mesh = new T.SkinnedMesh(geo, mat), U = mat.userData.garment.uniforms;
     mesh.name = `garment_${kind}`; mesh.userData.sewn = true; mesh.userData.layer = layer; if (layer === 2 && !cut.skirt && !mat.positionNode) mat.positionNode = overShoes(T, U);
-    mesh.userData.levels = cut.lists; mesh.bind(body.skeleton, body.bindMatrix); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (U.nearer) { U.nearer.value = NEARER[layer] ?? 0.009; U.nearer.waist = U.thighs?.waist ?? U.hemsNow; }
+    mesh.userData.levels = cut.lists; mesh.bind(sleeves?.skeleton ?? body.skeleton, body.bindMatrix); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; if (U.nearer) { U.nearer.value = NEARER[layer] ?? 0.009; U.nearer.waist = U.thighs?.waist ?? U.hemsNow; }
 
     mat.receivedShadowPositionNode ??= shade(T, SHADE[layer] ?? 0.004); mat.castShadowPositionNode ??= shaded(T);
     if (own.sway) { mesh.morphTargetInfluences = new Array(geo.morphAttributes.position.length).fill(0); mesh.userData.sway = sway(mesh, own.sway); }
     const legs = legsUnder(mesh, body, undefined, own.lap); if (legs) mesh.userData.thighs = legs;
     const { K, idx, wt, far, wid, nw, start, nbr, cnt } = cut.bound, r = { mesh, geo, n: cut.n, pos, pos0: cut.pos0, nrm, nrm0: cut.nrm0, tan: null, tan0: null, moved: false };
 
-    return { kind, path: cut.path, cut, mesh, r, K, idx, wt, far, wid, nw, start, nbr, cnt, carrier: through(ID.carrierOf([{ r: { ...r, geo: { index: cut.lists[0] } }, wid }], nw)) };
+    return { kind, path: cut.path, cut, mesh, sleeves, r, K, idx, wt, far, wid, nw, start, nbr, cnt, carrier: through(ID.carrierOf([{ r: { ...r, geo: { index: cut.lists[0] } }, wid }], nw)) };
 }
 
 const SMOOTH = 8, LAMBDA = 0.6; let D = new Float64Array(0), E = D;
@@ -506,15 +552,16 @@ export function closet({ h, sex, body, names, ladder = () => null, asBuilt = (f)
 
     const barefoot = () => { const l = S.on.map((g) => [g.mesh, g.mesh.parent]); for (const [m] of l) m.removeFromParent(); return () => { for (const [m, p] of l) if (!m.parent) p?.add(m); }; };
 
-    let clock = 0; const update = (t) => { if (t !== undefined) clock = t; skin.whole(); for (const g of S.on) { g.mesh.userData.sway?.(); g.mesh.userData.thighs?.move(); const c = g.mesh.material.userData.garment.uniforms.time; if (c) c.value = clock; } S.hems?.(); };
+    let clock = 0, beat = 0; const update = (t) => { if (t !== undefined) clock = t; skin.whole(); beat++; for (const g of S.on) { g.sleeves?.step(beat); g.mesh.userData.sway?.(); g.mesh.userData.thighs?.move(); const c = g.mesh.material.userData.garment.uniforms.time; if (c) c.value = clock; } S.hems?.(); };
     function* steps(o, { ready = null, seen = null } = {}) {
+        const none = notYet(sex, o); if (none.length) { sayNotYet(sex, none, sex === 'F' ? 'she stays dressed as she is' : 'he stays dressed as he is'); return false; }
         const list = listFor(sex, o), me = ++asked, next = [], fresh = [], back = [], late = () => gone || me !== asked; let there = false;
         try {
 
         for (const w of list) {
             const old = S.on.find((g) => g.path === w.path) ?? S.rack.get(w.path); if (old) { next.push([old, w.dye]); if (!S.on.includes(old)) back.push(old); continue; }
             const cut = yield cutOf(w.kind, w.path, body, base); if (due(3)) yield; yield* asBuilt(() => boundTo(cut, record())); if (due(8)) yield; if (late()) return false;
-            const g = made(cut, w.dye, body); next.push([g, w.dye]); fresh.push(g);
+            const g = made(cut, w.dye, body, cut.sleeves ? sleevesOf(h, body, cut) : null); next.push([g, w.dye]); fresh.push(g);
         }
         next.sort((a, b) => layerOf(a[0]) - layerOf(b[0])); const plan = yield* asBuilt(() => planFor(next.map((x) => x[0].cut), record(), base, sex)), lists = plan.each.map((e) => e.lists);
         if (hair) yield* hair.ready(next.map((x) => x[0]));

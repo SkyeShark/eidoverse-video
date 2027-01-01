@@ -67,7 +67,7 @@ export function installSpineSplit(vrm, split) {
       p.src.quaternion.copy(I).slerp(d, 1 - p.s);
     }
   };
-  hum.__hb1SpineSplit = true;
+  hum.__hb1SpineSplit = true; vrm.scene.userData.spineSplit = Object.fromEntries(pairs.map((p) => [p.node.name, p.s]));
   return pairs.length;
 }
 
@@ -89,7 +89,7 @@ export function installStance(vrm, amount) {
     turn(head, X, -(sum + STANCE.NECK * s));
     for (const p of side) { turn(p.clav, Y, p.k * STANCE.SHOULDER * s); turn(p.arm, Y, -p.k * STANCE.SHOULDER * s); turn(p.arm, X, -sum); }
   };
-  hum.__stance = true;
+  hum.__stance = true; vrm.scene.userData.stance = amount;
   return true;
 }
 

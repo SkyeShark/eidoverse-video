@@ -9,7 +9,7 @@ export const SHAPES = {
     open: [4, 15, 7, 3, 6, 18, 8, 0, 9, 21, 9, 2, 11, 23, 9, 5, 42, 30, 0, 8, 12],
     phone: [24, 40, 22, 0, 30, 44, 22, 0, 34, 46, 22, 0, 38, 44, 20, 0, 40, 60, 0, 12, 20],
     point: [6, 8, 4, 0, 62, 80, 40, 0, 66, 84, 42, 0, 70, 82, 40, 0, 32, 62, 0, 30, 34],
-    fist: [80, 98, 60, 0, 84, 99, 60, 0, 86, 99, 60, 0, 88, 96, 58, 0, 40, 70, 0, 36, 42],
+    fist: [80, 98, 60, 0, 84, 99, 60, 0, 86, 99, 60, 0, 88, 96, 58, 0, 61.5, 77, -3, 22, 50],
 };
 
 export const CLIPS = {
@@ -57,7 +57,7 @@ export function fleshReader(T, body, side) {
     };
 }
 
-export function installHands(T, { ctrl, bone, rig, state, sides = [true, true] }) {
+export function installHands(T, { ctrl, bone, rig, state, dressing, sides = [true, true] }) {
     const V = () => new T.Vector3(), Q = () => new T.Quaternion(), q = Q(), z = Q(), v = V(), w = V(), N = 21;
     const hands = ['left', 'right'].map((s, i) => { const r = sides[i] && rig[i], n = (k) => bone(s + k), J = r ? { hand: n('Hand'), low: n('LowerArm'), up: n('UpperArm'), f: FING.map((f) => ['Proximal', 'Intermediate', 'Distal'].map((k) => n(f + k))), t: ['ThumbMetacarpal', 'ThumbProximal', 'ThumbDistal'].map(n) } : null; return { i, r, J: J && J.f.flat().concat(J.t).every(Boolean) ? J : null, now: null, slow: new Float64Array(N), want: new Float64Array(N), late: Array.from({ length: 12 }, () => new Float64Array(N)), at: 0, own: new Float64Array(N), place: V(), home: V(), known: false, w: 0, off: new Float64Array(N), touched: false }; });
 
@@ -69,7 +69,7 @@ export function installHands(T, { ctrl, bone, rig, state, sides = [true, true] }
     };
     const says = () => { const cc = ctrl?.charCtrl; if (!cc) return 'idle'; const e = cc._activeEmote; if (e) return e === 'sit_to_stand' || (e === 'stand_to_sit' && cc._emoteActions?.[e]?.timeScale < 0) ? 'rises' : e; if (cc._seated) return 'seated'; const s = ctrl.getState?.() ?? ctrl.state; return ctrl.isManeuvering || cc.isManeuvering ? 'own' : s === 'running' ? 'run' : s === 'walking' ? 'walk' : 'idle'; };
 
-    const told = () => { const word = state?.(), clip = says(); if (!word || !WORDS[word] || !/^(stand_to_sit|rises|seated|sitting)/.test(clip)) return word ?? clip; const a = ctrl?.charCtrl?._emoteActions?.[ctrl.charCtrl._activeEmote]; return word === 'heart' && clip !== 'rises' && !a?.isRunning?.() ? word : clip; };
+    const told = () => { const word = state?.(), clip = says(); if (word && WORDS[word] && dressing?.() && !lies.some((l) => l.sure && l.w > 0)) return clip; if (!word || !WORDS[word] || !/^(stand_to_sit|rises|seated|sitting)/.test(clip)) return word ?? clip; const a = ctrl?.charCtrl?._emoteActions?.[ctrl.charCtrl._activeEmote]; return word === 'heart' && clip !== 'rises' && !a?.isRunning?.() ? word : clip; };
     const lies = [0, 1].map(() => ({ on: 'leg', w: 0, t: 0, go: false, sure: false, wait: 0, late: 0, takes: [0.32, 0.45] }));
     const api = { enabled: true, hands, says, write, lies, lays: (i) => !!(hands[i].J && (LIES[told()]?.[i] || lies[i].w > 0)) };
     let t = 0, step = 1 / 30;
@@ -104,15 +104,17 @@ export function installHands(T, { ctrl, bone, rig, state, sides = [true, true] }
     const p0 = V(), p1 = V(), p2 = V(), p3 = V(), z1 = Q(), z2 = Q(), A1 = new Float64Array(4), A2 = new Float64Array(4), B = new Float64Array(4), C = new Float64Array(4), C2 = new Float64Array(4), A3 = new Float64Array(4), R1 = Q(), R2 = Q(), R3 = Q(), y = new Float64Array(N);
 
     api.again = (i) => { const h = hands[i]; if (!h.J || !h.now || h.mine < 1 || !h.rest) return; for (let k = 0; k < N; k++) h.off[k] = h.rest[k] - h.now[k]; h.touched = true; lay(h, h.rest); };
-    api.calm = (i) => !(hands[i].turns > 0.5);
+    api.calm = (i) => !(hands[i].turns > 0.9);
 
     let grip = 0; const y0 = new Float64Array(N);
     api.settle = (i, W, G, gap, focus, much, how) => {
         const h = hands[i]; if (!h.J || !h.now || h.mine < 1) return; grip = soft((much - 0.965) / 0.03); if (much < 0.98) { solve(h, W, G, gap, focus, 0, how); y0.set(y); } if (much > 0.02) solve(h, W, G, gap, focus, 1, how); if (much > 0.02 && much < 0.98) for (let k = 0; k < N; k++) y[k] = mix(y0[k], y[k], much);
 
-        { const f = 1 - Math.exp(-step / 0.055), most = 260 * step; for (let k = 0; k < N; k++) if (k < 16 ? k % 4 < 3 : k < 18) { h.off[k] += clamp((y[k] - h.now[k] - h.off[k]) * f, -most, most); y[k] = h.now[k] + h.off[k]; } else y[k] = h.now[k] + h.off[k]; } h.touched = true;
+        { const f = 1 - Math.exp(-step / 0.055), most = 260 * step; for (let k = 0; k < N; k++) if (k < 16 ? k % 4 < 3 : k !== 18) { h.off[k] += clamp((y[k] - h.now[k] - h.off[k]) * f, -most, most); y[k] = h.now[k] + h.off[k]; } else y[k] = h.now[k] + h.off[k]; } h.touched = true;
         h.turns = h.rest ? 0 : 99; h.rest ??= new Float64Array(N); for (let k = 0; k < N; k++) { h.turns = Math.max(h.turns, Math.abs(y[k] - h.rest[k])); h.rest[k] = y[k]; } lay(h, y);
     };
+
+    const UP = [[null, -8, 4, 4], [40, -14, 0, 0], [42, -20, -3, -4], [44, -26, -5, -8], [22, 6], [12, 8]];
 
     function solve(h, W, G, gap, focus, w, how) {
         const { r, J } = h, size = J.f[1][1].position.length() / 0.046, e = 1; y.set(h.now);
@@ -124,15 +126,26 @@ export function installHands(T, { ctrl, bone, rig, state, sides = [true, true] }
 
         const together = (j, step) => { let any = false; for (let k = 0; k < 4; k++) if (B[k] < 900) any = true; for (let k = 0; k < 4; k++) { let m = B[k]; for (let n = 0; n < 4; n++) m = Math.min(m, B[n] + step * Math.abs(n - k)); C[k] = any ? m : h.now[4 * k + j]; } B.set(C); };
         const base = (k, j) => h.now[4 * k + j], S = (k) => { const f = r.fingers[k], F = J.f[k]; q.setFromAxisAngle(r.facing, f.sgn * (h.now[4 * k + 3] + f.seat) * D); focus(p3.copy(f.d).multiplyScalar(0.045 * size).add(F[0].position).applyQuaternion(G).add(W), 0.105 * size); return { f, first: (a) => { z1.copy(q).multiply(z.setFromAxisAngle(f.flex, a * D)); step3(h, k, 0, G, z1, W, p0); R1.copy(G).multiply(z1); step3(h, k, 1, R1, z2.identity(), p0, p1); }, second: (a) => { z2.setFromAxisAngle(f.flex, a * D); step3(h, k, 1, R1, z2, p0, p1); R2.copy(R1).multiply(z2); step3(h, k, 2, R2, z2.identity(), p1, p2); } }; };
-        for (let k = 0; k < 4; k++) { const c = S(k); B[k] = until(Math.min(-6, base(k, 0) - 14), Math.min(78, base(k, 0) + how.reach[0]), base(k, 0), (a) => { c.first(a); return room(p0, p1, R1, k, 0); }, h.off[4 * k]); if (how.curl && B[k] > 900) B[k] = Math.min(78, base(k, 0) + how.reach[0] * grip); } together(0, how.step[0]); for (let k = 0; k < 4; k++) A1[k] = B[k];
-        for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); B[k] = until(-2, Math.min(92, base(k, 1) + how.reach[1]), base(k, 1), (a) => { c.second(a); return room(p1, p2, R2, k, 2); }, h.off[4 * k + 1]); if (how.curl && B[k] > 900) B[k] = Math.min(92, base(k, 1) + how.reach[1] * grip); } together(1, how.step[1]); for (let k = 0; k < 4; k++) A2[k] = B[k];
-        for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); c.second(A2[k]); B[k] = until(-8, Math.min(45, 0.7 * Math.max(0, A2[k]) + 8, base(k, 2) + how.reach[2]), Math.min(base(k, 2), 0.55 * A2[k] + 4), (a) => { z2.setFromAxisAngle(c.f.flex, a * D); step3(h, k, 2, R2, z2, p1, p2); R3.copy(R2).multiply(z2); return ends(c, k); }, h.off[4 * k + 2]); } together(2, how.step[2]);
-        { let out = 0; const X = C2; for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); c.second(A2[k]); z2.setFromAxisAngle(c.f.flex, B[k] * D); step3(h, k, 2, R2, z2, p1, p2); R3.copy(R2).multiply(z2); const g = ends(c, k); X[k] = g < 0 ? Math.min(16, -g / (0.088 * size) / D * 1.25) : 0; out += X[k]; } if (out > 0) { A3.set(B); for (let k = 0; k < 4; k++) B[k] = A1[k] - X[k]; together(0, how.step[0]); A1.set(B); B.set(A3); } }
+
+        for (let k = 0; k < 4; k++) { const c = S(k); B[k] = until(Math.min(-6, base(k, 0) - (how.back ?? 14)), Math.min(78, base(k, 0) + how.reach[0]), base(k, 0), (a) => { c.first(a); c.second(4); R3.copy(R2); return Math.min(room(p0, p1, R1, k, 0), room(p1, p2, R2, k, 2), ends(c, k)); }, h.off[4 * k]); if (how.curl && B[k] > 900) B[k] = Math.min(78, base(k, 0) + how.curl[0] * grip); } together(0, how.step[0]); for (let k = 0; k < 4; k++) A1[k] = B[k];
+
+        const fronts = () => {
+            for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); B[k] = until(-2, Math.min(92, base(k, 1) + how.reach[1]), base(k, 1), (a) => { c.second(a); R3.copy(R2); return Math.min(room(p1, p2, R2, k, 2), ends(c, k)); }, h.off[4 * k + 1]); if (how.curl && B[k] > 900) B[k] = Math.min(92, base(k, 1) + how.curl[1] * grip); } together(1, how.step[1]); for (let k = 0; k < 4; k++) A2[k] = B[k];
+            for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); c.second(A2[k]); B[k] = until(-8, Math.min(45, 0.7 * Math.max(0, A2[k]) + 8, base(k, 2) + how.reach[2]), Math.min(base(k, 2), 0.55 * A2[k] + 4), (a) => { z2.setFromAxisAngle(c.f.flex, a * D); step3(h, k, 2, R2, z2, p1, p2); R3.copy(R2).multiply(z2); return ends(c, k); }, h.off[4 * k + 2]); } together(2, how.step[2]);
+        }; fronts();
+        { let out = 0; const X = C2; for (let k = 0; k < 4; k++) { const c = S(k); c.first(A1[k]); c.second(A2[k]); z2.setFromAxisAngle(c.f.flex, B[k] * D); step3(h, k, 2, R2, z2, p1, p2); R3.copy(R2).multiply(z2); const g = ends(c, k); X[k] = g < 0 ? Math.min(16, -g / (0.088 * size) / D * 1.25) : 0;
+
+            const mid = Math.min(under(u.copy(p1).lerp(p2, 0.28), R2, deepOf(k, 1)), under(u.copy(p1).lerp(p2, 0.80), R2, deepOf(k, 3)), under(u.copy(p0).lerp(p1, 0.80), R1, deepOf(k, 1)), under(u.copy(p2).addScaledVector(p3.copy(c.f.d).applyQuaternion(R3), 0.25 * endOf(k)), R3, deepOf(k, 3))); if (mid < 0) X[k] = Math.max(X[k], Math.min(20, -mid / (0.052 * size) / D * 1.2)); out += X[k]; } if (out > 0) { for (let k = 0; k < 4; k++) B[k] = A1[k] - X[k]; together(0, how.step[0]); A1.set(B); fronts();                                                                                     } }
 
         if (w >= 0.02 || how.reach[3]) {
             const c = [0.004, 0.0112], put3 = (az) => { const a = az * D, o = y[16] * D; p3.copy(r.ray).multiplyScalar(Math.cos(o)).addScaledVector(r.cr, Math.sin(o) * Math.cos(a)).addScaledVector(r.cn, Math.sin(o) * Math.sin(a)).normalize(); z1.setFromUnitVectors(r.dt, p3).multiply(z.setFromAxisAngle(r.dt, y[18] * D)); p0.copy(J.t[0].position).applyQuaternion(G).add(W); R1.copy(G).multiply(z1); p1.copy(J.t[1].position).applyQuaternion(R1).add(p0); R2.copy(R1).multiply(z.setFromAxisAngle(r.flexT, y[19] * D)); p2.copy(J.t[2].position).applyQuaternion(R2).add(p1); R3.copy(R2).multiply(z.setFromAxisAngle(r.flexT, y[20] * D)); p3.copy(r.dt).multiplyScalar(0.026 * size).applyQuaternion(R3).add(p2);
                 const ball = (p, R) => gap(v.copy(r.pulp).multiplyScalar(c[0] * size).applyQuaternion(R).add(p)) - c[1] * size; return Math.min(ball(u.copy(p1).lerp(p2, 0.5), R2), ball(p2, R3), ball(u.copy(p2).lerp(p3, 0.6), R3)); };
             put3(y[17]); focus(u.copy(p1).lerp(p3, 0.6), 0.09 * size); const a = until(Math.max(2, y[17] - 22), y[17] + how.reach[3], y[17], put3); if (a < 900) y[17] = mix(h.now[17], a, e); let best = put3(y[17]), open = y[16]; const from = open; for (let n = 1; n < 8 && best < 0; n++) { y[16] = from + (n & 1 ? 1 : -1) * 3 * ((n + 1) >> 1) * e; const g = put3(y[17]); if (g > best + 3e-4) { best = g; open = y[16]; } } y[16] = open;
+
+            if (w > 0.5) {
+                const in_ = (x) => Math.min(0, x), whole = (az) => { put3(az); const at = (p, R) => gap(v.copy(r.pulp).multiplyScalar(c[0] * size).applyQuaternion(R).add(p)) - c[1] * size; return in_(at(u.copy(p1).lerp(p2, 0.5), R2)) + in_(at(p2, R3)) + in_(at(u.copy(p2).lerp(p3, 0.6), R3)) + in_(at(p1, R1) + 0.003) + in_(gap(u.copy(p0).lerp(p1, 0.7)) - 0.010 * size); }, k0 = [y[16], y[17], y[19], y[20]]; let g0 = whole(k0[1]);
+                if (g0 < -0.005) { let pick = null, most = g0 + (h.up === undefined ? 0.003 : 0); for (let n = 0; n < UP.length; n++) { if (n > 0 && n < 4 && !how.lift) continue; const [o, az, kn, en] = UP[n]; y[16] = o ?? k0[0]; y[19] = kn ?? k0[2]; y[20] = en ?? k0[3]; const g = whole(az) + (h.up === n ? 0.003 : 0) - 0.0005 * n; if (g > most) { most = g; pick = n; } } h.up = pick ?? undefined; if (pick === null) { [y[16], y[17], y[19], y[20]] = k0; } else { const q = UP[pick]; y[16] = q[0] ?? k0[0]; y[17] = q[1]; y[19] = q[2] ?? k0[2]; y[20] = q[3] ?? k0[3]; } } else h.up = undefined;
+            }
         }
         for (let k = 0; k < 4; k++) { const o = 4 * k; y[o] = mix(h.now[o], A1[k], e); y[o + 1] = mix(h.now[o + 1], A2[k], e); y[o + 2] = mix(h.now[o + 2], B[k], e); }
     }

@@ -111,6 +111,13 @@ export const COAT_LOOK = {
 
     lockQ: 0.0,
 
+    lampR: 1.0, rHue: 1.0, rTintDark: 0.0,
+    lockWave: 0.0, lockLean: 0.0, lockGain: 0.0, lockTone: 0.0, lockRise: 0.0, lockGap: 0.0, lockAcross: 12.0, lockAlong: 85.0,
+    lockSoft: 0.45, lockFray: 45.0, lockOdd: 0.25, lockFade: 0.5,
+    lampPale: 0.0,
+    lampTip: 0.0,
+    lampMost: 1e3,
+
     depthTilt: 0.0,
     covGain: 1.0, covPow: 1.0,
 
@@ -330,6 +337,13 @@ function hashes(rnd) {
     ];
 }
 
+function lockOf(q, v, along, soft, odd, bend, on, near) {
+    const { float, fract, sin, cos, smoothstep, mix } = THREE, w = on.mul(near), die = (i, a, b, c) => fract(sin(i.mul(a).add(b)).mul(c));
+    const a = q.add(sin(q.mul(2.1).add(0.5)).mul(0.36)).add(sin(q.mul(5.3).add(1.1)).mul(0.11)).add(sin(v.mul(0.037).add(q.mul(0.6))).mul(0.30)).toVar(), i = a.floor().toVar(), f = a.sub(i);
+    const d1 = die(i, 12.9898, 1.7, 437.585).toVar(), d2 = die(i, 78.233, 4.1, 917.31).toVar(), p = v.div(along.mul(d1.add(0.6))).add(d2).add(sin(v.div(along).mul(d2.mul(2.6).add(2.1)).add(d1.mul(17.0))).mul(odd)).mul(2 * Math.PI).toVar();
+    return { slope: cos(p).mul(bend).mul(w), height: sin(p).mul(bend).mul(w), one: d1.mul(2.0).sub(1.0).mul(w), two: d2.mul(2.0).sub(1.0).mul(w), edge: mix(soft, float(1).sub(smoothstep(0.0, soft, f.min(f.oneMinus()))), near).mul(on) };
+}
+
 const F0_HAIR = ((1 - 1.55) / (1 + 1.55)) ** 2;
 const INV_SQRT_2PI = 1 / Math.sqrt(2 * Math.PI);
 
@@ -406,7 +420,7 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
     }
 
     direct({ lightDirection: L, lightColor: lightColorIn, lightNode, reflectedLight }, builder) {
-        const { float, vec3, max, mix, smoothstep, sqrt, exp, pow, dot } = THREE;
+        const { float, vec3, max, min, mix, smoothstep, sqrt, exp, pow, dot } = THREE;
         const c = this.coat;
 
         let lightColor = lightColorIn, dOccNear = null;
@@ -515,10 +529,12 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
         const r2R = c.dark ? r2.mul(mix(float(1), c.dark.width.mul(c.dark.width), darkW)).max(0.0016) : r2;
         const matteK = c.matte ? float(1).sub(c.matte.mul(c.matteFace).clamp(0, 1)) : float(1.0);
         const Mr = hairG(r2R.mul(Math.SQRT2).mul(cosHalfPhi).max(0.02), sumSin.sub(shiftR));
-        const Rl = Mr.mul(cosHalfPhi.mul(0.25)).mul(hairF(sqrt(VoL.mul(0.5).add(0.5).clamp(0, 1))))
+        const Rl0 = Mr.mul(cosHalfPhi.mul(0.25)).mul(hairF(sqrt(VoL.mul(0.5).add(0.5).clamp(0, 1))))
             .mul(c.specular.mul(2.0)).mul(mix(float(1), c.backlit, VoL.negate().clamp(0, 1)))
             .mul(c.dark ? mix(float(1), c.dark.gain, darkW) : float(1.0)).mul(matteK)
             .mul(c.specK ?? float(1.0));
+
+        const Rl = c.lampR ? Rl0.mul(mix(float(1), c.lampR, smoothstep(-0.62, -0.20, VoL))) : Rl0;
 
         const nPrime = float(1.19).div(cosThetaD).add(cosThetaD.mul(0.36));
         const a = float(1).div(nPrime);
@@ -538,16 +554,17 @@ const coatLightingModelClass = () => class CoatLightingModel extends THREE.Physi
 
         const hue = albedo.div(max(albedo.x, max(albedo.y, albedo.z)).max(1e-4));
         const lum = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
-        const lightW = smoothstep(0.012, 0.07, lum);
+        const lightW = smoothstep(0.012, 0.07, lum), hueR = c.rHue ? pow(hue.max(1e-4), vec3(c.rHue)) : hue, tintW = c.rTintDark ? mix(lightW, float(1.0), c.rTintDark) : lightW;
 
-        const Rcol0 = c.rTint ? mix(vec3(1.0), hue, c.glintW
-            ? c.rTint.clamp(0, 1).mul(lightW).mul(float(1).sub(c.glintW)) : c.rTint.clamp(0, 1).mul(lightW)) : vec3(1.0);
+        const Rcol0 = c.rTint ? mix(vec3(1.0), hueR, c.glintW
+            ? c.rTint.clamp(0, 1).mul(tintW).mul(float(1).sub(c.glintW)) : c.rTint.clamp(0, 1).mul(tintW)) : vec3(1.0);
 
         const Rcol = c.dark ? mix(Rcol0, vec3(0.82, 0.90, 1.0), c.dark.cool.mul(darkW)) : Rcol0;
 
         const trtW = c.rTint ? mix(float(1.0), c.trt ?? float(1.0), lightW).div((c.trt ?? float(1.0)).max(1e-3)) : float(1.0);
         const spec = Rcol.mul(Rl).add(TRT.mul(trtW).mul(matteK)).mul(vis).mul(c.shadowH.sqrt()).add(TT.mul(visTT));
         reflectedLight.directSpecular.addAssign(lightColor.mul(max(spec, vec3(0.0))));
+        if (c.lampPale) reflectedLight.directSpecular.addAssign(vec3(min(lightColor.x, min(lightColor.y, lightColor.z))).sub(lightColor).mul(c.lampPale).mul(Rcol).mul(Rl.mul(vis).mul(c.shadowH.sqrt())));
 
         if (c.velvet) {
             const sc = mix(albedo, vec3(1.0), c.velvet.tint).mul(c.velvet.gain);
@@ -890,6 +907,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const atlas = man.atlas && coatSrc?.map ? man.atlas : null;
     let alpha, frac, strandId = r2, depth = float(0.0), depthC = float(0.0), sideways = float(0.0), hStrand = null, lockDensity = null;
     let idWide = null, idLevel = null;
+    let lock = null;
     let idSeen = null, seenOne = null;
     let rowV5 = null;
     let flow = null;
@@ -1113,12 +1131,14 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
                         let climb = null;
                         if (F.slope) { const plait = THREE.step(q.x.fract(), float(Number(F.slope))).mul(on); climb = own.b.mul(2.0).sub(1.0).mul(plait); own = vec4(own.r, own.g, mix(own.b, float(0.77), plait), own.a); }
                         if (F.far) farther = smoothstep(6.0, 36.0, foot).mul(on);
+                        const asLocks = CU.look.lockWave > 0 && F.mm && !man.form.turn && !man.form.boxes && !man.form.skirts && !man.form.puffs;
                         h = mix(h, own.b, on);
                         hStrand = mix(hStrand, own.b, on);
 
                         const hairsSeen = max(gx.x.abs(), gy.x.abs()).mul(sz[0]).mul((F.mm?.[0] ?? 75.6) / (R[2] * sz[0]) / 0.088).max(1.0), calm = mix(float(1), hairsSeen.inverseSqrt(), CU.calm.clamp(0, 1));
 
                         const cardCalm = man.form.drawn ? mix(float(1), THREE.positionView.z.negate().mul(2000.0).div(THREE.screenSize.y.mul(THREE.cameraProjectionMatrix.element(1).y)).div(0.088).max(1.0).inverseSqrt(), CU.calm.clamp(0, 1)) : null;
+                        if (asLocks) lock = lockOf(q.x.mul(F.mm[0]).div(CU.lockAcross), q.y.mul(F.mm[1]).add(own.g.sub(0.5).mul(CU.lockFray)), CU.lockAlong, CU.lockSoft, CU.lockOdd, float(1).sub(CU.lockFade.mul(smoothstep(0.35, 0.95, own.b))), on, float(1).sub(smoothstep(22.0, 56.0, hairsSeen)));
                         idSeen = mix(cardCalm ? strandId.sub(0.5).mul(cardCalm).add(0.5) : strandId, own.g.sub(0.5).mul(calm).add(0.5), on);
                         seenOne = cardCalm ? { on: float(1), var: mix(cardCalm, calm, on).pow2().mul(0.0833) } : { on, var: calm.mul(calm).mul(0.0833) };
                         strandId = mix(strandId, own.g, on);
@@ -1661,6 +1681,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         ? [THREE.fract(THREE.sin(rndL.mul(311.7).add(5.3)).mul(31415.9265)), THREE.fract(THREE.sin(rndL.mul(127.1).add(73.9)).mul(27182.8183))]
         : null;
     if (CU.look.lockTilt > 0) T = T.add(N.mul(CU.lockTilt.mul(lockR[0].sub(0.5).mul(2.0))));
+    if (lock) T = T.add(N.mul(CU.lockWave.mul(lock.slope).add(CU.lockLean.mul(lock.one))));
+    const lockLit = lock ? float(1).sub(CU.lockGap.mul(lock.edge)).mul(float(1).add(CU.lockTone.mul(lock.one))).mul(float(1).add(CU.lockRise.mul(lock.height))).max(0.05) : null;
     T = T.normalize();
 
     const lockOn = CU.look.lockBend > 0 && !(CU.look.finOnly > 0);
@@ -1725,6 +1747,8 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     if (thinEnd) panelGain = (panelGain ?? float(1)).mul(thinEnd);
     const specK0 = (CU.look.rootSpec < 1 || CU.look.darkTerms > 0)
         ? (specK1 ?? float(1.0)).mul(mix(CU.rootSpec, float(1.0), smoothstep(0.0, CU.rootSpecEnd, hc))) : specK1;
+
+    const specK0K = lock ? (specK0 ?? float(1.0)).mul(float(1).add(CU.lockGain.mul(lock.two))).mul(float(1).sub(CU.lockGap.mul(lock.edge))) : specK0, lampK = (k) => { const m = k && CU.look.lampMost < 100 ? k.min(CU.lampMost) : k; return CU.look.lampTip > 0 ? (m ?? float(1.0)).mul(float(1).sub(CU.lampTip.mul(smoothstep(0.35, 1.0, hc)))) : m; };
     const { CoatNodeMaterial } = coatClasses();
     const m = new CoatNodeMaterial({
         metalness: 0, roughness: CU.look.envRoughness, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide,
@@ -1754,8 +1778,9 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         ue: CU.look.ueDiffuse > 0 ? CU.ueDiffuse : null,
         envHair: CU.look.envHair > 0 ? CU.envHair : null,
 
-        specK: glintW ? (specK0 ?? float(1.0)).add(CU.glint.mul(glintW)).mul(panelGain ?? float(1)) : specK0,
-        ...(glintW ? { glintW, specKEnv: specK0 ?? float(1.0) } : {}),
+        specK: lampK(glintW ? (specK0K ?? float(1.0)).add(CU.glint.mul(glintW)).mul(panelGain ?? float(1)) : specK0K),
+        ...(glintW ? { glintW } : {}), ...(glintW || lock || CU.look.lampR !== 1 || CU.look.lampTip > 0 ? { specKEnv: specK0 ?? float(1.0) } : {}),
+        rHue: CU.look.rHue !== 1 ? CU.rHue : null, lampPale: CU.look.lampPale > 0 ? CU.lampPale : null, lampR: CU.look.lampR !== 1 ? CU.lampR : null, rTintDark: CU.look.rTintDark > 0 ? CU.rTintDark : null,
         scatterTint: CU.look.scatterTint > 0 ? CU.scatterTint : null,
 
         trans: CU.look.hairTrans > 0 ? { k: CU.hairTrans, p: CU.hairTransPow, len: float(CU.look.hairTransLen ?? 0.03),
@@ -1784,6 +1809,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
         velvet: CU.look.finOnly > 0 ? { gain: CU.sheen.mul(CU.finOnly).mul(CU.finSheen), rough: CU.sheenRough, tint: CU.sheenTint,
             model: CU.look.sheenModel > 0 ? CU.sheenModel : null } : null,
     };
+    if (lockLit) { const n = m.coatNodes; n.shadowH = n.shadowH.mul(lockLit); n.depthLit = n.depthLit ? n.depthLit.mul(lockLit) : lockLit; }
 
     CU.aoPass ??= THREE.uniform(0.0);
 
@@ -1922,6 +1948,7 @@ export function coatMaterial(base, coatSrc, geometry, U, CU, man = {}, opts = {}
     const rootMask = float(1).sub(smoothstep(0.08, 0.42, hR));
     m.aoNode = float(1).sub(rootMask.mul(CU.aoRoot).mul(flex.mul(0.4).add(0.6)))
         .mul(float(1).sub(depth.sub(depthC).mul(shallow ? CU.aoDepth.mul(shallow) : CU.aoDepth))).clamp(0.45, 1.15).mul(boxDim ? layerOcc.mul(boxDim) : layerOcc);
+    if (lockLit) m.aoNode = m.aoNode.mul(mix(float(1), lockLit, 0.7));
 
     if (typeof opts.groundOcclusion === 'function' && U) {
         const ventral = base?.thicknessMap ? texture(base.thicknessMap, rd.xy.clamp(0, 1)).level(rd.z.clamp(0, 12)).g : rd.z.mul(0.0);
@@ -2045,6 +2072,26 @@ export const HAIR_LOOKS = {
     coily: { roughness: 0.8, roughJitter: 0.25, specular: 0.1, specVar: 0.3, tilt: 0.3, tiltNoise: 0.58, scatter: 0.55,
         pdo: 0.004 },
 };
+
+const GLEAM = {
+    hangs: { lampR: 3.0, rHue: 0.5, lampMost: 2.6, lampTip: 0.35, specVar: 0.6, glint: 1.2, lockWave: 0.08, lockLean: 0.07, lockGain: 0.7, lockTone: 0.30, lockRise: 0.10, lockGap: 0.5, lockAcross: 14.0, lockAlong: 85.0 },
+    waves: { lampR: 2.0, rHue: 0.5, lampMost: 2.6, lampTip: 0.35, specVar: 0.6, glint: 1.0, lockWave: 0.03, lockLean: 0.05, lockGain: 0.8, lockTone: 0.30, lockRise: 0.10, lockGap: 0.6, lockAcross: 7.0, lockAlong: 85.0 },
+    tied: { lampR: 2.0, rHue: 0.5, lampMost: 2.4, specVar: 0.6, glint: 1.4, lockWave: 0.06, lockLean: 0.05, lockGain: 0.75, lockTone: 0.20, lockRise: 0.08, lockGap: 0.6, lockAcross: 8.0, lockAlong: 60.0 },
+    short: { lampR: 2.4, rHue: 0.5, lampMost: 2.4, specVar: 0.6, glint: 2.0, lockWave: 0.05, lockLean: 0.05, lockGain: 0.5, lockTone: 0.15, lockRise: 0.05, lockGap: 0.3, lockAcross: 7.0, lockAlong: 45.0 },
+    turned: { lampR: 1.6, rHue: 0.5 },
+};
+
+const BLACK = { hangs: { lampR: 2.49 }, waves: { lampR: 1.4 }, tied: { lampR: 1.001, glint: 1.0, lockGain: 0.85, lockGap: 0.7 }, short: { lampR: 1.001, glint: 1.0, lockGain: 0.85, lockGap: 0.6 }, turned: { lampR: 1.33 } };
+
+export function hairGleam(man, look = {}) {
+    const f = man?.form ?? {}, kind = f.turn ? 'turned' : f.drawn ? 'short' : f.curtain ? (f.flow?.lock > 0.8 ? 'waves' : 'hangs') : f.flow ? 'tied' : null;
+    if (!kind) return {};
+    const t = Array.isArray(look.tint) ? look.tint : null, lum = t ? 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2] : 1, most = t ? Math.max(...t, 1e-4) : 1, full = t ? 1 - Math.min(...t) / most : 0, S = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+    const black = 1 - S(0.010, 0.035, lum);
+    const own = { ...GLEAM[kind] }; for (const [k, v] of Object.entries(BLACK[kind])) own[k] += (v - own[k]) * black;
+    return { ...own, lampPale: Math.max(1e-3, 0.8 * black), rTintDark: Math.max(1e-3, S(0.55, 0.85, full)),
+        rTint: Math.max(look.rTint ?? 0, 0.7 * S(0.80, 0.88, full)) };
+}
 export function hairTypeLook(type = 'straight', colour = null) {
 
     const look = { ...HAIR_COMMON, ...(HAIR_LOOKS[type] || HAIR_LOOKS.straight) };

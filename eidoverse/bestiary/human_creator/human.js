@@ -12,7 +12,7 @@ import { humanDriversSteps } from './human_drivers.js';
 import { skinShapes } from './arm_drivers.js';
 import { smoothVisemes } from './human_visemes.js';
 import { initGraftDOF, applyGraftDOF, applyGraftContact, keepArmPose, restoreArmPose, graftTwists } from './robot_hand_dof.js';
-import { attachCoat, loadCoat, scalpLayer, scalpBed, hairTypeLook, hairColourLook, hairColourIsNatural, hairSecondColours, hairGreyLook, greyZoneMap, springGrid, COAT_LOOK } from './coat.js';
+import { attachCoat, loadCoat, scalpLayer, scalpBed, hairTypeLook, hairColourLook, hairColourIsNatural, hairSecondColours, hairGleam, hairGreyLook, greyZoneMap, springGrid, COAT_LOOK } from './coat.js';
 import { accessory, wear } from './accessories.js';
 import { vrmLocomotion } from './locomotion.js';
 import { vrmSpine } from './spine.js';
@@ -20,7 +20,8 @@ import * as HS from './human_skin.js';
 import { setOldSkin, hasOldSkin, stanceAt, gaitOf } from './human_age.js';
 import { garmentMaterial } from './garment_material.js';
 import { hairOver, clothForHair } from './human_over.js';
-import { closet, nothing, wardrobe } from './human_clothes.js';
+import { fringeOf, FRINGE_RANGE } from './human_fringe.js';
+import { closet, nothing, wardrobe, wearable, named } from './human_clothes.js';
 import { SPECIES, manifestOf } from './species.js';
 import { installLadder } from './human_ladder.js';
 import { fineEnds, fingerEnds } from './human_fingertips.js';
@@ -70,11 +71,12 @@ export const SKIN_PACKS = {
 export const skinPackPath = (want, sex) => (SKIN_PACKS[want] ? SKIN_PACKS[want](sex) : want);
 
 export const LIVING_HAIR = true;
+export { FRINGE_RANGE } from './human_fringe.js';
 export const HUMAN_SLOTS = {
 
     base: (sex) => (sex === 'M' ? SPECIES.human?.variants?.M?.path : SPECIES.human?.path) || `${W}/human/hb1/build/glb/human_${sex}.glb`,
     outfits: ['tee', 'shirt_ss', 'shirt_ls', 'shirt_ls_tie'],
-    sewn: (sex, o) => !!wardrobe(sex, o),
+    sewn: (sex, o) => named(o),
     outfit: (sex, top) => `${W}/human/clothing_b2/glb/human_${sex}_${top}_base.glb`,
     hand: (sex) => `${W}/cyborg_robot/c3/glb/human_${sex}_c3.glb`,
 
@@ -456,6 +458,7 @@ function* building(opts, pace, so) {
     const defaultBrow=opts.brows===undefined || (some(opts.brows) && opts.brows.shape == null);
     if (defaultBrow) opts.brows = {density:sex==='F'?1.18:1.07, ...opts.brows,
         underlay:{near:sex==='F'?1.19:1.13, gain:sex==='F'?1.72:1.52, ...opts.brows?.underlay}};
+    opts.outfit = wearable(sex, opts.outfit);
     if (nothing(opts.outfit)) opts.outfit = null;
     const sewn = wardrobe(sex, opts.outfit);
     const outfitOpt = sewn ? { top: sewn[0].kind } : typeof opts.outfit === 'string' ? { top: opts.outfit } : (opts.outfit || null);
@@ -821,6 +824,7 @@ function* building(opts, pace, so) {
             } : {}) }, over: hairO.look || {},
             col: { ...(hairColourLook(colour) || hairColourLook(BROW_NATURAL[sex])), ...hairSecondColours(hairO) }, second: { tips: hairO.tips, highlights: hairO.highlights },
             scaled: (L) => {
+                if (hairO.gleam !== false) Object.assign(L, hairGleam(man, L));
                 for (const [k, f] of Object.entries(man.look?.scale || {})) if (typeof L[k] === 'number') L[k] *= f;
                 for (const [k, f] of Object.entries(man.look?.ease || {})) if (typeof L[k] === 'number') L[k] = 1 + (L[k] - 1) * f;
                 Object.assign(L, man.look?.over || {});
@@ -861,6 +865,7 @@ function* building(opts, pace, so) {
                     ...(hairO.attach || {}) } : {}),
                 ...(hairO.springs && typeof hairO.springs === 'object' ? { springs: hairO.springs } : {}) });
         coat.file = hairO.bytes ? null : HUMAN_SLOTS.hair(hairStyle, sex);
+        coat.fringe = real && coat.meshes.length === 1 ? fringeOf(coat.meshes[0], man, sex) : null; if (coat.fringe && coat.springs) coat.springs.fringe = coat.fringe;
 
         if (due(2)) yield;
         if (coat.springs && hairO.springs !== false) {
@@ -1228,6 +1233,9 @@ function* building(opts, pace, so) {
     let ctrl = null, loco = null, spine = null, slab = null, gait = null;
     const idleWant = opts.idles && typeof opts.idles === 'object' ? { blink: true, ...opts.idles } : opts.idles ?? { blink: true };
     let lastT = null, first = false, facing = null, armsUntil = null, rising = null; const gestures = new Set(), CHAIR = /^(sit_to_stand|stand_to_sit)$/;
+
+    let ends = null; const comesBack = (clip) => clip.tracks.every((q) => { const v = q.values, n = v.length; if (!/quaternion$/.test(q.name) || n < 12) return true; const turn = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(v[a] * v[b] + v[a + 1] * v[b + 1] + v[a + 2] * v[b + 2] + v[a + 3] * v[b + 3]))); let step = 0; for (let k = 4; k < n; k += 4) step = Math.max(step, turn(k - 4, k)); return turn(0, n - 4) < 0.21 + 2 * step; });
+    const madeOnce = (cc, name) => { const a = cc._emoteActions?.[name], clip = a?.getClip?.(); if (!clip?.tracks || clip.duration < 0.6 || comesBack(clip)) return null; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; const hold = `${name}_hold`; if (!cc._emoteActions[hold] && globalThis.VRMA_DEFAULTS_B64?.[hold]) cc.loadEmote(hold).catch(() => {}); return { name, hold, a }; };
     const last = { p: new THREE.Vector3(), q: new THREE.Quaternion(), set: false };
 
     const vpose = { p: new THREE.Vector3(), r: new THREE.Euler() };
@@ -1385,7 +1393,7 @@ function* building(opts, pace, so) {
         get gestures() { return { arms: Object.keys(ARM_WORDS), clips: [...GESTURES] }; },
 
         emote(name, dur = 2) { if (ARM_WORDS[name]) return Promise.resolve(!!api.holdArms(ARM_WORDS[name], dur));
-            const cc = ctrl?.charCtrl; if (cc && (cc._emoteFacingY == null || cc._emoteFacingY === facing)) cc._emoteFacingY = facing = cc._heading; if (ctrl) gestures.add(name); return ctrl?.forceAction(name, dur); },
+            const cc = ctrl?.charCtrl; if (cc && (cc._emoteFacingY == null || cc._emoteFacingY === facing)) cc._emoteFacingY = facing = cc._heading; if (ctrl) gestures.add(name); ends = null; const r = ctrl?.forceAction(name, dur); r?.then?.((ok) => { if (ok && cc?._activeEmote === name) ends = madeOnce(cc, name); }); return r; },
         express(what, o) { life.express(what, o, o?.t0 ?? lastT ?? 0); return api; },
         wear(acc, o = {}) { return wear(wearer, lend(acc), o); },
         palette(p = {}) {
@@ -1503,6 +1511,7 @@ function* building(opts, pace, so) {
                     if (chair && (cc._emoteFacingY == null || cc._emoteFacingY === rising)) { if (cc._seated || rising === null) rising = vscene.rotation.y; cc._emoteFacingY = rising; }
                     else if (!chair && rising !== null) { if (cc._emoteFacingY === rising) cc._emoteFacingY = null; rising = null; }
                 }
+                if (ends) { const cc = ctrl.charCtrl; if (cc?._activeEmote !== ends.name) ends = null; else if (ends.a.paused && cc._emoteActions[ends.hold]) { gestures.add(ends.hold); cc.playEmote(ends.hold, { fadeIn: 0.35, fadeOut: 0.35 }); ends = null; } }
                 ctrl.update(t, dt);
 
                 if (gestures.size && ctrl.state !== 'performing') {
@@ -1557,7 +1566,7 @@ function* building(opts, pace, so) {
                 }
             }
 
-            { const far = coat?.lod?.screen > 0 && coat.lod.screen < (hairSpringsFar ?? 0); over?.update(far); if (hairSprings && !far) hairSprings.step(t); }
+            { const far = coat?.lod?.screen > 0 && coat.lod.screen < (hairSpringsFar ?? 0); over?.update(far); if (hairSprings && !far) hairSprings.step(t); coat?.fringe?.step(far ? null : faceEval?.lastControls()); }
             if (coat) coat.update();
 
             for (const c of Object.values(faceCoats)) c.update();
@@ -1631,11 +1640,14 @@ function* building(opts, pace, so) {
     };
     const followed = (r) => { if (r) faceEval?.rescan?.(); cloth?.again(); }, hairsFollow = () => followed(api.carryHairs?.());
     hairsFollow();
-    const follow = function* () { followed(api._identity?.carryHairs ? yield* api._identity.carryHairs() : null); };
+
+    let fringeMm = Math.min(FRINGE_RANGE[1], Math.max(FRINGE_RANGE[0], Number(hairO?.fringe) || 0));
+    const trim = (c = coat, anew = true, mm = fringeMm) => { const f = c?.fringe; if (!f || !headSkin) return; if (anew) f.stale(); f.cut({ skin: headSkin, brows: faceCoats.brows?.meshes?.[0] ?? null, lashes: faceCoats.lashes?.meshes?.[0] ?? null, table: human.face?.controls, mm }); };
+    const follow = function* () { followed(api._identity?.carryHairs ? yield* api._identity.carryHairs() : null); if (due(4)) yield; trim(); };
 
     api._shapesFitted = function* () { faceEval?.rescan?.(); yield* follow(); if (due(1)) yield; if (beard) yield* beard.reseatSteps(true); };
     api.setBrows = (o, how) => change((function* () { const r = fb ? yield* fb.setBrowsSteps(o) : null; yield* follow(); return r; })(), how);
-    api.setLashes = (o, how) => change((function* () { return fb ? yield* fb.setLashesSteps(o) : null; })(), how);
+    api.setLashes = (o, how) => change((function* () { const r = fb ? yield* fb.setLashesSteps(o) : null; trim(); return r; })(), how);
     Object.defineProperty(api, 'brows', { get: () => (fb ? fb.brows : null), enumerable: true });
     Object.defineProperty(api, 'lashes', { get: () => (fb ? fb.lashes : null), enumerable: true });
 
@@ -1727,8 +1739,8 @@ function* building(opts, pace, so) {
     const colours = () => (realHair ? { colour: realHair.colour, grey: realHair.grey, thin: realHair.thin, ...realHair.second, look: realHair.over } : wornColours ?? { colour: hairO?.colour ?? hairO?.color, grey: hairO?.grey, thin: hairO?.thin, tips: hairO?.tips, highlights: hairO?.highlights });
     const tint = (c, w) => { const r = c.realHair; if (!r) return; for (const k of ['grey', 'thin']) if (k in w) r[k] = w[k] ?? null; for (const k of ['tips', 'highlights']) if (k in w) r.second[k] = w[k]; const col = w.colour ?? w.color; if (col != null && hairColourLook(col)) Object.assign(r, { col: hairColourLook(col), colour: col }); r.col = { ...r.col, ...hairSecondColours(r.second) }; c.wornHairLook = r.worn(); c.coat.look(r.coatLook(c.wornHairLook)); };
     function* hairSteps(o, { ready = null, seen = null } = {}) {
-        const { style: named = 'none', ...said } = typeof o === 'string' ? { style: o } : o && !('style' in o) ? { style: hairStyle, ...o } : o || {}, style = named === 'none' ? null : named ?? null;
-        if (style === hairStyle) { if (Object.keys(said).length) api.palette({ hair: said }); return { style }; }
+        const { style: named = 'none', fringe = null, ...said } = typeof o === 'string' ? { style: o } : o && !('style' in o) ? { style: hairStyle, ...o } : o || {}, style = named === 'none' ? null : named ?? null, mm = fringe == null ? fringeMm : Math.min(FRINGE_RANGE[1], Math.max(FRINGE_RANGE[0], Number(fringe) || 0));
+        if (style === hairStyle) { if (fringe != null) api.setFringe(mm); if (Object.keys(said).length) api.palette({ hair: said }); return { style }; }
         const me = ++hairAsked, late = () => gone || me !== hairAsked, look = { ...colours(), ...said }; if (look.colour == null) delete look.colour; let next = null, there = false; const had = style ? atHand.get(style) : null;
         try {
 
@@ -1739,7 +1751,7 @@ function* building(opts, pace, so) {
                 next.over = clothes ? overFor(next.coat, atRest) : null;
             } else next = yield* cutOf(null, null);
             if (late()) return false; if (due(3)) yield;
-            if (next.coat && api._identity) next.body = yield* (yield import('./human_identity.js')).otherHair(api, next.coat, next.body); if (late()) return false; if (due(4)) yield;
+            if (next.coat && api._identity) next.body = yield* (yield import('./human_identity.js')).otherHair(api, next.coat, next.body); if (late()) return false; if (due(4)) yield; trim(next.coat, true, mm);
             const lies = clothes ? yield* clothes.combed(next.over ?? null) : null; if (late()) return false;
 
             if (next.coat) { next.home.group = vscene; for (const m of allOf(next)) vscene.add(m); if (ready && !had && ((yield Promise.resolve(ready(allOf(next), api, next.coat))) === false || late())) return false; }
@@ -1747,6 +1759,7 @@ function* building(opts, pace, so) {
             there = true; const was = wearing, st = api._identity, old = allOf(was); Object.assign(was, { wornHairLook, realHair, over }); if (was.coat) wornColours = colours();
             if (was.coat && st?.coats) was.body = { ...was.body, recs: st.coats.filter((r) => r.part === 'hair'), cageBind: st.cageBind, cagePosed: st.cagePosed, tick: st.moveTick || 0 };
             let anew = false; if (next.body?.put) anew = next.body.put(); else if (st?.coats) { st.coats = st.coats.filter((r) => r.part !== 'hair'); st.cageBind = null; st.cagePosed = false; }
+            fringeMm = mm; if (anew) trim(next.coat, true, mm);
             putOn(next); wearing = next; over = api.over = next.over ?? null; api.coatCtl = coat; api.manifest.hair = hairStyle; if (lies) lies(anew); next.paint(); lookFaceHair(toneHair());
             if (coat && globalThis._n8ao && allOf(next).some((m) => m.userData.cannotReceiveAO)) for (let p = vscene; p; p = p.parent) if (!p.isMesh) p.userData.cannotReceiveAO = true;
             const keep = seen?.(had ? [] : allOf(next), old);
@@ -1755,6 +1768,9 @@ function* building(opts, pace, so) {
         } finally { if (!there && next?.coat) { if (had) { hangUp(next); atHand.set(style, next); } else throwAway(next); } }
     }
     api.setHair = (o, how = {}) => (how?.slices ? sliced(hairSteps(o, how), new Pace(how.slices)) : whole(hairSteps(o, how)));
+
+    api.setFringe = (mm) => { fringeMm = Math.min(FRINGE_RANGE[1], Math.max(FRINGE_RANGE[0], Number(mm) || 0)); trim(coat, false); return api.fringe; };
+    Object.defineProperty(api, 'fringe', { get: () => (coat?.fringe ? fringeMm : null), enumerable: true });
 
     if (faceEval && opts.speech !== false) voice = speechOf(api, { vrm, face: human.face, joints: faceEval.joints, seed: opts.seed ?? opts.face?.seed ?? 1, now: () => lastT ?? 0 });
 
@@ -1777,6 +1793,7 @@ function* building(opts, pace, so) {
             }
         }
     }
+    if (!api._identity) trim();
 
     if (due(2)) yield;
     ladder = installLadder(api, { vscene, sex, U, opts, report });
